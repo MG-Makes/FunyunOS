@@ -1,0 +1,65 @@
+# FunyunOS: a platformer launcher for Onion OS / RedOnion
+
+A game launcher for the Miyoo Mini family where you choose games by playing a 2D platformer instead of scrolling a menu. Onion still runs the games; this only replaces how you get to one.
+
+## About me
+- New to terminal, git and code. Explain each step plainly, tell me exactly what to type or click, and say what it does before I do it.
+- I want to learn as we go, but keep explanations brief unless I ask for more.
+- Be direct. Disagree with me when you think I'm wrong.
+- Hardware: Miyoo Mini Plus (MM+) running stock **Onion OS** (check exact version from the SD card: `.tmp_update/onionVersion/version.txt`). Mac: 2017 Intel MacBook Pro.
+
+## Design (agreed)
+- **Overworld hub** → one **world per console** (~8 consoles, ~1,000 games, ~125 per world).
+- **Recents** live in the overworld, next to where you start.
+- **Warp pipes** inside each world jump to letter ranges (A–F, G–L, …).
+- **Subfolders** (e.g. TinyBest sets) are doors/caves inside a world.
+- **Search** drops you in front of the chosen game.
+- **Box art** appears in the level so games are recognizable while running. Needs tuning to stay fun.
+- **Default character:** a generic body whose head is the current world's console (simple shapes, no logos). Replaceable by user-supplied **character packs**.
+- **Movement feels fast,** modeled on Sonic: speed builds up while you hold a direction, top speed is high, and letting go eases you to a stop in front of the nearest game.
+- **Rule:** reaching any game must never be slower than the normal menu. Measure it: time from the start of a world to any of its games, compared with the stock menu, on the fake library. If a feature makes it slower, it's wrong.
+
+## Constraints
+- **No third-party IP in the repo.** No Nintendo/Sega/etc. sprites, logos or names in assets. Character packs are user-supplied only.
+- **License:** Onion and RedOnion are GPL-3.0. If we copy or adapt their code, this project must be GPL-3.0. Decide this before copying anything; default to GPL-3.0.
+- **Screen:** 640×480. **Memory:** small (128 MB total on the device); keep assets small and load box art lazily.
+- **Controls:** D-pad, A, B, X, Y, L1/L2, R1/R2, Select, Start, Menu. Onion reserves **Menu** (keymon). Map: run/jump on D-pad/A, B = back, etc.; finalize with me.
+- **Search input:** no keyboard on the device. Needs an on-screen keyboard or letter-wheel. Look at how Onion/Open MainUI do search first.
+- Must work on **both Onion and RedOnion**, as a separate app, not a fork.
+
+## Tech approach
+- Write the game **once in C + SDL** (check which SDL version Onion's own apps use and match it).
+- Compile the same code to **WebAssembly with Emscripten** for a browser prototype I can play on my Mac with the keyboard. No separate rewrite for the device.
+- Onion's own apps use **SDL 1.2** (`SDL/SDL.h`, SDL_image, SDL_ttf). Emscripten's SDL 1.2 support for images and fonts is partial, so keep drawing and input behind a thin layer of our own.
+- **Browser build on the Mac:** Emscripten 7.0.5 lives in `tools/emsdk/` (ignored by git). Load it with `source tools/emsdk/emsdk_env.sh`. emsdk needs Python 3.10+, and the Mac's own Python is 3.9, so set `EMSDK_PYTHON` to the uv-managed Python 3.12 (`~/.local/bin/uv python find 3.12`) when running `./emsdk install` or `./emsdk update`. A test SDL 1.2 program (`emcc hello.c -o hello.html`) built and ran in the browser. Serve builds over http (e.g. `python3 -m http.server`), since browsers won't load .wasm from a file.
+- **Device build:** use the same Docker image Onion's Makefile uses, `aemiii91/miyoomini-toolchain:latest`, but run it in **GitHub Actions**, not on the Mac. Current Docker Desktop doesn't support macOS 13, which this Mac runs. Each push builds the Miyoo app folder as a downloadable artifact.
+- Ship as an Onion app folder under `App/` on the SD card.
+
+## How Onion works (verified in source, Dec 2026)
+Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/build/.tmp_update/runtime.sh`.
+- **Launching a game:** write the command to `/mnt/SDCARD/.tmp_update/cmd_to_run.sh` and exit. `runtime.sh` runs it. Reference implementation: `static/packages/App/Random Game/App/RandomGamePicker/random.sh` and `src/randomGamePicker/`.
+- **Per-console config:** `Emu/<SYSTEM>/config.json` gives `label`, `launch` (launch.sh), `rompath` (e.g. `Roms/GBA`), `imgpath` (e.g. `Roms/GBA/Imgs`), `extlist` (valid ROM extensions). Command format: `LD_PRELOAD=/mnt/SDCARD/miyoo/lib/libpadsp.so "<emu>/launch.sh" "<rompath>"` (confirm against current source).
+- **Recents:** `Roms/recentlist.json` (or `recentlist-hidden.json` when recents are hidden). random.sh shows how to add an entry; do the same when launching.
+- **Returning to the launcher after quitting a game:** Onion only does this for **AdvanceMENU**: `/tmp/run_advmenu` + `/tmp/quick_switch`, see `check_main_ui` in runtime.sh, `bin/adv/run_advmenu.sh`, `bin/adv/advexec.sh`. Not yet solved for us. Options:
+  1. A small, generic hook PR to Onion and RedOnion ("run this custom frontend instead of MainUI").
+  2. **Preferred workaround, no Onion files changed:** Onion runs every `.tmp_update/startup/*.sh` at boot. A startup script bind-mounts our launcher script over `bin/adv/run_advmenu.sh` (Onion already bind-mounts MainUI the same way). Our launcher then gets the AdvanceMENU return path: launch a game the way `advexec.sh` does (write `cmd_to_run.sh`, `touch /tmp/quick_switch`, exit), and the end of our run script touches `/tmp/run_advmenu` if `/tmp/quick_switch` exists. Setting the startup app to AdvanceMENU boots into FunyunOS. The cost: AdvanceMENU itself can't be used at the same time. Test on the device.
+  3. Fallback: a background process that kills MainUI when it starts and relaunches us. Causes a flash of the stock menu.
+- **How the return path works today:** `advexec.sh` writes `cmd_to_run.sh` and touches `/tmp/quick_switch`; `run_advmenu.sh` then touches `/tmp/run_advmenu`; after the game, `check_main_ui` sees `/tmp/run_advmenu` and runs `run_advmenu.sh` instead of MainUI. `launch_game` deletes `/tmp/quick_switch` before running the game, so the game ends without it and `cmd_to_run.sh` gets removed.
+- **Startup app** option (`config/startup/app`) can boot into AdvanceMENU; we may want an equivalent.
+- **RedOnion** replaces Miyoo's closed MainUI with Open MainUI, vendored at `third-party/open-mainui` (catalog code in `src/catalog/`, search in `src/app/search.c`). Use it as the reference for how games, folders, box art, `miyoogamelist.xml` names and search are handled.
+- **RedOnion differs:** its `runtime.sh` has changed a lot from Onion's, and it adds Kids Mode, a second hard-coded menu replacement (`kids_mode_armed` in `check_main_ui`). Two special cases make a good argument for a generic "custom frontend" setting in RedOnion. Upstream Onion's last commit was Jan 2026, so a PR there may not be merged.
+- **Box art:** `<imgpath>/<ROM file name without extension>.png`. The folder is flat: games in subfolders still use `Roms/<SYS>/Imgs/<name>.png`.
+- **Game list cache:** MainUI keeps a SQLite cache per console at `Roms/<SYS>/<SYS>_cache6.db`. We could read it for a fast start, but it may be missing or stale, so build our own cache from the folders and only rebuild when they change.
+
+## Plan
+1. **Read my library.** Until I bring the SD card, use the fake card: `python3 tools/make_fake_sdcard.py` builds `test/sdcard/` (8 consoles, 1,000 made-up games, subfolders, box art, multi-disc PS games, arcade `miyoogamelist.xml`, recents). With the real card, read-only: compare it with the fake one and fix the generator. Never write to the card without asking.
+2. **Answer the return-path question** (above) before building much. It's the main technical risk.
+3. **Prototype in the browser:** hub, one world from my real library, warp pipes, a game "launch" (simulated), the console-head character. I play it and give feedback.
+4. Add search, subfolders, recents, box art; tune feel.
+5. Build for the device, copy to SD card, test on the MM+.
+6. Publish on my GitHub. Decided: **public** repo. Still to confirm: repo name `FunyunOS` and the GPL-3.0 license.
+
+## Open questions for me
+- Project name: **FunyunOS** (a pun on Funyuns and Onion OS. It is an app, not firmware, so the README must say it runs on top of Onion; don't use their logo, packaging or lettering). Confirm the repo name before creating it on GitHub.
+- Exact Onion version on my device.
+- Button mapping sign-off.

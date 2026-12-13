@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Build a fake Onion OS SD card for testing Funyun without the real card.
+
+The layout copies what Onion's source expects (checked against OnionUI/Onion
+and Amiga500/Onion, Dec 2026):
+
+  .tmp_update/onionVersion/version.txt   Onion version
+  .tmp_update/config/.showRecents        recents shown in the menu
+  Emu/<SYS>/config.json                  label, launch, rompath, imgpath, extlist
+  Emu/<SYS>/launch.sh                    stub launch script
+  Roms/<SYS>/<game>.<ext>                empty ROM files
+  Roms/<SYS>/Imgs/<game>.png             box art, same base name as the ROM,
+                                         flat even for games in subfolders
+  Roms/<SYS>/<Folder>/...                subfolders, like TinyBest sets
+  Roms/ARCADE/miyoogamelist.xml          display names for short arcade file names
+  Roms/recentlist.json                   one JSON object per line, newest first
+
+Game titles are made up, so the repo holds no real game names.
+
+Usage: python3 tools/make_fake_sdcard.py [output folder]
+Default output: test/sdcard (deleted and rebuilt each run).
+"""
+
+import json
+import random
+import shutil
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+ONION_VERSION = "4.3.1"
+DEVICE_ROOT = "/mnt/SDCARD"  # where the card is mounted on the Miyoo
+
+# folder, label, file extension, number of games, box-art colour
+CONSOLES = [
+    ("GB", "GB", "gb", 110, (139, 172, 15)),
+    ("GBC", "GBC", "gbc", 95, (120, 60, 160)),
+    ("GBA", "GBA", "gba", 160, (70, 60, 140)),
+    ("FC", "NES", "nes", 150, (180, 30, 40)),
+    ("SFC", "SNES", "sfc", 170, (110, 110, 120)),
+    ("MD", "Genesis", "md", 130, (30, 30, 30)),
+    ("PS", "PSX", "chd", 90, (60, 60, 70)),
+    ("ARCADE", "Arcade", "zip", 95, (200, 140, 20)),
+]
+
+EXTLISTS = {
+    "GB": "bin|dmg|gb|gbc|zip|7z",
+    "GBC": "bin|dmg|gb|gbc|zip|7z",
+    "GBA": "bin|gba|zip|7z",
+    "FC": "fds|nes|unif|unf|zip|7z",
+    "SFC": "sfc|smc|fig|bs|st|zip|7z",
+    "MD": "gen|smd|md|32x|bin|iso|sms|68k|chd|zip|7z",
+    "PS": "iso|cue|img|mdf|pbp|toc|cbn|m3u|ccd|chd",
+    "ARCADE": "zip",
+}
+
+ADJECTIVES = ["Crimson", "Turbo", "Silent", "Galactic", "Iron", "Neon", "Lost",
+              "Wild", "Super", "Mega", "Hyper", "Shadow", "Golden", "Frozen",
+              "Electric", "Ancient", "Cosmic", "Rapid", "Brave", "Hidden",
+              "Lucky", "Thunder", "Pixel", "Quantum", "Velvet", "Jolly",
+              "Xeno", "Ultra", "Yonder", "Zany", "Oaken", "Kinetic"]
+NOUNS = ["Knight", "Racer", "Quest", "Dungeon", "Rocket", "Ninja", "Island",
+         "Tower", "Squad", "Legend", "Garden", "Circuit", "Kingdom", "Voyage",
+         "Blaster", "Puzzle", "Golf", "Soccer", "Derby", "Wizard", "Dragon",
+         "Robot", "Pirates", "Fortress", "Harbor", "Jungle", "Comet", "Express"]
+SUFFIXES = ["", "", "", "", " II", " 2", " 3", " DX", " Deluxe", " Advance",
+            " Returns", ": The Lost Era", " Turbo Edition"]
+REGIONS = ["(USA)", "(USA)", "(USA)", "(Europe)", "(Japan)", "(USA, Europe)", "(World)"]
+FOLDERS = ["TinyBest", "Hacks", "Translations"]
+
+
+def png(path, width, height, rgb):
+    """Write a plain one-colour PNG with a darker border, no libraries needed."""
+    border = tuple(c // 2 for c in rgb)
+    rows = b""
+    for y in range(height):
+        row = bytearray([0])
+        for x in range(width):
+            edge = x < 3 or y < 3 or x >= width - 3 or y >= height - 3
+            row += bytes(border if edge else rgb)
+        rows += bytes(row)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                     + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def make_titles(rng, count):
+    titles = set()
+    while len(titles) < count:
+        roll = rng.random()
+        if roll < 0.08:
+            title = f"The {rng.choice(ADJECTIVES)} {rng.choice(NOUNS)}"
+        elif roll < 0.12:
+            title = f"{rng.randint(2, 9)}-in-1 {rng.choice(NOUNS)} Pack"
+        else:
+            title = f"{rng.choice(ADJECTIVES)} {rng.choice(NOUNS)}{rng.choice(SUFFIXES)}"
+        titles.add(title)
+    return sorted(titles)
+
+
+def file_name(title):
+    # Colons are not allowed in FAT file names; No-Intro sets use " - ".
+    return title.replace(":", " -")
+
+
+def build(out):
+    rng = random.Random(42)  # same card every run
+    if out.exists():
+        shutil.rmtree(out)
+
+    (out / ".tmp_update/onionVersion").mkdir(parents=True)
+    (out / ".tmp_update/onionVersion/version.txt").write_text(ONION_VERSION + "\n")
+    (out / ".tmp_update/config").mkdir(parents=True)
+    (out / ".tmp_update/config/.showRecents").touch()
+
+    all_games = []  # (label, rom path on device, img path on device or None, launch)
+    total = 0
+
+    for folder, label, ext, count, colour in CONSOLES:
+        emu = out / "Emu" / folder
+        emu.mkdir(parents=True)
+        (emu / "config.json").write_text(json.dumps({
+            "label": label,
+            "icon": f"../../Icons/Default/{folder.lower()}.png",
+            "launch": "launch.sh",
+            "rompath": f"../../Roms/{folder}",
+            "imgpath": f"../../Roms/{folder}/Imgs",
+            "gamelist": f"../../Roms/{folder}/miyoogamelist.xml",
+            "useswap": 1,
+            "shortname": 1 if folder == "ARCADE" else 0,
+            "hidebios": 1,
+            "extlist": EXTLISTS[folder],
+        }, indent=1) + "\n")
+        (emu / "launch.sh").write_text('#!/bin/sh\necho "fake launch: $1"\n')
+        launch = f"{DEVICE_ROOT}/Emu/{folder}/launch.sh"
+
+        roms = out / "Roms" / folder
+        (roms / "Imgs").mkdir(parents=True)
+        titles = make_titles(rng, count)
+        gamelist = []
+
+        for i, title in enumerate(titles):
+            # About 15% of games sit in a subfolder in 3 of the consoles.
+            sub = ""
+            if folder in ("GBA", "SFC", "FC") and rng.random() < 0.15:
+                sub = rng.choice(FOLDERS) + "/"
+            if folder == "ARCADE":
+                base = "".join(c for c in title.lower() if c.isalpha())[:5] + f"{i:02d}"  # short names, like real arcade sets
+                gamelist.append((base + ".zip", title))
+            else:
+                base = f"{file_name(title)} {rng.choice(REGIONS)}"
+
+            rom_dir = roms / sub if sub else roms
+            rom_dir.mkdir(exist_ok=True)
+
+            if folder == "PS" and rng.random() < 0.1:
+                # Multi-disc game: an .m3u listing the discs, discs in a hidden folder.
+                discs = roms / ".discs"
+                discs.mkdir(exist_ok=True)
+                lines = []
+                for d in (1, 2):
+                    disc = f"{base} (Disc {d}).chd"
+                    (discs / disc).touch()
+                    lines.append(f".discs/{disc}")
+                rom = rom_dir / f"{base}.m3u"
+                rom.write_text("\n".join(lines) + "\n")
+            else:
+                rom = rom_dir / f"{base}.{ext}"
+                rom.touch()
+
+            img = None
+            if rng.random() < 0.75:  # about a quarter of games have no box art
+                # Box art is flat, even for games in subfolders: MainUI looks
+                # for <imgpath>/<ROM name without extension>.png.
+                img = roms / "Imgs" / f"{base}.png"
+                png(img, 25, 33, colour)  # tiny; real box art is about 250 px wide
+
+            device = lambda p: f"{DEVICE_ROOT}/{p.relative_to(out).as_posix()}"
+            all_games.append((title, device(rom), device(img) if img else None, launch))
+            total += 1
+
+        if gamelist:
+            lines = ['<?xml version="1.0"?>', "<gameList>"]
+            for path, name in gamelist:
+                lines += ["  <game>", f"    <path>./{path}</path>",
+                          f"    <name>{name}</name>",
+                          f"    <image>./Imgs/{Path(path).stem}.png</image>", "  </game>"]
+            lines.append("</gameList>")
+            (roms / "miyoogamelist.xml").write_text("\n".join(lines) + "\n")
+
+    # Recents: same fields random.sh writes (type 5 = game).
+    recents = []
+    for label, rom, img, launch in rng.sample(all_games, 12):
+        entry = {"label": label, "rompath": rom}
+        if img:
+            entry["imgpath"] = img
+        entry["launch"] = launch
+        entry["type"] = 5
+        recents.append(json.dumps(entry, separators=(",", ":")))
+    (out / "Roms/recentlist.json").write_text("\n".join(recents) + "\n")
+
+    print(f"Fake SD card at {out}: {len(CONSOLES)} consoles, {total} games")
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parent.parent
+    build(Path(sys.argv[1]) if len(sys.argv) > 1 else root / "test" / "sdcard")

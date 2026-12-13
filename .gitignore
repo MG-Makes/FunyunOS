@@ -1,0 +1,4 @@
+test/sdcard/
+.DS_Store
+tools/emsdk/
+build/
