@@ -27,6 +27,10 @@ typedef struct {
     bool pressed[BTN_COUNT];  /* went down this frame */
     bool released[BTN_COUNT]; /* went up this frame */
     bool quit;
+    /* Letters typed on a real keyboard while text mode is on (browser only).
+     * '\b' means backspace. */
+    char text[32];
+    int text_len;
 } Input;
 
 typedef uint32_t Color; /* 0xRRGGBB */
@@ -42,6 +46,11 @@ void platform_quit(void);
 void platform_run(bool (*frame)(float dt));
 
 void platform_poll_input(Input *in);
+
+/* While on, letter and number keys on a real keyboard type text instead of
+ * acting as buttons. Only the browser build has a keyboard; on the device
+ * this does nothing. */
+void platform_text_mode(bool on);
 
 void draw_rect(int x, int y, int w, int h, Color c);
 void draw_frame(int x, int y, int w, int h, int thickness, Color c);

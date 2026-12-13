@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define CMD_TO_RUN SDCARD "/.tmp_update/cmd_to_run.sh"
 #define SHOW_RECENTS SDCARD "/.tmp_update/config/.showRecents"
@@ -64,6 +65,7 @@ int launch_game(const Console *c, const Game *g)
     if (!f) return -1;
     fprintf(f, "%s\n", cmd);
     fclose(f);
+    sync(); /* make sure it's on the card before FunyunOS exits */
 
     /* Put the new entry on top of the recents list Onion is using. */
     struct stat st;

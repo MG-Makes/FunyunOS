@@ -26,14 +26,34 @@ typedef struct {
     int count;
 } Console;
 
+/* A game from Onion's recents list (Roms/recentlist.json). */
+typedef struct {
+    char *label;
+    char *rompath;
+    char *imgpath; /* may be NULL */
+    char *launch;
+    int console;   /* index into consoles, or -1 if the console wasn't found */
+    int game;      /* index into that console's games, or -1 */
+} Recent;
+
+#define MAX_RECENTS 12
+
 typedef struct {
     Console *consoles;
     int count;
+    Recent recents[MAX_RECENTS];
+    int recent_count;
 } Library;
 
 /* Reads everything under root (normally SDCARD). Consoles with no games
  * are left out, as in Onion's menu. */
 void library_load(Library *lib, const char *root);
 void library_free(Library *lib);
+
+/* Puts a game at the front of the in-memory recents list (after launching it). */
+void library_add_recent(Library *lib, int console, int game);
+
+/* Index of the console with this folder name, or -1. */
+int library_find_console(const Library *lib, const char *id);
 
 #endif

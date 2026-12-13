@@ -1,6 +1,7 @@
 #include "library.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,6 +71,7 @@ static void resolve(const char *base, const char *rel, char *out, size_t size)
     if (rel[0] == '/') snprintf(joined, sizeof joined, "%s", rel);
     else snprintf(joined, sizeof joined, "%s/%s", base, rel);
 
+    bool joined_absolute = joined[0] == '/';
     char *parts[128];
     int n = 0;
     for (char *tok = strtok(joined, "/"); tok && n < 128; tok = strtok(NULL, "/")) {
@@ -77,13 +79,14 @@ static void resolve(const char *base, const char *rel, char *out, size_t size)
         if (!strcmp(tok, "..")) { if (n > 0) n--; continue; }
         parts[n++] = tok;
     }
+    bool absolute = joined_absolute;
     size_t len = 0;
     out[0] = 0;
     for (int i = 0; i < n; i++) {
-        len += (size_t)snprintf(out + len, size - len, "/%s", parts[i]);
+        len += (size_t)snprintf(out + len, size - len, "%s%s", (i > 0 || absolute) ? "/" : "", parts[i]);
         if (len >= size) break;
     }
-    if (n == 0) snprintf(out, size, "/");
+    if (n == 0) snprintf(out, size, absolute ? "/" : ".");
 }
 
 static int has_extension(const char *file, const char *extlist)
@@ -211,6 +214,8 @@ static void free_aliases(Aliases *al)
     }
     free(al->items);
 }
+
+static void load_recents(Library *lib, const char *root);
 
 /* ---- scanning ----------------------------------------------------------- */
 
@@ -360,11 +365,109 @@ void library_load(Library *lib, const char *root)
     }
     closedir(d);
     qsort(lib->consoles, (size_t)lib->count, sizeof *lib->consoles, compare_consoles);
+    load_recents(lib, root);
+}
+
+/* ---- recents ------------------------------------------------------------ */
+
+static void free_recent(Recent *r)
+{
+    free(r->label);
+    free(r->rompath);
+    free(r->imgpath);
+    free(r->launch);
+    memset(r, 0, sizeof *r);
+}
+
+static void find_game(const Library *lib, const char *rompath, int *console, int *game)
+{
+    *console = *game = -1;
+    for (int c = 0; c < lib->count; c++) {
+        const Console *con = &lib->consoles[c];
+        size_t n = strlen(con->rompath);
+        if (strncmp(rompath, con->rompath, n) || rompath[n] != '/') continue;
+        for (int g = 0; g < con->count; g++) {
+            if (!strcmp(con->games[g].path, rompath)) { *console = c; *game = g; return; }
+        }
+    }
+}
+
+/* Onion writes one JSON object per line, newest first. Onion's own paths
+ * start with /mnt/SDCARD; they're rewritten to start with root, so the
+ * fake card and a card read on a computer work too. */
+static void load_recents(Library *lib, const char *root)
+{
+    char path[PATH_MAX_LEN];
+    snprintf(path, sizeof path, "%s/Roms/recentlist.json", root);
+    char *text = read_file(path);
+    if (!text) {
+        snprintf(path, sizeof path, "%s/Roms/recentlist-hidden.json", root);
+        text = read_file(path);
+    }
+    if (!text) return;
+    for (char *line = strtok(text, "\n"); line && lib->recent_count < MAX_RECENTS; line = strtok(NULL, "\n")) {
+        char label[512], rom[PATH_MAX_LEN], img[PATH_MAX_LEN], launch[PATH_MAX_LEN];
+        if (!json_string(line, "label", label, sizeof label)) continue;
+        if (!json_string(line, "rompath", rom, sizeof rom)) continue;
+        if (!json_string(line, "launch", launch, sizeof launch)) continue;
+        bool has_img = json_string(line, "imgpath", img, sizeof img);
+        char fixed[PATH_MAX_LEN];
+        if (!strncmp(rom, SDCARD "/", strlen(SDCARD) + 1)) {
+            snprintf(fixed, sizeof fixed, "%s%s", root, rom + strlen(SDCARD));
+            snprintf(rom, sizeof rom, "%s", fixed);
+        }
+        if (has_img && !strncmp(img, SDCARD "/", strlen(SDCARD) + 1)) {
+            snprintf(fixed, sizeof fixed, "%s%s", root, img + strlen(SDCARD));
+            snprintf(img, sizeof img, "%s", fixed);
+        }
+        /* Skip repeats: Onion keeps one line per launch. */
+        bool seen = false;
+        for (int i = 0; i < lib->recent_count; i++) {
+            if (!strcmp(lib->recents[i].rompath, rom)) seen = true;
+        }
+        if (seen) continue;
+        Recent *r = &lib->recents[lib->recent_count++];
+        r->label = dup(label);
+        r->rompath = dup(rom);
+        r->imgpath = has_img ? dup(img) : NULL;
+        r->launch = dup(launch);
+        find_game(lib, rom, &r->console, &r->game);
+    }
+    free(text);
+}
+
+void library_add_recent(Library *lib, int console, int game)
+{
+    const Console *c = &lib->consoles[console];
+    const Game *g = &c->games[game];
+    int at = lib->recent_count < MAX_RECENTS ? lib->recent_count : MAX_RECENTS - 1;
+    for (int i = 0; i < lib->recent_count; i++) {
+        if (lib->recents[i].console == console && lib->recents[i].game == game) { at = i; break; }
+    }
+    if (at == lib->recent_count) lib->recent_count++;
+    else free_recent(&lib->recents[at]);
+    memmove(&lib->recents[1], &lib->recents[0], sizeof(Recent) * (size_t)at);
+    Recent *r = &lib->recents[0];
+    r->label = dup(g->name);
+    r->rompath = dup(g->path);
+    r->imgpath = dup(g->img);
+    r->launch = dup(c->launch);
+    r->console = console;
+    r->game = game;
+}
+
+int library_find_console(const Library *lib, const char *id)
+{
+    for (int i = 0; i < lib->count; i++) {
+        if (!strcmp(lib->consoles[i].id, id)) return i;
+    }
+    return -1;
 }
 
 void library_free(Library *lib)
 {
     for (int i = 0; i < lib->count; i++) free_console(&lib->consoles[i]);
+    for (int i = 0; i < lib->recent_count; i++) free_recent(&lib->recents[i]);
     free(lib->consoles);
     memset(lib, 0, sizeof *lib);
 }

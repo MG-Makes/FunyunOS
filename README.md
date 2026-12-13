@@ -8,7 +8,7 @@ The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnio
 
 ## Status
 
-Early work. One world per console runs in the browser, using a fake SD card with 1,000 made-up games. Nothing runs on the Miyoo yet.
+Early work. The hub, one world per console, subfolder caves and search all run in the browser, using a fake SD card with 1,000 made-up games. Nothing runs on the Miyoo yet.
 
 ## How it will work
 
@@ -36,7 +36,9 @@ make sdcard
 
 ## Controls
 
-In the browser: arrow keys to run, Space to jump, Up to play the game you're standing at, Down to go into a pipe, Q and W to jump between letter sections, Z to go back to the lobby, and 1 and 2 to switch console.
+In the browser: arrow keys to run, Space to jump, Up to play the game you're standing at or go through a door, Down to go into a pipe, Q and W to jump between letter sections, Z to go back, and 1 and 2 to switch console. S opens search: type part of a name, pick with Up and Down, and press Enter to drop in front of the game.
+
+On the Miyoo the same buttons are D-pad, A, L1/R1, B, L2/R2 and Select. Search has an on-screen keyboard you move around with the D-pad.
 
 ## License
 

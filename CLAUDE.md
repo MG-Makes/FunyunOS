@@ -38,15 +38,17 @@ A game launcher for the Miyoo Mini family where you choose games by playing a 2D
 ## Code layout
 - `src/platform.h`, `src/platform_sdl.c`: the only code that touches SDL. Drawing, text, images (with box-art shrinking), input, main loop. Browser and device differences are `#ifdef __EMSCRIPTEN__` here.
 - `src/library.c`: reads `Emu/*/config.json` and scans ROM folders, subfolders and `miyoogamelist.xml` names. Display names drop the extension and trailing `(...)`/`[...]` tags.
-- `src/world.c`: one console's world. Layout (lobby with a pipe per letter section, then sections), physics, glide-to-stop, pipes, camera, drawing. `src/tuning.h` holds every feel number.
-- `src/character.c`: console heads and world colours per console folder name.
+- `src/level.c`: builds and draws a level. Three kinds: the hub (welcome sign, search tube, Recent shelf, a door per console), a console's world (lobby with a pipe per letter section and a cave door per subfolder, then the sections), and a cave (one subfolder, same layout). Levels with 24 games or fewer skip letter sections.
+- `src/player.c`: running, boost, jumping, glide-to-stop, pipe warps, the drop-in after search, dust puffs, speed trail, camera. `src/tuning.h` holds every feel number.
+- `src/search.c`: the search screen. On-screen keyboard for the D-pad, or typing in the browser. Matches anywhere in a name, best first (name starts with it, then a word starts with it, then anywhere), across all consoles.
+- `src/character.c`: the pudgy character (orange body, console head with eyes on its screen), console icons, and world colours per console folder name.
 - `src/launch.c`: builds the `cmd_to_run.sh` line and the recents entry. The device version writes them; untested on the device.
-- `src/main.c`: ties it together. L2/R2 switch consoles until the hub exists.
+- `src/main.c`: ties it together. Keeps a stack of levels (hub, world, cave), opens search, shows the pretend launch in the browser, and on the device saves the last game to `App/FunyunOS/state.txt` so it comes back in front of it. Exits with 0 only when it wrote `cmd_to_run.sh`.
 - `web/shell.html`: the browser page, with on-screen Miyoo-style buttons for phones.
-- Browser test hook: `Module.ccall('funyun_test_frames', null, ['number','number'], [frames, heldMask])` runs frames at exactly 60/s with buttons held (bit n = `Button` n in platform.h) and prints `TEST x=... focus=...` to the console. Use it instead of real key presses: the hidden browser pane throttles frames.
+- Browser test hook: `Module.ccall('funyun_test_frames', null, ['number','number'], [frames, heldMask])` runs frames at exactly 60/s with buttons held (bit n = `Button` n in platform.h) and prints `TEST depth=... level=... x=... focus=...` to the console. `Module.ccall('funyun_test_search', null, ['string'], ['knight'])` types into an open search screen. The on-screen buttons send keys that never type text (Insert = A, Delete = B, Home = X, End = Y, Page Up/Down = L1/R1, F1/F2 = L2/R2, F3 = Select). Use it instead of real key presses: the hidden browser pane throttles frames.
 
 ## Controls (tentative, not signed off)
-D-pad left/right run, A jump, Up or X play, Down enter pipe, L1/R1 previous/next section, B back to the lobby, L2/R2 previous/next console. Keyboard in the browser: arrows, Space (A), Z (B), X, Q/W (L1/R1), 1/2 (L2/R2).
+D-pad left/right run, A jump, Up or X play or go through a door, Down enter pipe, L1/R1 previous/next section, B back to the lobby and then back outside, L2/R2 previous/next console's world, Select search. In search: D-pad and A type, B deletes (or closes when empty), L1/R1 pick a result, Start goes there. Keyboard in the browser: arrows, Space (A), Z (B), X, Q/W (L1/R1), 1/2 (L2/R2), S (Select), Enter (Start), Esc closes search.
 
 ## Publishing the browser build
 `make web`, then publish `build/web/index.html`, `index.js` and `index.wasm` as the FunyunOS artifact (slug `5ae04ae9-ac32-4d80-a589-14c1c9a5d2f4`). The artifact host doesn't serve `.data` files, so the fake SD card is embedded in the wasm (`--embed-file`), and `-sMINIFY_HTML=0` stops Emscripten writing `<!doctypehtml>`, which the host rejects.
@@ -70,7 +72,7 @@ Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/b
 ## Plan
 1. **Read my library.** Until I bring the SD card, use the fake card: `python3 tools/make_fake_sdcard.py` builds `test/sdcard/` (8 consoles, 1,000 made-up games, subfolders, box art, multi-disc PS games, arcade `miyoogamelist.xml`, recents). With the real card, read-only: compare it with the fake one and fix the generator. Never write to the card without asking.
 2. **Answer the return-path question** (above) before building much. It's the main technical risk.
-3. **Prototype in the browser:** hub, one world from my real library, warp pipes, a game "launch" (simulated), the console-head character. I play it and give feedback. Done so far (Dec 13): one world per console from the fake card, Sonic-style running and boost, glide-to-stop, lobby pipes per letter section, L1/R1 section hops, console heads, box art, pretend launch with timing. Not yet: the hub world, recents, search, subfolder doors.
+3. **Prototype in the browser:** hub, one world from my real library, warp pipes, a game "launch" (simulated), the console-head character. I play it and give feedback. Done so far (Dec 13): one world per console from the fake card, Sonic-style running and boost, glide-to-stop, lobby pipes per letter section, L1/R1 section hops, console heads, box art, pretend launch with timing, the hub world with recents and console doors, subfolder caves, search with an on-screen keyboard. Measured: hub to a game in the middle of the Arcade world in 2.2 s.
 4. Add search, subfolders, recents, box art; tune feel.
 5. Build for the device, copy to SD card, test on the MM+.
 6. Publish on my GitHub. Decided: **public** repo. Still to confirm: repo name `FunyunOS` and the GPL-3.0 license.

@@ -7,7 +7,8 @@
 #
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
-SRC := src/main.c src/platform_sdl.c src/library.c src/world.c src/character.c src/launch.c
+SRC := src/main.c src/platform_sdl.c src/library.c src/level.c src/player.c src/search.c \
+	src/character.c src/launch.c
 HEADERS := $(wildcard src/*.h)
 
 EMSDK := tools/emsdk
@@ -20,11 +21,11 @@ export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 
 WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
-	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
+	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
 	--embed-file test/sdcard@/mnt/SDCARD \
 	--shell-file web/shell.html
 
-.PHONY: web serve sdcard clean
+.PHONY: web serve sdcard dump clean
 
 web: build/web/index.html
 
@@ -41,6 +42,13 @@ sdcard:
 serve: web
 	@echo "Open http://localhost:8000 in your browser. Press Ctrl+C here to stop."
 	python3 -m http.server 8000 --bind 127.0.0.1 --directory build/web
+
+# Lists what FunyunOS reads from a card, on the Mac: make dump CARD=/Volumes/SDCARD
+CARD ?= test/sdcard
+dump:
+	@mkdir -p build
+	cc -std=c99 -Wall -Wextra -o build/dump test/dump_library.c src/library.c
+	./build/dump "$(CARD)"
 
 clean:
 	rm -rf build

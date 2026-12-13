@@ -22,7 +22,10 @@ static const int FONT_PX[FONT_COUNT] = {14, 18, 28};
 struct Image { SDL_Surface *s; };
 struct Text { SDL_Surface *s; };
 
-static SDL_Surface *screen;
+static SDL_Surface *screen; /* everything draws here */
+#ifndef __EMSCRIPTEN__
+static SDL_Surface *video;  /* the real screen; screen is copied to it each frame, as Onion's apps do */
+#endif
 static TTF_Font *fonts[FONT_COUNT];
 static Uint32 start_ticks;
 
@@ -32,7 +35,9 @@ bool platform_init(const char *title)
 #ifdef __EMSCRIPTEN__
     screen = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_SWSURFACE);
 #else
-    screen = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_HWSURFACE | SDL_DOUBLEBUF);
+    video = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_HWSURFACE);
+    if (!video) return false;
+    screen = SDL_CreateRGBSurface(SDL_HWSURFACE, SCREEN_W, SCREEN_H, 32, 0, 0, 0, 0);
     SDL_ShowCursor(SDL_DISABLE);
 #endif
     if (!screen) return false;
@@ -114,19 +119,58 @@ static int button_for_key(SDLKey k)
     case SDLK_RCTRL: case SDLK_s: return BTN_SELECT;
     case SDLK_RETURN: return BTN_START;
     case SDLK_ESCAPE: return BTN_MENU;
+    /* Keys the web page's on-screen buttons send: none of them type text,
+     * so they work the same on the search screen. */
+    case SDLK_INSERT: return BTN_A;
+    case SDLK_DELETE: return BTN_B;
+    case SDLK_HOME: return BTN_X;
+    case SDLK_END: return BTN_Y;
+    case SDLK_PAGEUP: return BTN_L1;
+    case SDLK_PAGEDOWN: return BTN_R1;
+    case SDLK_F1: return BTN_L2;
+    case SDLK_F2: return BTN_R2;
+    case SDLK_F3: return BTN_SELECT;
     default: return -1;
     }
+}
+
+static bool text_mode;
+
+void platform_text_mode(bool on) { text_mode = on; }
+
+/* In text mode (browser only): the character a key types, or 0. */
+static char text_for_key(SDLKey k)
+{
+#ifdef __EMSCRIPTEN__
+    if (!text_mode) return 0;
+    if (k >= SDLK_a && k <= SDLK_z) return (char)('a' + (k - SDLK_a));
+    if (k >= SDLK_0 && k <= SDLK_9) return (char)('0' + (k - SDLK_0));
+    if (k == SDLK_SPACE) return ' ';
+    if (k == SDLK_MINUS) return '-';
+    if (k == SDLK_BACKSPACE) return '\b';
+#else
+    (void)k;
+#endif
+    return 0;
 }
 
 void platform_poll_input(Input *in)
 {
     memset(in->pressed, 0, sizeof in->pressed);
     memset(in->released, 0, sizeof in->released);
+    in->text_len = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
             in->quit = true;
         } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+            char ch = text_for_key(e.key.keysym.sym);
+            if (ch) {
+                if (e.type == SDL_KEYDOWN && in->text_len < (int)sizeof in->text - 1) {
+                    in->text[in->text_len++] = ch;
+                }
+                continue;
+            }
             int b = button_for_key(e.key.keysym.sym);
             if (b < 0) continue;
             bool down = e.type == SDL_KEYDOWN;
@@ -295,7 +339,12 @@ void draw_text_now(const char *s, FontSize size, Color c, int x, int y)
 
 void platform_present(void)
 {
+#ifdef __EMSCRIPTEN__
     SDL_Flip(screen);
+#else
+    SDL_BlitSurface(screen, NULL, video, NULL);
+    SDL_Flip(video);
+#endif
 }
 
 double platform_time(void)
