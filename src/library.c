@@ -1,0 +1,370 @@
+#include "library.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+#define PATH_MAX_LEN 1024
+
+/* ---- small helpers ------------------------------------------------------ */
+
+static char *dup(const char *s)
+{
+    if (!s) return NULL;
+    size_t n = strlen(s) + 1;
+    char *d = malloc(n);
+    memcpy(d, s, n);
+    return d;
+}
+
+static char *read_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *buf = malloc((size_t)n + 1);
+    size_t got = fread(buf, 1, (size_t)n, f);
+    buf[got] = 0;
+    fclose(f);
+    return buf;
+}
+
+static int is_dir(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* Finds "key": "value" in a flat JSON object. Onion's config.json files are
+ * one flat object, so a full JSON parser isn't needed. */
+static int json_string(const char *json, const char *key, char *out, size_t size)
+{
+    char pattern[64];
+    snprintf(pattern, sizeof pattern, "\"%s\"", key);
+    const char *p = strstr(json, pattern);
+    if (!p) return 0;
+    p += strlen(pattern);
+    while (*p && (isspace((unsigned char)*p) || *p == ':')) p++;
+    if (*p != '"') return 0;
+    p++;
+    size_t i = 0;
+    while (*p && *p != '"' && i + 1 < size) {
+        if (*p == '\\' && p[1]) p++;
+        out[i++] = *p++;
+    }
+    out[i] = 0;
+    return 1;
+}
+
+/* Joins base and rel, then removes "." and ".." parts.
+ * "/mnt/SDCARD/Emu/GBA" + "../../Roms/GBA" -> "/mnt/SDCARD/Roms/GBA" */
+static void resolve(const char *base, const char *rel, char *out, size_t size)
+{
+    char joined[PATH_MAX_LEN];
+    if (rel[0] == '/') snprintf(joined, sizeof joined, "%s", rel);
+    else snprintf(joined, sizeof joined, "%s/%s", base, rel);
+
+    char *parts[128];
+    int n = 0;
+    for (char *tok = strtok(joined, "/"); tok && n < 128; tok = strtok(NULL, "/")) {
+        if (!strcmp(tok, ".")) continue;
+        if (!strcmp(tok, "..")) { if (n > 0) n--; continue; }
+        parts[n++] = tok;
+    }
+    size_t len = 0;
+    out[0] = 0;
+    for (int i = 0; i < n; i++) {
+        len += (size_t)snprintf(out + len, size - len, "/%s", parts[i]);
+        if (len >= size) break;
+    }
+    if (n == 0) snprintf(out, size, "/");
+}
+
+static int has_extension(const char *file, const char *extlist)
+{
+    const char *dot = strrchr(file, '.');
+    if (!dot || dot == file) return 0;
+    const char *ext = dot + 1;
+    size_t elen = strlen(ext);
+    const char *p = extlist;
+    while (*p) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        if (n == elen && !strncasecmp(p, ext, n)) return 1;
+        if (!bar) break;
+        p = bar + 1;
+    }
+    return 0;
+}
+
+/* "Crimson Knight II (USA) [!].gba" -> "Crimson Knight II" */
+static void display_name(const char *file, char *out, size_t size)
+{
+    snprintf(out, size, "%s", file);
+    char *dot = strrchr(out, '.');
+    if (dot && dot != out) *dot = 0;
+    /* Cut at the first " (" or " [" that isn't at the start. */
+    for (char *p = out + 1; *p; p++) {
+        if ((*p == '(' || *p == '[') && p[-1] == ' ') {
+            p[-1] = 0;
+            break;
+        }
+    }
+    size_t n = strlen(out);
+    while (n > 0 && out[n - 1] == ' ') out[--n] = 0;
+}
+
+static char sort_key(const char *name)
+{
+    char c = (char)toupper((unsigned char)name[0]);
+    return (c >= 'A' && c <= 'Z') ? c : '#';
+}
+
+/* ---- miyoogamelist.xml (display names for short file names) ------------- */
+
+typedef struct { char *file; char *name; } Alias;
+typedef struct { Alias *items; int count, cap; } Aliases;
+
+static void xml_unescape(char *s)
+{
+    static const struct { const char *from; char to; } table[] = {
+        {"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''},
+    };
+    char *w = s;
+    for (char *r = s; *r;) {
+        int done = 0;
+        for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
+            size_t n = strlen(table[i].from);
+            if (!strncmp(r, table[i].from, n)) { *w++ = table[i].to; r += n; done = 1; break; }
+        }
+        if (!done) *w++ = *r++;
+    }
+    *w = 0;
+}
+
+static char *xml_tag(const char *start, const char *end, const char *tag)
+{
+    char open[32], close[32];
+    snprintf(open, sizeof open, "<%s>", tag);
+    snprintf(close, sizeof close, "</%s>", tag);
+    const char *a = strstr(start, open);
+    if (!a || a > end) return NULL;
+    a += strlen(open);
+    const char *b = strstr(a, close);
+    if (!b || b > end) return NULL;
+    char *s = malloc((size_t)(b - a) + 1);
+    memcpy(s, a, (size_t)(b - a));
+    s[b - a] = 0;
+    xml_unescape(s);
+    return s;
+}
+
+static void load_aliases(const char *rompath, Aliases *al)
+{
+    char path[PATH_MAX_LEN];
+    snprintf(path, sizeof path, "%s/miyoogamelist.xml", rompath);
+    char *xml = read_file(path);
+    if (!xml) return;
+    for (const char *g = strstr(xml, "<game>"); g; g = strstr(g + 1, "<game>")) {
+        const char *end = strstr(g, "</game>");
+        if (!end) break;
+        char *file = xml_tag(g, end, "path");
+        char *name = xml_tag(g, end, "name");
+        if (file && name) {
+            if (al->count == al->cap) {
+                al->cap = al->cap ? al->cap * 2 : 64;
+                al->items = realloc(al->items, (size_t)al->cap * sizeof *al->items);
+            }
+            char *f = file;
+            if (!strncmp(f, "./", 2)) f += 2;
+            al->items[al->count].file = dup(f);
+            al->items[al->count].name = name;
+            al->count++;
+            free(file);
+        } else {
+            free(file);
+            free(name);
+        }
+    }
+    free(xml);
+}
+
+static const char *alias_for(const Aliases *al, const char *relpath)
+{
+    for (int i = 0; i < al->count; i++) {
+        if (!strcmp(al->items[i].file, relpath)) return al->items[i].name;
+    }
+    return NULL;
+}
+
+static void free_aliases(Aliases *al)
+{
+    for (int i = 0; i < al->count; i++) {
+        free(al->items[i].file);
+        free(al->items[i].name);
+    }
+    free(al->items);
+}
+
+/* ---- scanning ----------------------------------------------------------- */
+
+typedef struct { Game *items; int count, cap; } GameList;
+
+static void add_game(GameList *gl, Game g)
+{
+    if (gl->count == gl->cap) {
+        gl->cap = gl->cap ? gl->cap * 2 : 128;
+        gl->items = realloc(gl->items, (size_t)gl->cap * sizeof *gl->items);
+    }
+    gl->items[gl->count++] = g;
+}
+
+/* dir: folder being read. sub: its path below the ROM folder ("" at the top). */
+static void scan_dir(const Console *c, const Aliases *al, const char *dir, const char *sub,
+                     GameList *out)
+{
+    DIR *d = opendir(dir);
+    if (!d) return;
+    const char *img_folder = strrchr(c->imgpath, '/');
+    img_folder = img_folder ? img_folder + 1 : c->imgpath;
+
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const char *file = e->d_name;
+        if (file[0] == '.') continue; /* hidden: ".", "..", ".discs", ".game_config" */
+        char full[PATH_MAX_LEN];
+        snprintf(full, sizeof full, "%s/%s", dir, file);
+
+        if (is_dir(full)) {
+            if (!*sub && (!strcmp(file, img_folder) || !strcmp(file, "Imgs"))) continue;
+            char subpath[PATH_MAX_LEN];
+            snprintf(subpath, sizeof subpath, "%s%s%s", sub, *sub ? "/" : "", file);
+            scan_dir(c, al, full, subpath, out);
+            continue;
+        }
+        if (!has_extension(file, c->extlist)) continue;
+
+        char rel[PATH_MAX_LEN], name[512], img[PATH_MAX_LEN];
+        snprintf(rel, sizeof rel, "%s%s%s", sub, *sub ? "/" : "", file);
+        const char *alias = alias_for(al, rel);
+        if (alias) snprintf(name, sizeof name, "%s", alias);
+        else display_name(file, name, sizeof name);
+
+        /* Box art is flat: <imgpath>/<file name without extension>.png */
+        const char *dot = strrchr(file, '.');
+        int stem = dot ? (int)(dot - file) : (int)strlen(file);
+        snprintf(img, sizeof img, "%s/%.*s.png", c->imgpath, stem, file);
+
+        Game g = {dup(name), dup(full), dup(img), *sub ? dup(sub) : NULL, sort_key(name)};
+        add_game(out, g);
+    }
+    closedir(d);
+}
+
+static int compare_games(const void *a, const void *b)
+{
+    const Game *x = a, *y = b;
+    /* Names starting with a digit or symbol go first, under '#'. */
+    if (x->sort_key != y->sort_key) {
+        if (x->sort_key == '#') return -1;
+        if (y->sort_key == '#') return 1;
+    }
+    int r = strcasecmp(x->name, y->name);
+    return r ? r : strcmp(x->path, y->path);
+}
+
+static int load_console(const char *root, const char *id, Console *c)
+{
+    char emu[PATH_MAX_LEN], cfg[PATH_MAX_LEN];
+    snprintf(emu, sizeof emu, "%s/Emu/%s", root, id);
+    snprintf(cfg, sizeof cfg, "%s/config.json", emu);
+    char *json = read_file(cfg);
+    if (!json) return 0;
+
+    char label[64] = "", launch[256] = "", rompath[256] = "", imgpath[256] = "", ext[512] = "";
+    json_string(json, "label", label, sizeof label);
+    json_string(json, "launch", launch, sizeof launch);
+    json_string(json, "rompath", rompath, sizeof rompath);
+    json_string(json, "imgpath", imgpath, sizeof imgpath);
+    json_string(json, "extlist", ext, sizeof ext);
+    free(json);
+    if (!*launch || !*rompath || !*ext) return 0;
+    if (!*imgpath) snprintf(imgpath, sizeof imgpath, "%s/Imgs", rompath);
+
+    memset(c, 0, sizeof *c);
+    snprintf(c->id, sizeof c->id, "%s", id);
+    snprintf(c->label, sizeof c->label, "%s", *label ? label : id);
+    char buf[PATH_MAX_LEN];
+    resolve(emu, launch, buf, sizeof buf); c->launch = dup(buf);
+    resolve(emu, rompath, buf, sizeof buf); c->rompath = dup(buf);
+    resolve(emu, imgpath, buf, sizeof buf); c->imgpath = dup(buf);
+    c->extlist = dup(ext);
+
+    Aliases al = {0};
+    load_aliases(c->rompath, &al);
+    GameList gl = {0};
+    scan_dir(c, &al, c->rompath, "", &gl);
+    free_aliases(&al);
+
+    qsort(gl.items, (size_t)gl.count, sizeof *gl.items, compare_games);
+    c->games = gl.items;
+    c->count = gl.count;
+    return 1;
+}
+
+static void free_console(Console *c)
+{
+    for (int i = 0; i < c->count; i++) {
+        free(c->games[i].name);
+        free(c->games[i].path);
+        free(c->games[i].img);
+        free(c->games[i].folder);
+    }
+    free(c->games);
+    free(c->launch);
+    free(c->rompath);
+    free(c->imgpath);
+    free(c->extlist);
+}
+
+static int compare_consoles(const void *a, const void *b)
+{
+    return strcasecmp(((const Console *)a)->label, ((const Console *)b)->label);
+}
+
+void library_load(Library *lib, const char *root)
+{
+    memset(lib, 0, sizeof *lib);
+    char emu_root[PATH_MAX_LEN];
+    snprintf(emu_root, sizeof emu_root, "%s/Emu", root);
+    DIR *d = opendir(emu_root);
+    if (!d) return;
+    int cap = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        Console c;
+        if (!load_console(root, e->d_name, &c)) continue;
+        if (c.count == 0) { free_console(&c); continue; }
+        if (lib->count == cap) {
+            cap = cap ? cap * 2 : 16;
+            lib->consoles = realloc(lib->consoles, (size_t)cap * sizeof *lib->consoles);
+        }
+        lib->consoles[lib->count++] = c;
+    }
+    closedir(d);
+    qsort(lib->consoles, (size_t)lib->count, sizeof *lib->consoles, compare_consoles);
+}
+
+void library_free(Library *lib)
+{
+    for (int i = 0; i < lib->count; i++) free_console(&lib->consoles[i]);
+    free(lib->consoles);
+    memset(lib, 0, sizeof *lib);
+}

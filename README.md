@@ -8,7 +8,7 @@ The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnio
 
 ## Status
 
-Early work. Nothing to install yet.
+Early work. One world per console runs in the browser, using a fake SD card with 1,000 made-up games. Nothing runs on the Miyoo yet.
 
 ## How it will work
 
@@ -20,11 +20,23 @@ Early work. Nothing to install yet.
 
 ## Building
 
-Notes for building are in [CLAUDE.md](CLAUDE.md) for now. To make a fake Onion SD card with 1,000 made-up games for testing:
+The game is written in C with SDL 1.2, the same library Onion's own apps use. The browser version is built with [Emscripten](https://emscripten.org), installed in `tools/emsdk` (see [CLAUDE.md](CLAUDE.md)).
+
+To build the browser version and play it at http://localhost:8000:
 
 ```bash
-python3 tools/make_fake_sdcard.py
+make serve
 ```
+
+To rebuild the fake Onion SD card that the browser version uses:
+
+```bash
+make sdcard
+```
+
+## Controls
+
+In the browser: arrow keys to run, Space to jump, Up to play the game you're standing at, Down to go into a pipe, Q and W to jump between letter sections, Z to go back to the lobby, and 1 and 2 to switch console.
 
 ## License
 

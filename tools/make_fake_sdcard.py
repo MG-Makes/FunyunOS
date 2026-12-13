@@ -70,16 +70,22 @@ REGIONS = ["(USA)", "(USA)", "(USA)", "(Europe)", "(Japan)", "(USA, Europe)", "(
 FOLDERS = ["TinyBest", "Hacks", "Translations"]
 
 
-def png(path, width, height, rgb):
-    """Write a plain one-colour PNG with a darker border, no libraries needed."""
-    border = tuple(c // 2 for c in rgb)
-    rows = b""
+def png(path, width, height, rgb, band):
+    """Write a simple box-art PNG, no libraries needed: a coloured cover with
+    a darker border and a title band in a second colour."""
+    border = bytes(c // 2 for c in rgb)
+    edge_row = b"\x00" + border * width
+    body_row = b"\x00" + border * 4 + bytes(rgb) * (width - 8) + border * 4
+    band_row = b"\x00" + border * 4 + bytes(band) * (width - 8) + border * 4
+    band_top, band_bottom = height // 8, height // 8 + height // 5
+    rows = []
     for y in range(height):
-        row = bytearray([0])
-        for x in range(width):
-            edge = x < 3 or y < 3 or x >= width - 3 or y >= height - 3
-            row += bytes(border if edge else rgb)
-        rows += bytes(row)
+        if y < 4 or y >= height - 4:
+            rows.append(edge_row)
+        elif band_top <= y < band_bottom:
+            rows.append(band_row)
+        else:
+            rows.append(body_row)
 
     def chunk(kind, data):
         body = kind + data
@@ -87,7 +93,12 @@ def png(path, width, height, rgb):
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-                     + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+                     + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def vary(rgb, rng):
+    """A random shade near the console's colour, so covers look different."""
+    return tuple(max(0, min(255, c + rng.randint(-60, 60))) for c in rgb)
 
 
 def make_titles(rng, count):
@@ -179,7 +190,8 @@ def build(out):
                 # Box art is flat, even for games in subfolders: MainUI looks
                 # for <imgpath>/<ROM name without extension>.png.
                 img = roms / "Imgs" / f"{base}.png"
-                png(img, 25, 33, colour)  # tiny; real box art is about 250 px wide
+                # Real box art is roughly 250 px wide; 160 x 224 keeps the card small.
+                png(img, 160, 224, vary(colour, rng), vary((230, 230, 230), rng))
 
             device = lambda p: f"{DEVICE_ROOT}/{p.relative_to(out).as_posix()}"
             all_games.append((title, device(rom), device(img) if img else None, launch))

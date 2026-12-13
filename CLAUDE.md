@@ -35,6 +35,22 @@ A game launcher for the Miyoo Mini family where you choose games by playing a 2D
 - **Device build:** use the same Docker image Onion's Makefile uses, `aemiii91/miyoomini-toolchain:latest`, but run it in **GitHub Actions**, not on the Mac. Current Docker Desktop doesn't support macOS 13, which this Mac runs. Each push builds the Miyoo app folder as a downloadable artifact.
 - Ship as an Onion app folder under `App/` on the SD card.
 
+## Code layout
+- `src/platform.h`, `src/platform_sdl.c`: the only code that touches SDL. Drawing, text, images (with box-art shrinking), input, main loop. Browser and device differences are `#ifdef __EMSCRIPTEN__` here.
+- `src/library.c`: reads `Emu/*/config.json` and scans ROM folders, subfolders and `miyoogamelist.xml` names. Display names drop the extension and trailing `(...)`/`[...]` tags.
+- `src/world.c`: one console's world. Layout (lobby with a pipe per letter section, then sections), physics, glide-to-stop, pipes, camera, drawing. `src/tuning.h` holds every feel number.
+- `src/character.c`: console heads and world colours per console folder name.
+- `src/launch.c`: builds the `cmd_to_run.sh` line and the recents entry. The device version writes them; untested on the device.
+- `src/main.c`: ties it together. L2/R2 switch consoles until the hub exists.
+- `web/shell.html`: the browser page, with on-screen Miyoo-style buttons for phones.
+- Browser test hook: `Module.ccall('funyun_test_frames', null, ['number','number'], [frames, heldMask])` runs frames at exactly 60/s with buttons held (bit n = `Button` n in platform.h) and prints `TEST x=... focus=...` to the console. Use it instead of real key presses: the hidden browser pane throttles frames.
+
+## Controls (tentative, not signed off)
+D-pad left/right run, A jump, Up or X play, Down enter pipe, L1/R1 previous/next section, B back to the lobby, L2/R2 previous/next console. Keyboard in the browser: arrows, Space (A), Z (B), X, Q/W (L1/R1), 1/2 (L2/R2).
+
+## Publishing the browser build
+`make web`, then publish `build/web/index.html`, `index.js` and `index.wasm` as the FunyunOS artifact (slug `5ae04ae9-ac32-4d80-a589-14c1c9a5d2f4`). The artifact host doesn't serve `.data` files, so the fake SD card is embedded in the wasm (`--embed-file`), and `-sMINIFY_HTML=0` stops Emscripten writing `<!doctypehtml>`, which the host rejects.
+
 ## How Onion works (verified in source, Dec 2026)
 Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/build/.tmp_update/runtime.sh`.
 - **Launching a game:** write the command to `/mnt/SDCARD/.tmp_update/cmd_to_run.sh` and exit. `runtime.sh` runs it. Reference implementation: `static/packages/App/Random Game/App/RandomGamePicker/random.sh` and `src/randomGamePicker/`.
@@ -54,7 +70,7 @@ Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/b
 ## Plan
 1. **Read my library.** Until I bring the SD card, use the fake card: `python3 tools/make_fake_sdcard.py` builds `test/sdcard/` (8 consoles, 1,000 made-up games, subfolders, box art, multi-disc PS games, arcade `miyoogamelist.xml`, recents). With the real card, read-only: compare it with the fake one and fix the generator. Never write to the card without asking.
 2. **Answer the return-path question** (above) before building much. It's the main technical risk.
-3. **Prototype in the browser:** hub, one world from my real library, warp pipes, a game "launch" (simulated), the console-head character. I play it and give feedback.
+3. **Prototype in the browser:** hub, one world from my real library, warp pipes, a game "launch" (simulated), the console-head character. I play it and give feedback. Done so far (Dec 13): one world per console from the fake card, Sonic-style running and boost, glide-to-stop, lobby pipes per letter section, L1/R1 section hops, console heads, box art, pretend launch with timing. Not yet: the hub world, recents, search, subfolder doors.
 4. Add search, subfolders, recents, box art; tune feel.
 5. Build for the device, copy to SD card, test on the MM+.
 6. Publish on my GitHub. Decided: **public** repo. Still to confirm: repo name `FunyunOS` and the GPL-3.0 license.

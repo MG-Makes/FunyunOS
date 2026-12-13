@@ -1,0 +1,304 @@
+/* SDL 1.2 implementation of platform.h, for the browser and the Miyoo. */
+#include "platform.h"
+
+#include <SDL/SDL.h>
+#include <SDL/SDL_image.h>
+#include <SDL/SDL_ttf.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/* In the browser, Emscripten draws text with the browser's own fonts,
+ * so the "file" is a CSS font family. */
+#define FONT_FILE "Arial"
+#else
+/* Onion ships this font with its menu. */
+#define FONT_FILE "/customer/app/Exo-2-Bold-Italic.ttf"
+#endif
+
+static const int FONT_PX[FONT_COUNT] = {14, 18, 28};
+
+struct Image { SDL_Surface *s; };
+struct Text { SDL_Surface *s; };
+
+static SDL_Surface *screen;
+static TTF_Font *fonts[FONT_COUNT];
+static Uint32 start_ticks;
+
+bool platform_init(const char *title)
+{
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+#ifdef __EMSCRIPTEN__
+    screen = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_SWSURFACE);
+#else
+    screen = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_HWSURFACE | SDL_DOUBLEBUF);
+    SDL_ShowCursor(SDL_DISABLE);
+#endif
+    if (!screen) return false;
+    SDL_WM_SetCaption(title, title);
+    if (TTF_Init() != 0) return false;
+    for (int i = 0; i < FONT_COUNT; i++) {
+        fonts[i] = TTF_OpenFont(FONT_FILE, FONT_PX[i]);
+    }
+    start_ticks = SDL_GetTicks();
+    return true;
+}
+
+void platform_quit(void)
+{
+    for (int i = 0; i < FONT_COUNT; i++) {
+        if (fonts[i]) TTF_CloseFont(fonts[i]);
+    }
+    TTF_Quit();
+    SDL_Quit();
+}
+
+/* ---- main loop ---------------------------------------------------------- */
+
+static bool (*frame_fn)(float);
+static double last_time;
+
+static float next_dt(void)
+{
+    double now = platform_time();
+    float dt = (float)(now - last_time);
+    last_time = now;
+    if (dt > 0.05f) dt = 0.05f; /* after a pause, don't jump far */
+    if (dt < 0.0f) dt = 0.0f;
+    return dt;
+}
+
+#ifdef __EMSCRIPTEN__
+static void web_frame(void)
+{
+    if (!frame_fn(next_dt())) emscripten_cancel_main_loop();
+}
+#endif
+
+void platform_run(bool (*frame)(float dt))
+{
+    frame_fn = frame;
+    last_time = platform_time();
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(web_frame, 0, 1); /* 0 = browser's own frame rate */
+#else
+    const Uint32 frame_ms = 1000 / 60;
+    for (;;) {
+        Uint32 begin = SDL_GetTicks();
+        if (!frame_fn(next_dt())) break;
+        Uint32 spent = SDL_GetTicks() - begin;
+        if (spent < frame_ms) SDL_Delay(frame_ms - spent);
+    }
+#endif
+}
+
+/* ---- input -------------------------------------------------------------- */
+
+/* The device's keys first, then extra keys for playing on a Mac keyboard. */
+static int button_for_key(SDLKey k)
+{
+    switch (k) {
+    case SDLK_UP: return BTN_UP;
+    case SDLK_DOWN: return BTN_DOWN;
+    case SDLK_LEFT: return BTN_LEFT;
+    case SDLK_RIGHT: return BTN_RIGHT;
+    case SDLK_SPACE: return BTN_A;
+    case SDLK_LCTRL: case SDLK_z: return BTN_B;
+    case SDLK_LSHIFT: case SDLK_x: return BTN_X;
+    case SDLK_LALT: case SDLK_c: return BTN_Y;
+    case SDLK_e: case SDLK_q: return BTN_L1;
+    case SDLK_t: case SDLK_w: return BTN_R1;
+    case SDLK_TAB: case SDLK_1: return BTN_L2;
+    case SDLK_BACKSPACE: case SDLK_2: return BTN_R2;
+    case SDLK_RCTRL: case SDLK_s: return BTN_SELECT;
+    case SDLK_RETURN: return BTN_START;
+    case SDLK_ESCAPE: return BTN_MENU;
+    default: return -1;
+    }
+}
+
+void platform_poll_input(Input *in)
+{
+    memset(in->pressed, 0, sizeof in->pressed);
+    memset(in->released, 0, sizeof in->released);
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT) {
+            in->quit = true;
+        } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+            int b = button_for_key(e.key.keysym.sym);
+            if (b < 0) continue;
+            bool down = e.type == SDL_KEYDOWN;
+            if (down && !in->held[b]) in->pressed[b] = true;
+            if (!down && in->held[b]) in->released[b] = true;
+            in->held[b] = down;
+        }
+    }
+}
+
+/* ---- drawing ------------------------------------------------------------ */
+
+static Uint32 map(Color c)
+{
+    return SDL_MapRGB(screen->format, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+}
+
+void draw_rect(int x, int y, int w, int h, Color c)
+{
+    if (w <= 0 || h <= 0) return;
+    if (x + w <= 0 || y + h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+    SDL_Rect r = {(Sint16)x, (Sint16)y, (Uint16)w, (Uint16)h};
+    /* SDL 1.2 rects use 16-bit numbers: clip big ones to the screen first. */
+    if (x < 0) { r.x = 0; r.w = (Uint16)(w + x); }
+    if (y < 0) { r.y = 0; r.h = (Uint16)(h + y); }
+    SDL_FillRect(screen, &r, map(c));
+}
+
+void draw_frame(int x, int y, int w, int h, int t, Color c)
+{
+    draw_rect(x, y, w, t, c);
+    draw_rect(x, y + h - t, w, t, c);
+    draw_rect(x, y + t, t, h - 2 * t, c);
+    draw_rect(x + w - t, y + t, t, h - 2 * t, c);
+}
+
+static void blit(SDL_Surface *s, int x, int y)
+{
+    if (!s) return;
+    if (x + s->w <= 0 || y + s->h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+    SDL_Rect dst = {(Sint16)x, (Sint16)y, 0, 0};
+    SDL_BlitSurface(s, NULL, screen, &dst);
+}
+
+Image *image_load(const char *path)
+{
+    SDL_Surface *s = IMG_Load(path);
+    if (!s) return NULL;
+#ifndef __EMSCRIPTEN__
+    /* Convert once to the screen's format so drawing it every frame is fast. */
+    SDL_Surface *fast = SDL_DisplayFormat(s);
+    if (fast) { SDL_FreeSurface(s); s = fast; }
+#endif
+    Image *img = malloc(sizeof *img);
+    img->s = s;
+    return img;
+}
+
+static Uint32 get_pixel(SDL_Surface *s, int x, int y)
+{
+    Uint8 *p = (Uint8 *)s->pixels + y * s->pitch + x * s->format->BytesPerPixel;
+    switch (s->format->BytesPerPixel) {
+    case 1: return *p;
+    case 2: return *(Uint16 *)p;
+    case 3: return SDL_BYTEORDER == SDL_BIG_ENDIAN ? (Uint32)(p[0] << 16 | p[1] << 8 | p[2])
+                                                    : (Uint32)(p[0] | p[1] << 8 | p[2] << 16);
+    default: return *(Uint32 *)p;
+    }
+}
+
+Image *image_load_fit(const char *path, int max_w, int max_h)
+{
+    Image *img = image_load(path);
+    if (!img) return NULL;
+    SDL_Surface *src = img->s;
+    if (src->w <= max_w && src->h <= max_h) return img;
+
+    /* Keep the shape: shrink by whichever side is further over. */
+    int w = max_w, h = src->h * max_w / src->w;
+    if (h > max_h) { h = max_h; w = src->w * max_h / src->h; }
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+
+    /* With an alpha channel set to fully opaque: the browser build draws
+     * pixels with alpha 0 as invisible. */
+    SDL_Surface *dst = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, 0x00FF0000, 0x0000FF00,
+                                            0x000000FF, 0xFF000000);
+    if (!dst) return img;
+    SDL_LockSurface(src);
+    SDL_LockSurface(dst);
+    /* Average the source pixels under each new pixel, so text and edges
+     * in the box art stay readable. */
+    for (int y = 0; y < h; y++) {
+        int y0 = y * src->h / h, y1 = (y + 1) * src->h / h;
+        if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < w; x++) {
+            int x0 = x * src->w / w, x1 = (x + 1) * src->w / w;
+            if (x1 <= x0) x1 = x0 + 1;
+            unsigned r = 0, g = 0, b = 0, n = 0;
+            for (int sy = y0; sy < y1; sy += 1 + (y1 - y0) / 4) {
+                for (int sx = x0; sx < x1; sx += 1 + (x1 - x0) / 4) {
+                    Uint8 pr, pg, pb;
+                    SDL_GetRGB(get_pixel(src, sx, sy), src->format, &pr, &pg, &pb);
+                    r += pr; g += pg; b += pb; n++;
+                }
+            }
+            Uint32 *out = (Uint32 *)((Uint8 *)dst->pixels + y * dst->pitch) + x;
+            *out = 0xFF000000u | (r / n) << 16 | (g / n) << 8 | (b / n);
+        }
+    }
+    SDL_UnlockSurface(dst);
+    SDL_UnlockSurface(src);
+    SDL_FreeSurface(src);
+#ifndef __EMSCRIPTEN__
+    SDL_Surface *fast = SDL_DisplayFormat(dst);
+    if (fast) { SDL_FreeSurface(dst); dst = fast; }
+#endif
+    img->s = dst;
+    return img;
+}
+
+void image_free(Image *img)
+{
+    if (!img) return;
+    SDL_FreeSurface(img->s);
+    free(img);
+}
+
+int image_w(const Image *img) { return img ? img->s->w : 0; }
+int image_h(const Image *img) { return img ? img->s->h : 0; }
+void draw_image(const Image *img, int x, int y) { if (img) blit(img->s, x, y); }
+
+Text *text_render(const char *s, FontSize size, Color c)
+{
+    if (!s || !*s || !fonts[size]) return NULL;
+    SDL_Color col = {(Uint8)((c >> 16) & 0xff), (Uint8)((c >> 8) & 0xff), (Uint8)(c & 0xff), 0};
+#ifdef __EMSCRIPTEN__
+    /* The browser draws the text itself, and handles UTF-8 through this one. */
+    SDL_Surface *surf = TTF_RenderText_Blended(fonts[size], s, col);
+#else
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(fonts[size], s, col);
+#endif
+    if (!surf) return NULL;
+    Text *t = malloc(sizeof *t);
+    t->s = surf;
+    return t;
+}
+
+void text_free(Text *t)
+{
+    if (!t) return;
+    SDL_FreeSurface(t->s);
+    free(t);
+}
+
+int text_w(const Text *t) { return t ? t->s->w : 0; }
+int text_h(const Text *t) { return t ? t->s->h : 0; }
+void draw_text(const Text *t, int x, int y) { if (t) blit(t->s, x, y); }
+
+void draw_text_now(const char *s, FontSize size, Color c, int x, int y)
+{
+    Text *t = text_render(s, size, c);
+    draw_text(t, x, y);
+    text_free(t);
+}
+
+void platform_present(void)
+{
+    SDL_Flip(screen);
+}
+
+double platform_time(void)
+{
+    return (SDL_GetTicks() - start_ticks) / 1000.0;
+}

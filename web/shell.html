@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>FunyunOS</title>
+<meta name="claude:search" content="A playable prototype of FunyunOS, a game launcher for Miyoo Mini handhelds where you pick a game by running through a side-scrolling platformer. A character with a console for a head runs past box art for each game, warps through pipes to letter sections and stops in front of a game to play it. Built in C with SDL and compiled to WebAssembly, shown inside a handheld-style frame with on-screen buttons.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #121218; color: #ddd; font: 15px/1.5 -apple-system, "Helvetica Neue", sans-serif;
+         display: flex; flex-direction: column; align-items: center; overflow-x: clip;
+         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  h1 { font-size: 20px; margin: 14px 0 8px; color: #f07a2a; letter-spacing: 0.02em; }
+  .device { background: #2b2b36; border-radius: 22px 22px 48px 22px; padding: 18px 18px 22px;
+            width: min(1000px, 100vw); box-shadow: 0 10px 40px #0008; }
+  #screen { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000;
+            border: 4px solid #111; border-radius: 6px; overflow: hidden; }
+  canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; outline: none; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; }
+  .pad { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-top: 16px; }
+  .shoulders { display: flex; justify-content: space-between; margin-top: 12px; gap: 8px; }
+  .shoulders div { display: flex; gap: 8px; }
+  button { font: 600 15px/1 -apple-system, sans-serif; color: #eee; background: #44445a; border: 0;
+           border-bottom: 3px solid #1c1c26; touch-action: none; cursor: pointer; }
+  button.on { background: #f07a2a; border-bottom-width: 1px; transform: translateY(2px); }
+  button:focus-visible { outline: 3px solid #f2c230; }
+  .dpad { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); }
+  .dpad button { border-radius: 6px; font-size: 18px; }
+  .face { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); justify-self: end; }
+  .face button { border-radius: 50%; }
+  .face .a { background: #b8344a; } .face .b { background: #c9a227; color: #222; }
+  .face .x { background: #2e6fb8; } .face .y { background: #3a9a5a; }
+  .face button.on { background: #f07a2a; }
+  .mid { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .mid small { color: #999; font-size: 13px; text-align: center; max-width: 160px; }
+  .sh { border-radius: 8px; padding: 12px 16px; min-width: 60px; min-height: 44px; }
+  table { margin: 14px 0 28px; border-collapse: collapse; }
+  td { padding: 2px 12px; vertical-align: top; }
+  td:first-child { color: #f2c230; text-align: right; font-weight: 600; white-space: nowrap; }
+  @media (pointer: coarse) { table { display: none; } }
+  @media (max-width: 520px) {
+    .device { border-radius: 0; padding: 10px 10px 16px; }
+    .dpad, .face { grid-template: repeat(3, 46px) / repeat(3, 46px); }
+    .mid small { display: none; }
+  }
+</style>
+</head>
+<body>
+<h1>FunyunOS</h1>
+<div class="device">
+  <div id="screen">
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="status">Loading...</div>
+  </div>
+  <div class="shoulders">
+    <div><button class="sh" data-key="49" aria-label="L2: previous console">L2</button><button class="sh" data-key="81" aria-label="L1: previous section">L1</button></div>
+    <div><button class="sh" data-key="87" aria-label="R1: next section">R1</button><button class="sh" data-key="50" aria-label="R2: next console">R2</button></div>
+  </div>
+  <div class="pad">
+    <div class="dpad">
+      <span></span><button data-key="38" aria-label="Up: play">&#9650;</button><span></span>
+      <button data-key="37" aria-label="Left">&#9664;</button><span></span><button data-key="39" aria-label="Right">&#9654;</button>
+      <span></span><button data-key="40" aria-label="Down: pipe">&#9660;</button><span></span>
+    </div>
+    <div class="mid"><small>Hold a direction to run. Keep holding to boost.</small></div>
+    <div class="face">
+      <span></span><button class="x" data-key="88" aria-label="X: play">X</button><span></span>
+      <button class="y" data-key="67" aria-label="Y">Y</button><span></span><button class="a" data-key="32" aria-label="A: jump">A</button>
+      <span></span><button class="b" data-key="90" aria-label="B: lobby">B</button><span></span>
+    </div>
+  </div>
+</div>
+<table>
+  <tr><td>Left / Right</td><td>run (hold to speed up, keep holding to boost)</td></tr>
+  <tr><td>Space</td><td>jump (Miyoo A)</td></tr>
+  <tr><td>Up or X</td><td>play the game you're standing at</td></tr>
+  <tr><td>Down</td><td>go into a pipe</td></tr>
+  <tr><td>Q / W</td><td>previous / next letter section (Miyoo L1 / R1)</td></tr>
+  <tr><td>Z</td><td>back to the lobby (Miyoo B)</td></tr>
+  <tr><td>1 / 2</td><td>previous / next console (Miyoo L2 / R2, until the hub world exists)</td></tr>
+</table>
+<script>
+{
+  const statusEl = document.getElementById('status');
+  const canvas = document.getElementById('canvas');
+  window.Module = {
+    canvas: canvas,
+    print: (t) => console.log(t),
+    printErr: (t) => console.warn(t),
+    setStatus: (t) => { statusEl.textContent = t; statusEl.style.display = t ? 'flex' : 'none'; },
+    monitorRunDependencies: (left) => { if (!left) Module.setStatus(''); },
+  };
+  Module.setStatus('Loading...');
+  window.addEventListener('load', () => canvas.focus());
+  canvas.addEventListener('click', () => canvas.focus());
+  /* Keep arrow keys and space from scrolling the page. */
+  window.addEventListener('keydown', (e) => {
+    if ([32, 37, 38, 39, 40, 9, 8].includes(e.keyCode)) e.preventDefault();
+  });
+
+  /* On-screen buttons send the same key presses as the keyboard. */
+  const send = (type, code) => {
+    const e = new KeyboardEvent(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'keyCode', { get: () => code });
+    Object.defineProperty(e, 'which', { get: () => code });
+    document.dispatchEvent(e);
+  };
+  for (const b of document.querySelectorAll('button[data-key]')) {
+    const code = Number(b.dataset.key);
+    let down = false;
+    const press = (e) => { e.preventDefault(); if (down) return; down = true; b.classList.add('on'); send('keydown', code); };
+    const release = (e) => { e.preventDefault(); if (!down) return; down = false; b.classList.remove('on'); send('keyup', code); };
+    b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); press(e); });
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointercancel', release);
+    b.addEventListener('lostpointercapture', release);
+  }
+}
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
