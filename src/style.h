@@ -41,6 +41,9 @@ void panel(int x, int y, int w, int h, bool lit);
 
 /* Text on a small panel, centred on cx. Returns the panel's height. */
 int plate(const char *s, FontSize size, int cx, int y, bool lit);
+/* A plate no wider than max_w: on two lines if needed (growing upward from
+ * y), the second cut with "..." if it still doesn't fit. */
+int plate_fit(const char *s, FontSize size, int cx, int y, int max_w, bool lit);
 
 /* A Miyoo button drawn as an icon ("A", "B", "L1", "SELECT", "UP", ...),
  * vertically centred on cy. Returns its width. */

@@ -109,7 +109,9 @@ NOUNS = ["Knight", "Racer", "Quest", "Dungeon", "Rocket", "Ninja", "Island",
 SUFFIXES = ["", "", "", "", " II", " 2", " 3", " DX", " Deluxe", " Advance",
             " Returns", ": The Lost Era", " Turbo Edition"]
 REGIONS = ["(USA)", "(USA)", "(USA)", "(Europe)", "(Japan)", "(USA, Europe)", "(World)"]
-FOLDERS = ["TinyBest", "Hacks", "Translations"]
+# Like real card sets: long names that repeat the console in brackets.
+FOLDERS = ["All but the Best ({})", "Hacks ({})", "Translations ({})",
+           "All of the Rest of the Best but Not the Rest of All ({})", "Unlicensed Homebrew ({})"]
 
 
 def png(path, width, height, rgb, band):
@@ -203,7 +205,7 @@ def build(out):
             # About 15% of games sit in a subfolder in 3 of the consoles.
             sub = ""
             if folder in ("GBA", "SFC", "FC") and rng.random() < 0.15:
-                sub = rng.choice(FOLDERS) + "/"
+                sub = rng.choice(FOLDERS).format(label) + "/"
             if folder == "ARCADE":
                 base = "".join(c for c in title.lower() if c.isalpha())[:5] + f"{i:02d}"  # short names, like real arcade sets
                 gamelist.append((base + ".zip", title))

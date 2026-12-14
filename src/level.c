@@ -1338,6 +1338,8 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
  * to a console's world, glows warm inside, and the console sits
  * on top. The favorites door has the gold cartridge on top, the door back to the
  * overworld the white handheld. leaf_only: just the door (closing over the player). */
+/* door labels stay within a door's share of the row (doors are 190 apart) */
+#define DOOR_LABEL_W 170
 #define DOOR_GLOW 0xFFD27A /* inside every door: warm light */
 
 static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
@@ -1377,7 +1379,7 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
         console_icon_draw(PLAYER_HEAD, cx, top + 2, DOOR_ICON);
         int y = top - (int)(DOOR_ICON * console_icon_h(PLAYER_HEAD)) - 34;
         if (lit) ribbon_set(cx, y - 30, s->label, NULL);
-        else plate(s->label, FONT_MEDIUM, cx, y, false);
+        else plate_fit(s->label, FONT_MEDIUM, cx, y, DOOR_LABEL_W, false);
         return;
     }
     if (fav) {
@@ -1393,7 +1395,7 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
         /* above the row of door names, so the neighbours' names stay readable */
         ribbon_set(cx, label_y - 30, id ? lv->lib->consoles[s->console].name : s->label, count);
     } else {
-        plate(s->label, FONT_MEDIUM, cx, label_y, false);
+        plate_fit(s->label, FONT_MEDIUM, cx, label_y, DOOR_LABEL_W, false);
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include <stdio.h>
 #include <string.h>
 
 #include "character.h"
@@ -47,6 +48,62 @@ int plate(const char *s, FontSize size, int cx, int y, bool lit)
     panel(cx - w / 2 - 6, y, w + 12, h + 4, lit);
     draw_text(t, cx - w / 2, y + 2);
     text_free(t);
+    return h + 8;
+}
+
+/* The longest start of s, cut at a space, that fits max_w; "" if none. */
+static int fit_words(const char *s, FontSize size, int max_w)
+{
+    int best = 0;
+    char buf[256];
+    for (int i = 1; s[i - 1] && i < (int)sizeof buf; i++) {
+        if (s[i] != ' ' && s[i] != 0) continue;
+        snprintf(buf, sizeof buf, "%.*s", i, s);
+        Text *t = text_render(buf, size, CREAM);
+        bool ok = t && text_w(t) <= max_w;
+        text_free(t);
+        if (!ok) break;
+        best = i;
+    }
+    return best;
+}
+
+int plate_fit(const char *s, FontSize size, int cx, int y, int max_w, bool lit)
+{
+    Color c = lit ? GOLD_LIGHT : CREAM;
+    Text *one = text_render(s, size, c);
+    if (one && text_w(one) <= max_w - 12) {
+        text_free(one);
+        return plate(s, size, cx, y, lit);
+    }
+    text_free(one);
+    /* two lines: as much as fits on the first, the rest (cut with "...") on the second */
+    char a[256], b[256];
+    int n = fit_words(s, size, max_w - 12);
+    if (n == 0) n = (int)strlen(s) / 2;
+    snprintf(a, sizeof a, "%.*s", n, s);
+    const char *rest = s + n;
+    while (*rest == ' ') rest++;
+    snprintf(b, sizeof b, "%s", rest);
+    Text *t2 = text_render(b, size, c);
+    while (t2 && text_w(t2) > max_w - 12 && strlen(b) > 4) {
+        size_t len = strlen(b) - 4;
+        while (len > 1 && b[len - 1] == ' ') len--;
+        b[len] = 0;
+        strcat(b, "...");
+        text_free(t2);
+        t2 = text_render(b, size, c);
+    }
+    Text *t1 = text_render(a, size, c);
+    if (!t1 || !t2) { text_free(t1); text_free(t2); return 0; }
+    int w = text_w(t1) > text_w(t2) ? text_w(t1) : text_w(t2), lh = text_h(t1) - 4;
+    int h = lh * 2 + 4;
+    y -= lh; /* grows upward, so it stays clear of what's on top of the door */
+    panel(cx - w / 2 - 6, y, w + 12, h + 4, lit);
+    draw_text(t1, cx - text_w(t1) / 2, y + 2);
+    draw_text(t2, cx - text_w(t2) / 2, y + 2 + lh);
+    text_free(t1);
+    text_free(t2);
     return h + 8;
 }
 

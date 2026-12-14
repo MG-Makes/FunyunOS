@@ -89,7 +89,7 @@ Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/b
 
 ## My real card (read Dec 14, read-only)
 - 12 consoles with emulators installed (GB, GBA, GBC, GG, MD, NEOGEO, FC, NDS, PICO, PORTS, SEGACD, SFC), **5,442 games**, far more than the 1,000 we planned for. NES has 1,201.
-- Mostly TinyBest-style: a few "best" games loose in each console folder and the rest in subfolders such as "All but the Best (SNES)" (593 games), "Translations (SNES)", "Hacks (NES)". So most games are in caves. Door labels drop the last " (...)", which repeats the console.
+- Mostly TinyBest-style: a few "best" games loose in each console folder and the rest in subfolders such as "All but the Best (SNES)" (593 games), "Translations (SNES)", "Hacks (NES)". So most games are in caves. Door labels drop the last " (...)", which repeats the console, and fit within 170 px (`plate_fit`): two lines, then "...". The fake card's folders now use names like these.
 - `Roms/` also holds ARCADE, FDS, GW and MS with no `Emu/` config (emulators not installed); Onion's menu hides them, and so do we.
 - `Emu/SEARCH` is Onion's Search app, not a console; skipped because its rompath isn't under `Roms/`.
 - Recents are in `recentlist-hidden.json` and use `/mnt/SDCARD/Emu/<id>/../../Roms/...` paths, sometimes `<launch.sh>:<rom>`; both are handled. We write recents the same way. Favorites file is empty. Play data: 66 games played, about 284 hours.
