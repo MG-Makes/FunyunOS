@@ -1,5 +1,6 @@
 /* SDL 1.2 implementation of platform.h, for the browser and the Miyoo. */
 #include "platform.h"
+#include "sound.h"
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
@@ -14,8 +15,10 @@
 
 /* Pixel font sizes: how big each font pixel is on screen, and how thick
  * the dark outline around light text is. */
-static const int FONT_SCALE[FONT_COUNT] = {2, 3, 4};
-static const int FONT_OUTLINE[FONT_COUNT] = {1, 2, 2};
+/* Every size is a whole number of 2x2 blocks, so text sits on the same grid
+ * as everything else. */
+static const int FONT_SCALE[FONT_COUNT] = {2, 2, 4};
+static const int FONT_OUTLINE[FONT_COUNT] = {2, 2, 2};
 #define TEXT_OUTLINE 0x1E1620
 
 struct Image { SDL_Surface *s; };
@@ -27,9 +30,38 @@ static SDL_Surface *video;  /* the real screen; screen is copied to it each fram
 #endif
 static Uint32 start_ticks;
 
+/* ---- sound ---------------------------------------------------------------- */
+
+static bool audio_on;
+
+static void audio_callback(void *user, Uint8 *stream, int len)
+{
+    (void)user;
+    sound_mix((int16_t *)stream, len / 2, 22050);
+}
+
+static void open_audio(void)
+{
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return;
+    SDL_AudioSpec want;
+    memset(&want, 0, sizeof want);
+    want.freq = 22050;
+    want.format = AUDIO_S16SYS;
+    want.channels = 1;
+    want.samples = 512;
+    want.callback = audio_callback;
+    if (SDL_OpenAudio(&want, NULL) != 0) return;
+    audio_on = true;
+    SDL_PauseAudio(0);
+}
+
+void audio_lock(void) { if (audio_on) SDL_LockAudio(); }
+void audio_unlock(void) { if (audio_on) SDL_UnlockAudio(); }
+
 bool platform_init(const char *title)
 {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
+    open_audio();
 #ifdef __EMSCRIPTEN__
     screen = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_SWSURFACE);
 #else
@@ -241,9 +273,20 @@ static void blend_rect(int x, int y, int w, int h, Color c)
     }
 }
 
+/* The game draws a 320x240 picture doubled to fill the 640x480 screen. The
+ * code still works in screen pixels, but every rectangle is widened to whole
+ * 2x2 blocks, so nothing on screen is finer than one block. */
+#define SNAP_DOWN(v) ((v) & ~1)
+#define SNAP_UP(v) (((v) + 1) & ~1)
+
 void draw_rect(int x, int y, int w, int h, Color c)
 {
     if (w <= 0 || h <= 0) return;
+    {
+        int x1 = SNAP_UP(x + w), y1 = SNAP_UP(y + h);
+        x = SNAP_DOWN(x); y = SNAP_DOWN(y);
+        w = x1 - x; h = y1 - y;
+    }
     if (x + w <= 0 || y + h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
     if (blending) { blend_rect(x, y, w, h, c); return; }
     SDL_Rect r = {(Sint16)x, (Sint16)y, (Uint16)w, (Uint16)h};
@@ -264,6 +307,7 @@ void draw_frame(int x, int y, int w, int h, int t, Color c)
 static void blit(SDL_Surface *s, int x, int y)
 {
     if (!s) return;
+    x = SNAP_DOWN(x); y = SNAP_DOWN(y);
     if (x + s->w <= 0 || y + s->h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
     SDL_Rect dst = {(Sint16)x, (Sint16)y, 0, 0};
     SDL_BlitSurface(s, NULL, screen, &dst);

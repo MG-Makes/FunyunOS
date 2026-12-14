@@ -90,6 +90,7 @@ typedef struct {
     /* Going into something (a door, a cartridge, the hub tube) plays a short
      * animation first. */
     float exit_t;      /* 0..1 while it plays, otherwise -1 */
+    float still_t;     /* seconds the player has stood still, for the button bar */
     int exit_spot;
     ActionKind exit_act;
     float exit_x0, exit_y0;

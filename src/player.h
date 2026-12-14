@@ -32,6 +32,7 @@ typedef struct {
     float run_phase;
     float stretch, stretch_v; /* squash and stretch, with a little spring */
     float blink_timer;
+    float idle;       /* seconds standing still, for breathing and looking around */
     float trail_x[TRAIL_LEN], trail_y[TRAIL_LEN];
     int trail_head;
     Puff puffs[MAX_PUFFS];

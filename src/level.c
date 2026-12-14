@@ -7,6 +7,7 @@
 
 #include "scenery.h"
 #include "style.h"
+#include "sound.h"
 #include "tuning.h"
 
 #define PIPE_W 62
@@ -547,6 +548,7 @@ static void start_exit(Level *lv, int spot, ActionKind act)
     lv->exit_y0 = lv->player.y;
     lv->player.vx = lv->player.vy = 0;
     lv->focus = spot;
+    if (act != ACT_PLAY) sound_play(SND_DOOR); /* a chosen game gets its own sound */
 }
 
 static float exit_time(const Level *lv)
@@ -581,6 +583,8 @@ static void animate_exit(Level *lv)
 
 Action level_update(Level *lv, const Input *in, float dt)
 {
+    if (fabsf(lv->player.vx) > 1 || !lv->player.on_ground) lv->still_t = 0;
+    else if (lv->still_t < 100) lv->still_t += dt;
     Action act = {ACT_NONE, -1};
     Player *p = &lv->player;
 
@@ -655,6 +659,7 @@ Action level_update(Level *lv, const Input *in, float dt)
             if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= DIE_BOTTOM && head > DIE_BOTTOM - 28) {
                 p->vy = 120; /* bonk */
                 lv->die_t = 0;
+                sound_play(SND_DIE);
                 lv->die_spot = i;
                 break;
             }
@@ -675,8 +680,10 @@ Action level_update(Level *lv, const Input *in, float dt)
         }
     }
 
+    int was = lv->focus;
     lv->focus = (!player_busy(p) && p->on_ground && fabsf(p->vx) < 120.0f)
                     ? spot_near(lv, p->x, p->y, FOCUS_RANGE) : -1;
+    if (lv->focus >= 0 && lv->focus != was) sound_play(SND_TICK);
     return act;
 }
 
@@ -731,6 +738,60 @@ static Text *fit_text(const char *s, FontSize size, Color c, int max_w)
         text_free(t);
     }
     return NULL;
+}
+
+/* ---- the focus ribbon ------------------------------------------------------ */
+
+/* The thing you're standing at gets its full name in a ribbon, drawn on top
+ * of everything after the player. Drawing the focused spot fills these in. */
+static struct {
+    bool on;
+    int x, bottom;
+    char title[160], sub[64];
+} rib;
+static int rib_focus = -2;
+static double rib_since;
+
+static void ribbon_set(int x, int bottom, const char *title, const char *sub)
+{
+    rib.on = true;
+    rib.x = x;
+    rib.bottom = bottom;
+    snprintf(rib.title, sizeof rib.title, "%s", title);
+    snprintf(rib.sub, sizeof rib.sub, "%s", sub ? sub : "");
+}
+
+/* Plum, with a gold strip on top and a point at the bottom. It rises into
+ * place over a few frames when the focus changes. */
+static void ribbon_draw(void)
+{
+    if (!rib.on) return;
+    Text *t = text_render(rib.title, FONT_LARGE, CREAM);
+    if (!t || text_w(t) > 420) {
+        text_free(t);
+        t = fit_text(rib.title, FONT_SMALL, CREAM, SCREEN_W - 60);
+    }
+    Text *u = rib.sub[0] ? text_render(rib.sub, FONT_SMALL, GOLD_LIGHT) : NULL;
+    if (!t) { text_free(u); return; }
+    int w = text_w(t) > text_w(u) ? text_w(t) : text_w(u);
+    w += 28;
+    int h = text_h(t) + (u ? text_h(u) : 0) + 10;
+    float since = (float)(platform_time() - rib_since);
+    int rise = since < 0.12f ? (int)(10 * (1 - since / 0.12f)) : 0;
+    int y = rib.bottom - 10 - h + rise, x = rib.x - w / 2;
+    if (x < 6) x = 6;
+    if (x + w > SCREEN_W - 6) x = SCREEN_W - 6 - w;
+    if (y < 48) y = 48;
+    draw_rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
+    draw_rect(x, y, w, h, PANEL_LIGHT);
+    draw_rect(x, y, w, 2, GOLD);
+    for (int i = 0; i < 6; i++) draw_rect(rib.x - 8 + i * 2 - 2, y + h + i * 2, 20 - i * 4 + 4, 2, OUTLINE);
+    for (int i = 0; i < 5; i++) draw_rect(rib.x - 6 + i * 2, y + h + i * 2 - 2, 16 - i * 4, 2, PANEL_LIGHT);
+    int ty = y + 4;
+    draw_text(t, x + w / 2 - text_w(t) / 2, ty);
+    if (u) draw_text(u, x + w / 2 - text_w(u) / 2, ty + text_h(t) - 2);
+    text_free(t);
+    text_free(u);
 }
 
 static void draw_sign(const Sign *s, int sx)
@@ -1184,21 +1245,34 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
         return;
     }
     int door_top = GROUND_Y - d.h;
+    if (lit) { /* warm light spilling out onto the ground */
+        draw_blend_begin();
+        for (int i = 0; i < 6; i++) {
+            draw_blend_layer(130 - i * 18);
+            int half = d.w + 2 + i * 6;
+            draw_rect(sx - half, GROUND_Y + 4 + i * 2, half * 2, 2, 0xFFE7A0);
+        }
+        draw_blend_end();
+    }
     box(sx - d.w - DOOR_FRAME - 6, GROUND_Y - 6, 2 * (d.w + DOOR_FRAME) + 12, 10, 2, 0x8A8494);
     if (lit) door_fill(&d, sx, DOOR_FRAME + 6, GOLD);
     door_fill(&d, sx, DOOR_FRAME + 2, OUTLINE);
     door_fill(&d, sx, DOOR_FRAME, FRAME_WOOD);
     door_fill(&d, sx, DOOR_FRAME - 3, lighter(FRAME_WOOD, 0.15f));
     door_fill(&d, sx, 2, OUTLINE);
-    door_fill(&d, sx, 0, 0x14101A);
-    if (id && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, id);
-    if (fav && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, "FAV");
+    /* standing at it: warm light through the gap; going in: the world behind */
+    bool peeking = lit && open <= 0.15f;
+    door_fill(&d, sx, 0, peeking ? 0xFFD27A : 0x14101A);
+    if (peeking) open = 0.15f;
+    if (peeking) {} else if (id && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, id);
+    if (!peeking && fav && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, "FAV");
     door_leaf(&d, sx, open);
 
     int top = spot_top(lv, s), cx = sx + d.lean / 2, label_y = top - 40;
     if (home) {
         draw_house(cx, top + 3);
-        plate(s->label, FONT_MEDIUM, cx, top - 30 - 30, lit);
+        if (lit) ribbon_set(cx, top - 30 - 30 + 26, s->label, NULL);
+        else plate(s->label, FONT_MEDIUM, cx, top - 30 - 30, false);
         return;
     }
     if (fav) {
@@ -1208,10 +1282,14 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
         console_icon_draw(id, cx, top + 2, DOOR_ICON);
         label_y = top - (int)(DOOR_ICON * console_icon_h(id)) - 34;
     }
-    char count[32];
-    snprintf(count, sizeof count, "%d games", s->count);
-    plate(count, FONT_SMALL, cx, label_y, lit);
-    plate(s->label, FONT_MEDIUM, cx, label_y - 38, lit);
+    if (lit) {
+        char count[32];
+        snprintf(count, sizeof count, s->count == 1 ? "%d game" : "%d games", s->count);
+        /* above the row of door names, so the neighbours' names stay readable */
+        ribbon_set(cx, label_y - 30, id ? lv->lib->consoles[s->console].name : s->label, count);
+    } else {
+        plate(s->label, FONT_MEDIUM, cx, label_y, false);
+    }
 }
 
 /* ---- drawing: games ------------------------------------------------------ */
@@ -1332,15 +1410,23 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
     if (fav) icon_draw(ICON_STAR, ix - 9, iy - 2, 2);
 
-    if (s->title) {
-        int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0;
-        int w = (w1 > w2 ? w1 : w2) + 12, th = text_h(s->title);
-        int lines = s->title2 ? 2 : 1;
-        int h = th * lines - (lines - 1) * 4 + 4;
-        int ty = iy - h - 12;
-        panel(sx - w / 2, ty, w, h, focused);
-        draw_text(s->title, sx - w1 / 2, ty + 2);
-        if (s->title2) draw_text(s->title2, sx - w2 / 2, ty + 2 + th - 4);
+    if (focused) {
+        const Game *g = spot_game(lv, s);
+        char sub[64] = "", played[24] = "";
+        if (g->play_time > 0) fmt_time(g->play_time, played, sizeof played);
+        bool mixed = lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES;
+        if (mixed && played[0]) snprintf(sub, sizeof sub, "%s, played %s", lv->lib->consoles[s->console].label, played);
+        else if (mixed) snprintf(sub, sizeof sub, "%s", lv->lib->consoles[s->console].label);
+        else if (played[0]) snprintf(sub, sizeof sub, "Played %s", played);
+        /* above the row of small names, so the neighbours' names stay readable */
+        ribbon_set(sx, iy - 40, g->name, sub);
+    } else if (s->title) {
+        /* plain outlined text, no plate, so a row of games stays calm */
+        int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0, th = text_h(s->title);
+        int h = s->title2 ? th * 2 - 6 : th;
+        int ty = iy - h - 8;
+        draw_text(s->title, sx - w1 / 2, ty);
+        if (s->title2) draw_text(s->title2, sx - w2 / 2, ty + th - 6);
     }
     if (spot_game(lv, s)->folder && (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES)) {
         fill_ellipse(ix + iw - 2, iy + 2, 6, 6, OUTLINE);
@@ -1348,61 +1434,35 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     }
 }
 
-/* A bouncing arrow pointing down at the thing you can use */
-static void draw_marker(int x, int bottom)
-{
-    int bob = (int)(4 * sinf((float)platform_time() * 8));
-    int y = bottom - 16 + bob;
-    for (int i = 0; i < 8; i++) {
-        draw_rect(x - 9 + i, y + i - 1, 18 - 2 * i, 2, OUTLINE);
-    }
-    for (int i = 0; i < 7; i++) {
-        draw_rect(x - 7 + i, y + i, 14 - 2 * i, 1, GOLD);
-    }
-}
-
 /* ---- drawing: the HUD ------------------------------------------------------ */
 
+/* Top left: the world and section you're in. The thing you're at has its
+ * own ribbon, so this never repeats it. */
 static void draw_top_left(const Level *lv)
 {
     char line[160];
-    if (lv->focus >= 0) {
-        const Spot *s = &lv->spots[lv->focus];
-        switch (s->kind) {
-        case SPOT_GAME: {
-            const Game *g = spot_game(lv, s);
-            if (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES)
-                snprintf(line, sizeof line, "%s (%s)", g->name, lv->lib->consoles[s->console].label);
-            else snprintf(line, sizeof line, "%s", g->name);
-            break;
-        }
-        case SPOT_PIPE:
-            if (s->is_return) snprintf(line, sizeof line, "Pipe back to the entrance");
-            else snprintf(line, sizeof line, "Pipe to %s", s->label);
-            break;
-        case SPOT_DOOR: snprintf(line, sizeof line, "%s", s->label); break;
-        case SPOT_SEARCH: snprintf(line, sizeof line, "Jump into it to search"); break;
-        case SPOT_HUB: snprintf(line, sizeof line, "Back to The RetrOverworld"); break;
-        case SPOT_DIE:
-            if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "Random game from any console");
-            else if (lv->kind == LEVEL_CAVE) snprintf(line, sizeof line, "Random game from %s", lv->folder);
-            else snprintf(line, sizeof line, "Random %s game", lv->lib->consoles[lv->console].name);
-            break;
-        }
-    } else {
-        int sec = section_at(lv, lv->player.x);
-        if (sec >= 0) snprintf(line, sizeof line, "%s / %s", lv->title, lv->sections[sec].label);
-        else if (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES) snprintf(line, sizeof line, "%s", lv->title);
-        else snprintf(line, sizeof line, "%s / Entrance", lv->title);
-    }
+    int sec = section_at(lv, lv->player.x);
+    if (sec >= 0) snprintf(line, sizeof line, "%s / %s", lv->title, lv->sections[sec].label);
+    else if (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES || !lv->section_count)
+        snprintf(line, sizeof line, "%s", lv->title);
+    else snprintf(line, sizeof line, "%s / Entrance", lv->title);
     Text *t = fit_text(line, FONT_MEDIUM, CREAM, SCREEN_W - 170);
-    panel(8, 8, text_w(t) + 16, 34, lv->focus >= 0);
-    draw_text(t, 16, 25 - text_h(t) / 2 + 1);
+    panel(8, 8, text_w(t) + 16, 30, false);
+    draw_text(t, 16, 23 - text_h(t) / 2 + 1);
     text_free(t);
+}
+
+/* The button bar slides down out of the way while you move and comes back
+ * after you've stood still for a moment. */
+static float hints_drop(const Level *lv)
+{
+    float k = (lv->still_t - 0.6f) / 0.2f;
+    return k < 0 ? 1 : k > 1 ? 0 : 1 - k;
 }
 
 static void draw_hints(const Level *lv)
 {
+    hint_bar_drop(hints_drop(lv));
     const char *hub[] = {"A", "Jump", "UP", "Go in", "L2/R2", "Consoles", "SELECT", "Search", NULL};
     const char *sections[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "L1/R1", "Section", "B", "Back", NULL};
     const char *entrance[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", NULL};
@@ -1416,6 +1476,11 @@ static void draw_hints(const Level *lv)
 void level_draw(Level *lv)
 {
     manage_assets(lv);
+    rib.on = false;
+    if (lv->focus != rib_focus) {
+        rib_focus = lv->focus;
+        rib_since = platform_time();
+    }
     scenery_begin(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES);
     draw_background(lv);
     draw_ground_span(lv, 0, SCREEN_W);
@@ -1441,7 +1506,8 @@ void level_draw(Level *lv)
         case SPOT_PIPE: draw_pipe(sx); break;
         case SPOT_HUB:
         case SPOT_DOOR:
-            draw_door(lv, s, sx, focused, mine ? fminf(1, lv->exit_t * 3) : 0, false);
+            /* the door you're at stands slightly open */
+            draw_door(lv, s, sx, focused, mine ? fmaxf(0.15f, fminf(1, lv->exit_t * 3)) : focused ? 0.15f : 0, false);
             break;
         case SPOT_SEARCH: draw_magnifier(lv, sx, focused); break;
         case SPOT_DIE: draw_die(lv, i, sx, focused); break;
@@ -1469,22 +1535,7 @@ void level_draw(Level *lv)
         if (s->kind == SPOT_PIPE) draw_pipe_plaque(s, sx, i == lv->focus);
     }
 
-    if (lv->focus >= 0 && !exiting) {
-        const Spot *s = &lv->spots[lv->focus];
-        int top = -1;
-        switch (s->kind) {
-        case SPOT_GAME: top = s->y - (s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H) - ART_H - 8 - 62; break;
-        case SPOT_DOOR:
-            if (is_favorites(lv, s)) top = spot_top(lv, s) - 36 - 34 - 52;
-            else if (lv->kind == LEVEL_HUB)
-                top = spot_top(lv, s) - (int)(DOOR_ICON * console_icon_h(lv->lib->consoles[s->console].id)) - 34 - 52;
-            else top = spot_top(lv, s) - 92;
-            break;
-        case SPOT_HUB: top = spot_top(lv, s) - 60 - 14; break;
-        default: break; /* pipes and search: no arrow */
-        }
-        if (top > 50) draw_marker(s->x - cam, top);
-    }
+    if (!exiting) ribbon_draw();
 
     draw_top_left(lv);
     draw_hints(lv);

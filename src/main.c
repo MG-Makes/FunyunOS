@@ -3,6 +3,7 @@
  * Levels stack up as you go in: the hub, then a console's world, then a
  * subfolder's cave. B at an entrance goes back out one level; the house door at
  * an entrance goes straight back to the overworld. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,7 @@
 #include "platform.h"
 #include "scenery.h"
 #include "search.h"
+#include "sound.h"
 #include "style.h"
 #include "tuning.h"
 
@@ -46,6 +48,9 @@ static int picked_console = -1, picked_game = -1;
 static float toast;       /* browser: counts down while "Starting ..." shows */
 
 static float wipe;        /* 1 = screen covered, counts down to 0 */
+/* The shape the new level opens out of: it says where you've arrived. */
+typedef enum { WIPE_CIRCLE, WIPE_HOUSE, WIPE_STAR, WIPE_DIE, WIPE_LENS } WipeShape;
+static WipeShape wipe_shape;
 static bool launched;     /* a game was handed to Onion: exit with 0 */
 
 static Level *top(void) { return &levels[depth - 1]; }
@@ -63,6 +68,7 @@ static void pop_level(void)
     int door = level_find_door(top(), console, folder[0] ? folder : NULL);
     level_stand_at(top(), door);
     wipe = 1;
+    wipe_shape = depth == 1 ? WIPE_HOUSE : WIPE_CIRCLE;
 }
 
 /* Straight back to the hub, in front of this console's way in. */
@@ -72,6 +78,7 @@ static void go_to_hub(void)
     while (depth > 1) { level_free(top()); depth--; }
     level_stand_at(top(), level_find_door(top(), console, NULL));
     wipe = 1;
+    wipe_shape = WIPE_HOUSE;
 }
 
 static void push_world(int console, const char *folder)
@@ -79,6 +86,7 @@ static void push_world(int console, const char *folder)
     if (depth >= MAX_DEPTH) return;
     level_build_world(&levels[depth++], &lib, console, folder);
     wipe = 1;
+    wipe_shape = WIPE_CIRCLE;
 }
 
 static void push_favorites(void)
@@ -86,6 +94,7 @@ static void push_favorites(void)
     if (depth >= MAX_DEPTH) return;
     level_build_favorites(&levels[depth++], &lib);
     wipe = 1;
+    wipe_shape = WIPE_STAR;
 }
 
 /* Builds hub -> world -> cave for a game and puts the player in front of it.
@@ -136,7 +145,10 @@ static void random_game(void)
             }
         }
     }
-    if (console >= 0 && game >= 0) go_to_game(console, game, true);
+    if (console >= 0 && game >= 0) {
+        go_to_game(console, game, true);
+        wipe_shape = WIPE_DIE;
+    }
 }
 
 static void rebuild_hub(void)
@@ -185,6 +197,7 @@ static void restore_state(void)
 
 static void pick(int console, int game)
 {
+    sound_play(SND_PICK);
     picked_time = clock_now - timer_start;
     picked_console = console;
     picked_game = game;
@@ -268,13 +281,120 @@ static void draw_empty(void)
     draw_text_now("FunyunOS looks in " SDCARD "/Emu and /Roms.", FONT_SMALL, CREAM, 40, 230);
 }
 
-/* A wipe across the screen when moving between levels. */
+/* Moving between levels: the new level opens out of a shape around the
+ * player that says where you've arrived. A circle for a world or cave, the
+ * house for the overworld, a star for favorites, a spinning die for a random
+ * game and a magnifying glass after a search. */
+
+#define WIPE_MAX_PTS 24
+
+typedef struct { int n; float x[WIPE_MAX_PTS], y[WIPE_MAX_PTS]; } Poly;
+
+static void poly_circle(Poly *p, float cx, float cy, float r)
+{
+    p->n = 20;
+    for (int i = 0; i < p->n; i++) {
+        float a = i * 6.2831853f / p->n;
+        p->x[i] = cx + r * cosf(a);
+        p->y[i] = cy + r * sinf(a);
+    }
+}
+
+/* The parts of row y inside the polygon, added to spans as x0,x1 pairs. */
+static int poly_row(const Poly *p, float y, float *spans, int count)
+{
+    float xs[WIPE_MAX_PTS];
+    int n = 0;
+    for (int i = 0; i < p->n; i++) {
+        int j = (i + 1) % p->n;
+        float y0 = p->y[i], y1 = p->y[j];
+        if ((y0 <= y && y < y1) || (y1 <= y && y < y0))
+            xs[n++] = p->x[i] + (y - y0) / (y1 - y0) * (p->x[j] - p->x[i]);
+    }
+    for (int i = 1; i < n; i++) /* sort: n is tiny */
+        for (int k = i; k > 0 && xs[k] < xs[k - 1]; k--) { float t = xs[k]; xs[k] = xs[k - 1]; xs[k - 1] = t; }
+    for (int i = 0; i + 1 < n; i += 2) { spans[count++] = xs[i]; spans[count++] = xs[i + 1]; }
+    return count;
+}
+
 static void draw_wipe(void)
 {
     if (wipe <= 0) return;
-    int w = (int)(SCREEN_W * wipe);
-    draw_rect(SCREEN_W - w, 0, w, SCREEN_H, 0x1C1828);
-    draw_rect(SCREEN_W - w - 6, 0, 6, SCREEN_H, ORANGE);
+    const Level *lv = top();
+    float cx = lv->player.x - lv->player.camera, cy = lv->player.y - 24;
+    if (cy < 60) cy = 60;
+    float k = 1 - wipe, r = 10 + k * k * 760;
+
+    Poly polys[2];
+    int np = 1;
+    Poly *p = &polys[0];
+    switch (wipe_shape) {
+    case WIPE_HOUSE: {
+        static const float hx[] = {-0.9f, 0.9f, 0.9f, 1.1f, 0, -1.1f, -0.9f};
+        static const float hy[] = {1, 1, -0.15f, -0.15f, -1.15f, -0.15f, -0.15f};
+        p->n = 7;
+        for (int i = 0; i < 7; i++) { p->x[i] = cx + hx[i] * r; p->y[i] = cy + hy[i] * r; }
+        break;
+    }
+    case WIPE_STAR:
+        p->n = 10;
+        for (int i = 0; i < 10; i++) {
+            float a = -1.5707963f + i * 3.1415926f / 5, rr = i % 2 ? r * 0.48f : r * 1.15f;
+            p->x[i] = cx + rr * cosf(a);
+            p->y[i] = cy + rr * sinf(a);
+        }
+        break;
+    case WIPE_DIE: {
+        float a = wipe * 2.4f;
+        p->n = 4;
+        for (int i = 0; i < 4; i++) {
+            float u = a + 0.785398f + i * 1.5707963f;
+            p->x[i] = cx + r * 1.2f * cosf(u);
+            p->y[i] = cy + r * 1.2f * sinf(u);
+        }
+        break;
+    }
+    case WIPE_LENS: {
+        poly_circle(p, cx - r * 0.2f, cy - r * 0.2f, r * 0.8f);
+        Poly *h = &polys[np++];
+        float d = r * 0.16f;
+        float ax = cx + r * 0.32f, ay = cy + r * 0.32f, bx = cx + r * 1.05f, by = cy + r * 1.05f;
+        h->n = 4;
+        h->x[0] = ax + d; h->y[0] = ay - d;
+        h->x[1] = bx + d; h->y[1] = by - d;
+        h->x[2] = bx - d; h->y[2] = by + d;
+        h->x[3] = ax - d; h->y[3] = ay + d;
+        break;
+    }
+    default: poly_circle(p, cx, cy, r); break;
+    }
+
+    const Color dark = 0x1C1828;
+    for (int y = 0; y < SCREEN_H; y += 2) {
+        float spans[WIPE_MAX_PTS * 2];
+        int n = 0;
+        for (int i = 0; i < np; i++) n = poly_row(&polys[i], y + 1.0f, spans, n);
+        /* sort the spans by their start, then cover everything outside them */
+        for (int i = 2; i < n; i += 2)
+            for (int k2 = i; k2 > 0 && spans[k2] < spans[k2 - 2]; k2 -= 2) {
+                float a0 = spans[k2], a1 = spans[k2 + 1];
+                spans[k2] = spans[k2 - 2]; spans[k2 + 1] = spans[k2 - 1];
+                spans[k2 - 2] = a0; spans[k2 - 1] = a1;
+            }
+        int x = 0;
+        for (int i = 0; i < n; i += 2) {
+            int a = (int)spans[i], b = (int)spans[i + 1];
+            if (a > x) {
+                draw_rect(x, y, a - x, 2, dark);
+                draw_rect(a - 4, y, 4, 2, ORANGE); /* a bright rim */
+            }
+            if (b > x) {
+                draw_rect(b, y, 4, 2, ORANGE);
+                x = b + 4;
+            }
+        }
+        if (x < SCREEN_W) draw_rect(x, y, SCREEN_W - x, 2, dark);
+    }
 }
 
 /* ---- one frame ------------------------------------------------------------ */
@@ -283,7 +403,7 @@ static void draw_wipe(void)
 static bool step(const Input *in, float dt)
 {
     if (flash <= 0) clock_now += dt;
-    if (wipe > 0) wipe -= dt * 4.5f;
+    if (wipe > 0) wipe -= dt * 4.0f;
     if (toast > 0) toast -= dt;
 
     if (flash > 0) {
@@ -302,6 +422,7 @@ static bool step(const Input *in, float dt)
             search_close(&search);
             searching = false;
             go_to_game(c, g, true);
+            wipe_shape = WIPE_LENS;
         }
         return true;
     }
@@ -333,6 +454,7 @@ static bool step(const Input *in, float dt)
     case ACT_SEARCH:
         search_open(&search, &lib, top()->console);
         searching = true;
+        sound_play(SND_OPEN);
         break;
     case ACT_BACK:
         pop_level();

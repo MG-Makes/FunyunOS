@@ -57,6 +57,8 @@ void draw_star(int cx, int cy, int r);
 void draw_house(int cx, int bottom);
 
 /* The bottom bar: pairs of button name and what it does, NULL-terminated. */
+/* How far (0..1) the next hint_bar is slid down off the screen. */
+void hint_bar_drop(float k);
 void hint_bar(const char *const *pairs);
 
 #endif

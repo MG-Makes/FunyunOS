@@ -85,6 +85,12 @@ void draw_text(const Text *t, int x, int y);
 /* Renders, draws and frees in one go. For text that changes often. */
 void draw_text_now(const char *s, FontSize size, Color c, int x, int y);
 
+/* Sound: the platform opens the audio device and calls sound_mix from its
+ * audio thread. audio_lock/unlock keep the game and that thread apart.
+ * If there is no audio device, nothing plays and nothing breaks. */
+void audio_lock(void);
+void audio_unlock(void);
+
 void platform_present(void);
 double platform_time(void); /* seconds since start */
 

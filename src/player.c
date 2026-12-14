@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "style.h"
+#include "sound.h"
 #include "tuning.h"
 
 void player_place(Player *p, float x, float y, int level_width)
@@ -94,6 +95,7 @@ void player_warp(Player *p, float to_x, float to_y, bool sink_first)
     p->boost_time = 0;
     p->on_ground = true;
     if (sink_first) {
+        sound_play(SND_PIPE);
         p->stretch = -0.25f; /* crouch before going down */
     } else {
         p->x = to_x;
@@ -134,6 +136,7 @@ static void land(Player *p, float impact)
     p->spin = 0;
     p->stretch = -0.12f - impact * 0.25f;
     p->stretch_v = 0;
+    if (impact > 0.15f) sound_play(SND_LAND);
     if (impact > 0.3f) {
         puff(p, p->x - 10, p->y - 4, 6 + impact * 4, -60);
         puff(p, p->x + 10, p->y - 4, 6 + impact * 4, 60);
@@ -157,6 +160,8 @@ static void update_effects(Player *p, float dt)
 
     if (p->spin > 0) p->spin -= dt * 3.5f;
     if (p->spin < 0) p->spin = 0;
+    if (p->on_ground && fabsf(p->vx) < 1 && p->warp == WARP_NONE) p->idle += dt;
+    else p->idle = 0;
     p->blink_timer -= dt;
     if (p->blink_timer < -0.12f) p->blink_timer = 2.2f + fmodf(p->x * 0.013f, 2.5f);
 
@@ -265,7 +270,16 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
             if (want > SNAP_BELOW_SPEED) want = SNAP_BELOW_SPEED;
             if (want < -SNAP_BELOW_SPEED) want = -SNAP_BELOW_SPEED;
             p->vx = want;
-            if (fabsf(stop - p->x) < 0.5f) { p->x = (float)stop; p->vx = 0; }
+            if (fabsf(stop - p->x) < 0.5f) {
+                if (fabsf(p->vx) > 1) { /* arriving: a little squash and two puffs of dust */
+                    p->stretch = -0.2f;
+                    p->stretch_v = 0;
+                    puff(p, p->x - 10, p->y - 3, 4, -40);
+                    puff(p, p->x + 10, p->y - 3, 4, 40);
+                }
+                p->x = (float)stop;
+                p->vx = 0;
+            }
         }
     }
 
@@ -276,10 +290,12 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
         p->stretch = 0.3f;
         p->stretch_v = 0;
         puff(p, p->x, p->y - 3, 5, 0);
+        sound_play(SND_JUMP);
     } else if (in->pressed[BTN_A] && p->air_jumps > 0) {
         /* double jump: a second, slightly smaller jump with a puff under the feet */
         p->air_jumps--;
         p->vy = -JUMP_SPEED * DOUBLE_JUMP;
+        sound_play(SND_JUMP2);
         p->stretch = 0.35f;
         p->stretch_v = 0;
         p->spin = 1;
@@ -335,6 +351,12 @@ void player_draw(const Player *p, const char *head_id, Color trail_color)
         .speed = speed / BOOST_TOP,
         .spin = p->spin,
     };
+    /* Standing still: breathe, and after a while look around */
+    if (p->idle > 0.4f) {
+        pose.stretch += 0.05f * sinf(p->idle * 2.6f);
+        float c = fmodf(p->idle, 7.0f);
+        if (p->idle > 3 && ((c > 4.0f && c < 4.7f) || (c > 5.3f && c < 5.8f))) pose.facing = -pose.facing;
+    }
 
     /* A soft shadow on whatever is below, smaller the higher up */
     if (p->warp != WARP_SINK && p->warp != WARP_RISE) {

@@ -14,8 +14,14 @@ Color mix(Color a, Color b, float t)
     return (Color)((r << 16) | (g << 8) | bl);
 }
 
-Color lighter(Color c, float k) { return mix(c, 0xFFFFFF, k); }
-Color darker(Color c, float k) { return mix(c, 0x000000, k); }
+/* Shading leans toward colour instead of white and black: highlights toward
+ * a warm cream, shadows toward a deep blue-purple, the way pixel artists
+ * shift hue along a ramp. Mixing with plain black makes greens and browns
+ * muddy. */
+#define LIGHT_TINT 0xFFF6D0
+#define SHADE_TINT 0x241848
+Color lighter(Color c, float k) { return mix(c, LIGHT_TINT, k); }
+Color darker(Color c, float k) { return mix(c, SHADE_TINT, k); }
 
 void box(int x, int y, int w, int h, int r, Color fill)
 {
@@ -77,9 +83,15 @@ int button_icon(const char *name, int x, int cy)
     return w;
 }
 
+static float hint_drop;
+
+void hint_bar_drop(float k) { hint_drop = k; }
+
 void hint_bar(const char *const *pairs)
 {
-    int y = SCREEN_H - 30;
+    int y = SCREEN_H - 30 + (int)(32 * hint_drop);
+    hint_drop = 0;
+    if (y >= SCREEN_H) return;
     draw_rect(0, y, SCREEN_W, 30, PANEL);
     draw_rect(0, y, SCREEN_W, 2, OUTLINE);
     int x = 10;
