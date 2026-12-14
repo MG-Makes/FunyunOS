@@ -1,0 +1,554 @@
+/* Each console's world gets the look of its era: palette, background and
+ * ground. They borrow the general style of the time (four greens on the
+ * Game Boy, layered parallax on the 16-bit consoles, flat-shaded polygons
+ * on the PlayStation, neon for arcades) and copy no particular game.
+ *
+ * Everything follows style.h: flat colours, a light strip on top, the
+ * shared outline colour. */
+#include "scenery.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "style.h"
+#include "tuning.h"
+
+/* ---- time of day ---------------------------------------------------------- */
+
+static float dark;     /* 0 daytime .. 0.8 night */
+static Color warm;     /* the horizon's glow at dawn and dusk */
+static float warm_amt;
+static float test_hour = -1;
+
+#define NIGHT_TOP 0x0E1230
+#define NIGHT_LOW 0x2A2E5A
+#define NIGHT_SHADE 0x161A36
+
+void scenery_set_test_hour(float hour) { test_hour = hour; }
+
+/* The Miyoo Mini Plus (model 354) and Mini Flip (285) have a clock chip that
+ * keeps time while off. The plain Mini (283) doesn't: Onion just restores
+ * the last saved time on it, so its hour is wrong. Only trust the clock on
+ * a device with the chip and a believable year; otherwise it stays day. */
+static bool clock_trusted(void)
+{
+#ifdef __EMSCRIPTEN__
+    return true;
+#else
+    static int has_chip = -1;
+    if (has_chip < 0) {
+        has_chip = 0;
+        int model = 0;
+        FILE *f = fopen("/tmp/deviceModel", "r");
+        if (f) {
+            if (fscanf(f, "%d", &model) != 1) model = 0;
+            fclose(f);
+        }
+        if ((model == 354 || model == 285) && access("/dev/rtc0", F_OK) == 0) has_chip = 1;
+    }
+    if (!has_chip) return false;
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    return tm && tm->tm_year + 1900 >= 2024;
+#endif
+}
+
+float scenery_hour(void)
+{
+    if (test_hour >= 0) return test_hour;
+    if (!clock_trusted()) return -1;
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (!tm) return -1;
+    return (float)tm->tm_hour + tm->tm_min / 60.0f;
+}
+
+typedef struct { float hour, dark, warm_amt; Color warm; } Key;
+static const Key KEYS[] = {
+    {0.0f, 0.8f, 0.0f, 0xFFA0B4},  {5.0f, 0.8f, 0.0f, 0xFFA0B4},  {6.5f, 0.25f, 0.5f, 0xFFA0B4},
+    {8.0f, 0.0f, 0.0f, 0xFFA0B4},  {16.5f, 0.0f, 0.0f, 0xFF8A40}, {18.5f, 0.2f, 0.6f, 0xFF8A40},
+    {20.0f, 0.6f, 0.25f, 0xC060A0}, {21.0f, 0.8f, 0.0f, 0xC060A0}, {24.0f, 0.8f, 0.0f, 0xC060A0},
+};
+
+void scenery_begin(const Theme *t, bool cave)
+{
+    dark = warm_amt = 0;
+    warm = 0xFFFFFF;
+    /* Caves are dark anyway; the Game Boy keeps its four greens; arcades
+     * are always night. */
+    if (cave || t->scene == SCENE_GB || t->scene == SCENE_ARCADE) return;
+    float h = scenery_hour();
+    if (h < 0) return;
+    for (size_t i = 0; i + 1 < sizeof KEYS / sizeof KEYS[0]; i++) {
+        const Key *a = &KEYS[i], *b = &KEYS[i + 1];
+        if (h < a->hour || h > b->hour) continue;
+        float u = (h - a->hour) / (b->hour - a->hour);
+        dark = a->dark + (b->dark - a->dark) * u;
+        warm_amt = a->warm_amt + (b->warm_amt - a->warm_amt) * u;
+        warm = mix(a->warm, b->warm, u);
+        return;
+    }
+}
+
+Color scenery_tint(Color c)
+{
+    if (dark <= 0 && warm_amt <= 0) return c;
+    c = mix(c, warm, warm_amt * 0.12f);
+    return mix(c, NIGHT_SHADE, dark * 0.55f);
+}
+
+static Color sky_top(const Theme *t) { return mix(mix(t->sky_top, warm, warm_amt * 0.15f), NIGHT_TOP, dark); }
+static Color sky_low(const Theme *t) { return mix(mix(t->sky_bottom, warm, warm_amt * 0.7f), NIGHT_LOW, dark * 0.85f); }
+
+/* ---- background pieces ----------------------------------------------------- */
+
+static unsigned hash(int n)
+{
+    unsigned x = (unsigned)n * 2654435761u;
+    x ^= x >> 15;
+    x *= 2246822519u;
+    x ^= x >> 13;
+    return x;
+}
+
+static void sky_bands(Color top, Color low)
+{
+    for (int i = 0; i < 12; i++) draw_rect(0, i * 34, SCREEN_W, 34, mix(top, low, i / 11.0f));
+}
+
+static void stars(float camera, float strength, Color sky)
+{
+    if (strength <= 0) return;
+    int shift = (int)(camera * 0.04f);
+    for (int i = 0; i < 46; i++) {
+        unsigned h = hash(i + 7);
+        int x = (int)((h % 4000u) - (unsigned)shift % 4000u + 8000u) % SCREEN_W;
+        int y = 12 + (int)((h >> 12) % (unsigned)(GROUND_Y - 170));
+        float tw = 0.6f + 0.4f * sinf((float)platform_time() * 2.0f + (float)i);
+        Color c = mix(sky, 0xFFFFFF, strength * tw);
+        int s = (h >> 20) % 4 == 0 ? 2 : 1;
+        draw_rect(x, y, s * 2, s * 2, c);
+    }
+}
+
+static void clouds(float camera, Color fill, Color edge)
+{
+    fill = scenery_tint(fill);
+    edge = scenery_tint(edge);
+    int cam_far = (int)(camera * 0.12f);
+    for (int i = -1; i < 6; i++) {
+        int base = (cam_far / 180) + i;
+        int cx = base * 180 - cam_far + (base * 53 % 70);
+        int cy = 70 + (base * 37 % 90 + 90) % 90;
+        fill_ellipse(cx + 30, cy, 36, 12, edge);
+        fill_ellipse(cx + 20, cy - 9, 20, 14, edge);
+        fill_ellipse(cx + 44, cy - 6, 16, 11, edge);
+        fill_ellipse(cx + 30, cy, 34, 10, fill);
+        fill_ellipse(cx + 20, cy - 9, 18, 12, fill);
+        fill_ellipse(cx + 44, cy - 6, 14, 9, fill);
+    }
+}
+
+/* Rolling hills in 16-pixel steps with a lit edge. Returns nothing; stripes
+ * > 0 adds the Game Boy's dithered shading in that colour. */
+static void stepped_hills(float camera, float factor, float base, float amp, Color c, Color edge, Color stripes)
+{
+    int cam = (int)(camera * factor);
+    for (int col = -1; col < SCREEN_W / 16 + 2; col++) {
+        int wx = cam / 16 + col;
+        float h = base + amp * (0.6f * sinf(wx * 0.11f) + 0.4f * sinf(wx * 0.37f + 1.3f));
+        int x = col * 16 - cam % 16;
+        draw_rect(x, GROUND_Y - (int)h - 2, 16, (int)h + 2, edge);
+        draw_rect(x, GROUND_Y - (int)h, 16, (int)h, c);
+        draw_rect(x, GROUND_Y - (int)h, 16, 3, lighter(c, 0.18f));
+        if (stripes) {
+            for (int y = GROUND_Y - (int)(h * 0.45f); y < GROUND_Y; y += 4) draw_rect(x, y, 16, 2, stripes);
+        }
+    }
+}
+
+/* Mountains made of 8-pixel columns: one peak every `every` pixels. */
+static int peak_height(int wx, int every, int lo, int spread, float slope, int *side, int *peak)
+{
+    int k = wx >= 0 ? wx / every : (wx - every + 1) / every;
+    int local = wx - k * every;
+    int top = lo + (int)(hash(k * 3 + every) % (unsigned)spread);
+    int d = local - every / 2;
+    *side = d < 0 ? -1 : 1;
+    if (peak) *peak = top;
+    int h = top - (int)(fabsf((float)d) * slope);
+    return h < 30 ? 30 : h;
+}
+
+static void snowy_mountains(float camera, Color rock, Color snow)
+{
+    int cam = (int)(camera * 0.15f);
+    for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
+        int wx = cam / 8 * 8 + col * 8, side, top;
+        int h = peak_height(wx, 220, 150, 70, 1.3f, &side, &top);
+        int x = col * 8 - cam % 8;
+        draw_rect(x, GROUND_Y - h - 2, 8, h + 2, darker(rock, 0.3f));
+        draw_rect(x, GROUND_Y - h, 8, h, side < 0 ? rock : darker(rock, 0.12f));
+        int cap = h - (top - 36);
+        if (cap > 0) draw_rect(x, GROUND_Y - h, 8, cap, side < 0 ? snow : darker(snow, 0.1f));
+    }
+}
+
+static void low_poly(float camera, float factor, int every, int lo, int spread, Color lit, Color shade)
+{
+    int cam = (int)(camera * factor);
+    for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
+        int wx = cam / 8 * 8 + col * 8, side;
+        int h = peak_height(wx, every, lo, spread, 1.25f, &side, NULL);
+        int x = col * 8 - cam % 8;
+        draw_rect(x, GROUND_Y - h, 8, h, side < 0 ? lit : shade);
+    }
+}
+
+static void round_bumps(float camera, float factor, int every, int rx, int ry, int base_y, Color c, Color edge,
+                        bool shine)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int cx = k * every - cam + (int)(hash(k + every) % 40u);
+        int r = rx - (int)(hash(k * 7 + rx) % (unsigned)(rx / 3 + 1));
+        int q = ry - (int)(hash(k * 5 + ry) % (unsigned)(ry / 3 + 1));
+        fill_ellipse(cx, base_y, r + 2, q + 2, edge);
+        fill_ellipse(cx, base_y, r, q, c);
+        if (shine) fill_ellipse(cx - r / 3, base_y - q * 2 / 3, r / 4, q / 6 + 1, lighter(c, 0.25f));
+    }
+}
+
+static void palm(int x, int base, Color trunk, Color leaf)
+{
+    for (int i = 0; i < 9; i++) {
+        int tx = x + (i * i) / 12;
+        draw_rect(tx - 4, base - i * 9 - 10, 9, 11, OUTLINE);
+        draw_rect(tx - 2, base - i * 9 - 9, 5, 9, i % 2 ? trunk : lighter(trunk, 0.2f));
+    }
+    int top_x = x + 6, top_y = base - 88;
+    static const int dx[] = {-20, -14, 0, 14, 20}, dy[] = {6, -6, -10, -6, 6};
+    for (int k = 0; k < 5; k++) fill_ellipse(top_x + dx[k], top_y + dy[k], 18, 7, OUTLINE);
+    for (int k = 0; k < 5; k++) fill_ellipse(top_x + dx[k], top_y + dy[k], 16, 5, leaf);
+    fill_ellipse(top_x, top_y + 2, 5, 4, darker(trunk, 0.3f));
+}
+
+/* ---- backgrounds per era -------------------------------------------------- */
+
+void scenery_back(const Theme *t, bool cave, float camera)
+{
+    Color top = sky_top(t), low = sky_low(t);
+    Color hills = scenery_tint(t->hills);
+    float night_stars = (dark - 0.35f) / 0.45f;
+
+    if (cave) {
+        sky_bands(t->sky_top, t->sky_bottom);
+        int cam_far = (int)(camera * 0.12f);
+        for (int i = -1; i < 12; i++) {
+            int base = cam_far / 60 + i;
+            int cx = base * 60 - cam_far;
+            int len = 30 + (base * 37 % 50 + 50) % 50;
+            for (int k = 0; k < len; k += 6) {
+                int w = 22 - k * 20 / len;
+                draw_rect(cx - w / 2 - 2, k, w + 4, 6, OUTLINE);
+                draw_rect(cx - w / 2, k, w, 6, t->hills);
+            }
+        }
+        stepped_hills(camera, 0.35f, 130, 40, t->hills, mix(t->hills, OUTLINE, 0.35f), 0);
+        return;
+    }
+
+    switch (t->scene) {
+    case SCENE_GB: {
+        /* Four shades of green and nothing else */
+        draw_rect(0, 0, SCREEN_W, GROUND_Y, t->sky_top);
+        clouds(camera, lighter(t->sky_top, 0.4f), t->hills);
+        stepped_hills(camera, 0.35f, 80, 40, t->hills, t->ground, mix(t->hills, t->ground, 0.5f));
+        break;
+    }
+    case SCENE_GBC: {
+        /* Soft pastels: lilac hills far off, mint ones near */
+        sky_bands(top, low);
+        stars(camera, night_stars, top);
+        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.15f));
+        round_bumps(camera, 0.18f, 230, 150, 120, GROUND_Y, scenery_tint(0xC9B6F2), scenery_tint(0xA48ED6), false);
+        round_bumps(camera, 0.35f, 170, 100, 70, GROUND_Y, hills, scenery_tint(darker(t->hills, 0.25f)), true);
+        break;
+    }
+    case SCENE_GBA: {
+        /* Bright and busy: two rows of round trees */
+        sky_bands(top, low);
+        stars(camera, night_stars, top);
+        clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.3f));
+        Color far = mix(hills, low, 0.45f);
+        round_bumps(camera, 0.12f, 60, 40, 40, GROUND_Y - 120, far, mix(far, OUTLINE, 0.2f), false);
+        draw_rect(0, GROUND_Y - 120, SCREEN_W, 120, far);
+        round_bumps(camera, 0.3f, 56, 38, 36, GROUND_Y - 80, hills, mix(hills, OUTLINE, 0.4f), true);
+        draw_rect(0, GROUND_Y - 80, SCREEN_W, 80, darker(hills, 0.15f));
+        break;
+    }
+    case SCENE_NES: {
+        /* One flat sky colour, outlined clouds, round hills */
+        draw_rect(0, 0, SCREEN_W, GROUND_Y, mix(top, low, 0.3f));
+        stars(camera, night_stars, top);
+        clouds(camera, scenery_tint(0xFFFFFF), OUTLINE);
+        round_bumps(camera, 0.35f, 300, 130, 90, GROUND_Y, hills, OUTLINE, false);
+        /* a few darker spots on the hills */
+        int cam = (int)(camera * 0.35f);
+        for (int i = -1; i < SCREEN_W / 300 + 3; i++) {
+            int k = cam / 300 + i;
+            int cx = k * 300 - cam + (int)(hash(k + 300) % 40u);
+            draw_rect(cx - 30, GROUND_Y - 50, 6, 10, darker(hills, 0.3f));
+            draw_rect(cx + 18, GROUND_Y - 34, 6, 10, darker(hills, 0.3f));
+        }
+        break;
+    }
+    case SCENE_SNES: {
+        /* Layers: snowy mountains far back, green hills in front */
+        sky_bands(top, low);
+        stars(camera, night_stars, top);
+        clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.25f));
+        snowy_mountains(camera, scenery_tint(0x8C9CD8), scenery_tint(0xF0F4FF));
+        stepped_hills(camera, 0.35f, 55, 30, hills, mix(hills, OUTLINE, 0.35f), 0);
+        break;
+    }
+    case SCENE_MD: {
+        /* Bright blue sky, the sea on the horizon, palm trees on the hills */
+        sky_bands(top, low);
+        stars(camera, night_stars, top);
+        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.2f));
+        Color sea = scenery_tint(0x2456C8);
+        int sea_y = GROUND_Y - 130;
+        draw_rect(0, sea_y, SCREEN_W, GROUND_Y - sea_y, sea);
+        draw_rect(0, sea_y, SCREEN_W, 2, lighter(sea, 0.5f));
+        float tm = (float)platform_time();
+        for (int r = 0; r < 12; r++) {
+            int y = sea_y + 8 + r * 10;
+            for (int i = 0; i < 9; i++) {
+                int x = (int)((hash(r * 31 + i) % 700u) + (unsigned)(tm * (8 + r))) % (SCREEN_W + 60) - 30;
+                draw_rect(x, y, 10 + (int)(hash(i + r) % 14u), 2, lighter(sea, 0.3f));
+            }
+        }
+        stepped_hills(camera, 0.35f, 42, 20, hills, mix(hills, OUTLINE, 0.4f), 0);
+        int cam = (int)(camera * 0.35f);
+        for (int i = -1; i < SCREEN_W / 240 + 3; i++) {
+            int k = cam / 240 + i;
+            int x = k * 240 - cam + (int)(hash(k) % 80u);
+            palm(x, GROUND_Y - 40, scenery_tint(0x9A6430), scenery_tint(0x2E9A3A));
+        }
+        break;
+    }
+    case SCENE_PS: {
+        /* Dusk light on flat-shaded polygon mountains */
+        sky_bands(top, low);
+        stars(camera, night_stars > 0.2f ? night_stars : 0.2f, top);
+        Color far_lit = mix(hills, low, 0.35f), far_shade = mix(darker(hills, 0.25f), low, 0.2f);
+        low_poly(camera, 0.12f, 240, 170, 70, far_lit, far_shade);
+        low_poly(camera, 0.3f, 170, 100, 50, mix(hills, 0xE08A70, 0.18f), darker(hills, 0.35f));
+        break;
+    }
+    case SCENE_ARCADE: {
+        /* Neon: a striped sunset sun, dark mountains with a glowing edge */
+        sky_bands(t->sky_top, t->sky_bottom);
+        stars(camera, 0.8f, t->sky_top);
+        int cx = 430 - (int)(camera * 0.02f) % 60, cy = GROUND_Y - 96, r = 82;
+        for (int dy = -r; dy <= r; dy++) {
+            if (dy > 0 && dy % 14 < 3 + dy / 14) continue;
+            float u = (float)dy / (float)r;
+            int half = (int)(r * sqrtf(1.0f - u * u));
+            draw_rect(cx - half, cy + dy, half * 2, 1, mix(GOLD_LIGHT, t->accent, (u + 1) / 2));
+        }
+        int cam = (int)(camera * 0.25f);
+        for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
+            int wx = cam / 8 + col;
+            int h = 40 + (int)(46 * fabsf(sinf(wx * 0.11f)) + 22 * fabsf(sinf(wx * 0.37f)));
+            int x = col * 8 - cam % 8;
+            draw_rect(x, GROUND_Y - h, 8, h, t->hills);
+            draw_rect(x, GROUND_Y - h, 8, 2, t->accent);
+        }
+        break;
+    }
+    default: {
+        sky_bands(top, low);
+        stars(camera, night_stars, top);
+        clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.3f));
+        stepped_hills(camera, 0.35f, 70, 40, hills, mix(hills, OUTLINE, 0.35f), 0);
+        break;
+    }
+    }
+}
+
+/* ---- ground per era -------------------------------------------------------- */
+
+static int clip0, clip1;
+
+/* A rectangle cut to the span being drawn. */
+static void span(int x, int y, int w, int h, Color c)
+{
+    int a = x < clip0 ? clip0 : x, b = x + w > clip1 ? clip1 : x + w;
+    if (b > a) draw_rect(a, y, b - a, h, c);
+}
+
+/* Repeats tile_w-wide tiles across the screen, scrolled with the camera.
+ * Calls fn with each tile's screen x and its index in the world. */
+#define EACH_TILE(tile_w, cam, X, K)                                                             \
+    for (int i_ = -1, X, K; i_ < SCREEN_W / (tile_w) + 2 && ((K = (cam) / (tile_w) + i_), \
+                                                              (X = i_ * (tile_w) - (cam) % (tile_w)), 1); i_++)
+
+static void grass_top(Color grass, int h)
+{
+    span(clip0, GROUND_Y, clip1 - clip0, h, grass);
+    span(clip0, GROUND_Y, clip1 - clip0, 2, lighter(grass, 0.3f));
+    span(clip0, GROUND_Y + h, clip1 - clip0, 2, OUTLINE);
+}
+
+void scenery_ground(const Theme *t, int x0, int x1, float camera)
+{
+    clip0 = x0 < 0 ? 0 : x0;
+    clip1 = x1 > SCREEN_W ? SCREEN_W : x1;
+    if (clip1 <= clip0) return;
+    int cam = (int)camera;
+    Color g = scenery_tint(t->ground), gd = scenery_tint(t->ground_dark);
+    int full = clip1 - clip0, deep = SCREEN_H - GROUND_Y;
+    span(clip0, GROUND_Y, full, deep, g);
+
+    switch (t->scene) {
+    case SCENE_GB: {
+        /* bricks */
+        for (int row = 0; row * 16 < deep; row++) {
+            int y = GROUND_Y + 8 + row * 16;
+            span(clip0, y, full, 2, gd);
+            int off = (row % 2) * 16;
+            EACH_TILE(32, cam, x, k) { (void)k; span(x + off, y, 2, 16, gd); }
+        }
+        span(clip0, GROUND_Y, full, 6, t->hills);
+        span(clip0, GROUND_Y, full, 2, t->sky_top);
+        span(clip0, GROUND_Y + 6, full, 2, gd);
+        break;
+    }
+    case SCENE_GBC: {
+        Color dot = lighter(g, 0.25f);
+        for (int row = 0; row < 3; row++) {
+            EACH_TILE(24, cam, x, k) { (void)k; span(x + (row % 2) * 12, GROUND_Y + 22 + row * 20, 4, 4, dot); }
+        }
+        Color grass = scenery_tint(0x8EDCB8);
+        grass_top(grass, 10);
+        EACH_TILE(16, cam, x, k) {
+            (void)k;
+            span(x + 2, GROUND_Y + 10, 12, 4, grass);
+            span(x + 4, GROUND_Y + 14, 8, 2, grass);
+        }
+        break;
+    }
+    case SCENE_GBA: {
+        EACH_TILE(40, cam, x, k) {
+            unsigned h = hash(k);
+            int sx = x + (int)(h % 20u), sy = GROUND_Y + 22 + (int)((h >> 8) % 30u);
+            span(sx, sy, 14, 8, lighter(g, 0.18f));
+            span(sx + 2, sy - 2, 10, 2, lighter(g, 0.18f));
+            span(sx, sy + 8, 14, 2, gd);
+        }
+        Color grass = scenery_tint(0x6CD45A);
+        grass_top(grass, 10);
+        EACH_TILE(40, cam, x, k) {
+            unsigned h = hash(k * 7 + 1);
+            if (h % 3) continue;
+            int fx = x + (int)(h % 30u);
+            span(fx, GROUND_Y - 4, 4, 4, scenery_tint(h % 2 ? 0xFF8AB8 : 0xFFF07A));
+            span(fx + 1, GROUND_Y - 3, 2, 2, scenery_tint(0xFFFFFF));
+        }
+        break;
+    }
+    case SCENE_NES: {
+        /* square blocks with bevelled edges */
+        Color hi = lighter(g, 0.35f), lo = darker(g, 0.35f);
+        for (int row = 0; row * 32 < deep; row++) {
+            int y = GROUND_Y + row * 32;
+            EACH_TILE(32, cam, x, k) {
+                (void)k;
+                span(x, y, 32, 3, hi);
+                span(x, y, 3, 32, hi);
+                span(x, y + 29, 32, 3, lo);
+                span(x + 29, y, 3, 32, lo);
+                span(x, y + 31, 32, 1, OUTLINE);
+                span(x + 31, y, 1, 32, OUTLINE);
+            }
+        }
+        break;
+    }
+    case SCENE_SNES: {
+        EACH_TILE(48, cam, x, k) {
+            unsigned h = hash(k + 5);
+            int sx = x + (int)(h % 24u), sy = GROUND_Y + 26 + (int)((h >> 8) % 26u);
+            Color rock = scenery_tint(0xA89A8C);
+            span(sx - 1, sy - 1, 18, 12, OUTLINE);
+            span(sx, sy, 16, 10, rock);
+            span(sx, sy, 16, 3, lighter(rock, 0.3f));
+        }
+        Color grass = scenery_tint(0x5CB84C);
+        grass_top(grass, 12);
+        EACH_TILE(12, cam, x, k) { span(x + 3, GROUND_Y + 12, 6, (int)(hash(k) % 3u) + 2, grass); }
+        break;
+    }
+    case SCENE_MD: {
+        /* a checkerboard of earth under bright grass with a zigzag edge */
+        for (int row = 0; row * 16 < deep; row++) {
+            int y = GROUND_Y + 12 + row * 16;
+            EACH_TILE(16, cam, x, k) {
+                if ((k + row) % 2 == 0) span(x, y, 16, 16, gd);
+            }
+        }
+        Color grass = scenery_tint(0x58C83A);
+        grass_top(grass, 12);
+        EACH_TILE(16, cam, x, k) {
+            (void)k;
+            span(x + 2, GROUND_Y + 12, 12, 2, grass);
+            span(x + 4, GROUND_Y + 14, 8, 2, grass);
+            span(x + 6, GROUND_Y + 16, 4, 2, grass);
+        }
+        break;
+    }
+    case SCENE_PS: {
+        for (int row = 0; row * 24 < deep; row++) {
+            int y = GROUND_Y + 6 + row * 24;
+            span(clip0, y, full, 2, gd);
+            EACH_TILE(48, cam, x, k) { (void)k; span(x + (row % 2) * 24, y, 2, 24, gd); }
+        }
+        span(clip0, GROUND_Y, full, 4, lighter(g, 0.3f));
+        span(clip0, GROUND_Y + 4, full, 2, OUTLINE);
+        break;
+    }
+    case SCENE_ARCADE: {
+        /* a neon grid running off to the horizon */
+        Color line = mix(g, 0xB040FF, 0.6f);
+        static const int rows[] = {8, 15, 24, 35, 49, 66};
+        for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++) span(clip0, GROUND_Y + rows[r], full, 2, line);
+        int vx = SCREEN_W / 2, vy = GROUND_Y - 60;
+        EACH_TILE(64, cam, xt, k) {
+            (void)k;
+            for (int y = GROUND_Y; y < SCREEN_H; y += 3) {
+                float u = (float)(y - vy) / (float)(GROUND_Y - vy);
+                int x = vx + (int)((xt - vx) * u);
+                span(x, y, 2, 3, mix(g, 0x40D8FF, 0.55f));
+            }
+        }
+        span(clip0, GROUND_Y, full, 3, t->accent);
+        span(clip0, GROUND_Y + 3, full, 2, mix(g, t->accent, 0.4f));
+        break;
+    }
+    default: {
+        EACH_TILE(32, cam, x, k) {
+            if (k % 2 == 0) continue;
+            for (int r = 0; r < 2; r++) span(x + r * 16, GROUND_Y + 10 + r * 26, 32, 24, gd);
+        }
+        Color grass = lighter(g, 0.35f);
+        span(clip0, GROUND_Y, full, 8, grass);
+        span(clip0, GROUND_Y + 8, full, 2, OUTLINE);
+        span(clip0, GROUND_Y, full, 2, lighter(grass, 0.3f));
+        break;
+    }
+    }
+}

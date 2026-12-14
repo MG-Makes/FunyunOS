@@ -8,7 +8,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/library.c src/level.c src/player.c src/search.c \
-	src/character.c src/launch.c src/font.c src/style.c
+	src/character.c src/launch.c src/font.c src/style.c src/scenery.c
 HEADERS := $(wildcard src/*.h)
 
 EMSDK := tools/emsdk
@@ -21,7 +21,7 @@ export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 
 WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
-	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
+	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search,_funyun_test_hour -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
 	--embed-file test/sdcard@/mnt/SDCARD \
 	--shell-file web/shell.html
 
@@ -29,9 +29,16 @@ WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) $(HEADERS) web/shell.html test/sdcard/Roms/recentlist.json
+build/web/index.html: $(SRC) $(HEADERS) web/shell.html test/sdcard/Roms/recentlist.json build/web/sqlite3.o
 	@mkdir -p build/web
-	"$(CURDIR)/$(EMCC)" $(SRC) $(WEB_FLAGS) -o $@
+	"$(CURDIR)/$(EMCC)" $(SRC) build/web/sqlite3.o $(WEB_FLAGS) -o $@
+
+# SQLite reads Onion's play-time database. It's big, so it's compiled once.
+SQLITE_FLAGS := -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_DEPRECATED \
+	-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DQS=0
+build/web/sqlite3.o: third-party/sqlite3/sqlite3.c
+	@mkdir -p build/web
+	"$(CURDIR)/$(EMCC)" -O2 -w $(SQLITE_FLAGS) -c $< -o $@
 
 test/sdcard/Roms/recentlist.json: tools/make_fake_sdcard.py
 	python3 tools/make_fake_sdcard.py
@@ -47,7 +54,8 @@ serve: web
 CARD ?= test/sdcard
 dump:
 	@mkdir -p build
-	cc -std=c99 -Wall -Wextra -o build/dump test/dump_library.c src/library.c
+	cc -O1 -w $(SQLITE_FLAGS) -c third-party/sqlite3/sqlite3.c -o build/sqlite3-host.o
+	cc -std=c99 -Wall -Wextra -o build/dump test/dump_library.c src/library.c build/sqlite3-host.o
 	./build/dump "$(CARD)"
 
 clean:

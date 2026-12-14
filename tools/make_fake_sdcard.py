@@ -14,6 +14,8 @@ and Amiga500/Onion, Dec 2026):
   Roms/<SYS>/<Folder>/...                subfolders, like TinyBest sets
   Roms/ARCADE/miyoogamelist.xml          display names for short arcade file names
   Roms/recentlist.json                   one JSON object per line, newest first
+  Roms/favourite.json                    favorites, same format
+  Saves/CurrentProfile/play_activity/play_activity_db.sqlite   play time per game
 
 Game titles are made up, so the repo holds no real game names.
 
@@ -22,6 +24,7 @@ Default output: test/sdcard (deleted and rebuilt each run).
 """
 
 import json
+import sqlite3
 import random
 import shutil
 import struct
@@ -216,6 +219,41 @@ def build(out):
         entry["type"] = 5
         recents.append(json.dumps(entry, separators=(",", ":")))
     (out / "Roms/recentlist.json").write_text("\n".join(recents) + "\n")
+
+    # Favorites: same format as recents.
+    favorites = []
+    for label, rom, img, launch in rng.sample(all_games, 9):
+        entry = {"label": label, "launch": launch, "type": 5}
+        if img:
+            entry["imgpath"] = img
+        entry["rompath"] = rom
+        favorites.append(json.dumps(entry, separators=(",", ":")))
+    (out / "Roms/favourite.json").write_text("\n".join(favorites) + "\n")
+
+    # Play time: Onion's play activity database, same tables. file_path is
+    # relative to Roms/. A few games get most of the time, like real life.
+    db_dir = out / "Saves/CurrentProfile/play_activity"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    db_path = db_dir / "play_activity_db.sqlite"
+    if db_path.exists():
+        db_path.unlink()
+    db = sqlite3.connect(db_path)
+    db.executescript(
+        "CREATE TABLE rom(id INTEGER PRIMARY KEY, type TEXT, name TEXT, file_path TEXT, image_path TEXT,"
+        " created_at INTEGER DEFAULT (strftime('%s', 'now')), updated_at INTEGER);"
+        "CREATE TABLE play_activity(rom_id INTEGER, play_time INTEGER,"
+        " created_at INTEGER DEFAULT (strftime('%s', 'now')), updated_at INTEGER);")
+    played = rng.sample(all_games, 240)
+    for i, (label, rom, img, launch) in enumerate(played):
+        rel = rom[len(f"{DEVICE_ROOT}/Roms/"):]
+        db.execute("INSERT INTO rom(id, type, name, file_path) VALUES(?, ?, ?, ?)",
+                   (i + 1, rel.split("/")[0], label, rel))
+        favourite_weight = 30 if i < 3 else 1
+        for _ in range(rng.randint(1, 4) * (4 if i < 3 else 1)):
+            minutes = rng.choice([2, 5, 10, 15, 25, 40, 60, 90]) * favourite_weight // (10 if i < 3 else 1)
+            db.execute("INSERT INTO play_activity(rom_id, play_time) VALUES(?, ?)", (i + 1, minutes * 60 + rng.randint(0, 59)))
+    db.commit()
+    db.close()
 
     print(f"Fake SD card at {out}: {len(CONSOLES)} consoles, {total} games")
 

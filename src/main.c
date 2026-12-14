@@ -6,11 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "launch.h"
 #include "level.h"
 #include "library.h"
 #include "platform.h"
+#include "scenery.h"
 #include "search.h"
 #include "style.h"
 #include "tuning.h"
@@ -97,6 +99,37 @@ static void go_to_game(int console, int game, bool drop)
     if (spot < 0) return;
     level_stand_at(top(), spot);
     if (drop) player_drop(&top()->player, (float)top()->spots[spot].x);
+}
+
+/* The die block: a random game from everything (hub), this console
+ * (world) or this subfolder (cave). Then drop in front of it, as after a
+ * search. */
+static void random_game(void)
+{
+    const Level *lv = top();
+    int console = -1, game = -1;
+    if (lv->kind == LEVEL_HUB) {
+        int r = rand() % lib.games;
+        for (int c = 0; c < lib.count && console < 0; c++) {
+            if (r < lib.consoles[c].count) { console = c; game = r; }
+            else r -= lib.consoles[c].count;
+        }
+    } else {
+        const Console *c = &lib.consoles[lv->console];
+        console = lv->console;
+        if (lv->kind == LEVEL_WORLD) {
+            game = rand() % c->count;
+        } else {
+            int n = 0;
+            size_t len = strlen(lv->folder);
+            for (int g = 0; g < c->count; g++) {
+                const char *f = c->games[g].folder;
+                if (!f || strncmp(f, lv->folder, len) || (f[len] && f[len] != '/')) continue;
+                if (rand() % ++n == 0) game = g; /* each one equally likely */
+            }
+        }
+    }
+    if (console >= 0 && game >= 0) go_to_game(console, game, true);
 }
 
 static void rebuild_hub(void)
@@ -299,6 +332,9 @@ static bool step(const Input *in, float dt)
     case ACT_HUB:
         go_to_hub();
         break;
+    case ACT_RANDOM:
+        random_game();
+        break;
     case ACT_NONE:
         break;
     }
@@ -358,6 +394,13 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_frames(int frames, int held_mask)
            searching, searching ? search.hit_count : 0, picked_game, picked_time);
 }
 
+/* For tests: pretend it's this hour of the day (-1 for the real clock). */
+EMSCRIPTEN_KEEPALIVE void funyun_test_hour(float hour)
+{
+    scenery_set_test_hour(hour);
+    funyun_test_frames(1, 0);
+}
+
 /* For tests: types a search query (the search screen must be open). */
 EMSCRIPTEN_KEEPALIVE void funyun_test_search(const char *q)
 {
@@ -372,7 +415,9 @@ int main(void)
         return 1;
     }
     library_load(&lib, SDCARD);
-    printf("FunyunOS: %d consoles, %d recent games\n", lib.count, lib.recent_count);
+    srand((unsigned)time(NULL));
+    printf("FunyunOS: %d consoles, %d games, %d recent, %d favorites, %d played, %ld minutes played\n",
+           lib.count, lib.games, lib.recent_count, lib.favorite_count, lib.played, lib.play_time / 60);
     if (lib.count > 0) {
         level_build_hub(&levels[0], &lib);
         depth = 1;

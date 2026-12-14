@@ -13,6 +13,8 @@ typedef struct {
     char *img;    /* full box-art path (the file may not exist) */
     char *folder; /* subfolder inside the console's ROM folder, or NULL */
     char sort_key; /* first letter, upper case, or '#' for anything else */
+    int play_time; /* seconds, from Onion's play activity database */
+    int favorite;  /* in Onion's favorites list */
 } Game;
 
 typedef struct {
@@ -24,9 +26,13 @@ typedef struct {
     char *extlist;   /* "gba|zip|7z" */
     Game *games;     /* sorted by name */
     int count;
+    int played;      /* games with any play time */
+    long play_time;  /* seconds, all games added up */
+    int most_played; /* index into games, or -1 */
 } Console;
 
-/* A game from Onion's recents list (Roms/recentlist.json). */
+/* A game from Onion's recents or favorites list (Roms/recentlist.json,
+ * Roms/favourite.json). */
 typedef struct {
     char *label;
     char *rompath;
@@ -37,12 +43,20 @@ typedef struct {
 } Recent;
 
 #define MAX_RECENTS 5
+#define MAX_FAVORITES 12  /* shown in the hub; every favorite still gets a gold frame */
 
 typedef struct {
     Console *consoles;
     int count;
     Recent recents[MAX_RECENTS];
     int recent_count;
+    Recent favorites[MAX_FAVORITES];
+    int favorite_count;
+    int games;          /* all consoles */
+    int played;
+    long play_time;     /* seconds */
+    int most_console, most_game; /* the most played game, or -1 */
+    int has_play_data;  /* Onion's play activity database was found */
 } Library;
 
 /* Reads everything under root (normally SDCARD). Consoles with no games

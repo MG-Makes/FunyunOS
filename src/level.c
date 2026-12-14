@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "scenery.h"
 #include "style.h"
 #include "tuning.h"
 
@@ -19,6 +20,13 @@
 #define EXIT_PLAY 0.26f
 #define EXIT_DOOR 0.36f
 #define EXIT_HUB 0.42f
+
+#define DIE_SIZE 40
+#define DIE_BOTTOM (GROUND_Y - 122) /* a jump from under it hits it with the head */
+#define DIE_ROLL 0.6f
+#define HEAD_TOP 64                 /* from the feet to the top of the head */
+#define DOOR_ICON 1.4f              /* size of the console on top of a door */
+#define SIGN_ICON 1.6f              /* ... and on top of a world's sign */
 
 /* ---- building ----------------------------------------------------------- */
 
@@ -63,17 +71,74 @@ static Spot *add_pipe(Level *lv, int x)
     return p;
 }
 
-static void add_sign(Level *lv, int x, int w, bool arrow, const char *title, const char *line1,
-                     const char *line2)
+static Sign *new_sign(Level *lv, int x, int w, const char *title)
 {
-    if (lv->sign_count >= LEVEL_MAX_SIGNS) return;
+    if (lv->sign_count >= LEVEL_MAX_SIGNS) return NULL;
     Sign *s = &lv->signs[lv->sign_count++];
+    memset(s, 0, sizeof *s);
     s->x = x;
     s->w = w;
-    s->arrow = arrow;
-    snprintf(s->title, sizeof s->title, "%s", title ? title : "");
-    snprintf(s->line1, sizeof s->line1, "%s", line1 ? line1 : "");
-    snprintf(s->line2, sizeof s->line2, "%s", line2 ? line2 : "");
+    s->base = GROUND_Y;
+    snprintf(s->title, sizeof s->title, "%s", title);
+    return s;
+}
+
+/* A small name board, standing on the floor at base. */
+static void add_small_sign(Level *lv, int x, int w, int base, const char *title)
+{
+    Sign *s = new_sign(lv, x, w, title);
+    if (!s) return;
+    s->small = true;
+    s->base = base;
+}
+
+static void add_stat(Sign *s, IconId icon, const char *text, const char *extra)
+{
+    if (s->stat_count >= 4) return;
+    Stat *st = &s->stats[s->stat_count++];
+    st->icon = icon;
+    snprintf(st->text, sizeof st->text, "%s", text);
+    snprintf(st->extra, sizeof st->extra, "%s", extra ? extra : "");
+}
+
+/* 1000 -> "1,000" */
+static void fmt_count(int n, char *out, size_t size)
+{
+    if (n >= 1000) snprintf(out, size, "%d,%03d", n / 1000, n % 1000);
+    else snprintf(out, size, "%d", n);
+}
+
+/* Seconds -> "41h 20m", "334h", "35m" */
+static void fmt_time(long secs, char *out, size_t size)
+{
+    long h = secs / 3600, m = (secs % 3600) / 60;
+    if (h >= 100) snprintf(out, size, "%ldh", h);
+    else if (h > 0) snprintf(out, size, "%ldh %ldm", h, m);
+    else snprintf(out, size, "%ldm", m > 0 ? m : 1);
+}
+
+/* The numbers on a big sign: games (and consoles in the hub), then, when
+ * Onion has recorded any play time, how many were played and for how long,
+ * and the most played game. */
+static void fill_stats(Sign *s, const Library *lib, int games, int consoles, int played, long secs,
+                       const char *most)
+{
+    char a[24], b[16];
+    fmt_count(games, a, sizeof a);
+    add_stat(s, ICON_GAMES, a, NULL);
+    if (consoles > 0) {
+        snprintf(a, sizeof a, "%d", consoles);
+        add_stat(s, ICON_CONSOLES, a, NULL);
+    }
+    if (!lib->has_play_data || played == 0) return;
+    fmt_count(played, a, sizeof a);
+    int pct = games > 0 ? (played * 100 + games / 2) / games : 0;
+    if (pct == 0) snprintf(b, sizeof b, "<1%%");
+    else snprintf(b, sizeof b, "%d%%", pct);
+    add_stat(s, ICON_PLAYED, a, b);
+    fmt_time(secs, a, sizeof a);
+    add_stat(s, ICON_TIME, a, NULL);
+    if (most) snprintf(s->most, sizeof s->most, "%s", most);
 }
 
 static void finish(Level *lv)
@@ -86,6 +151,7 @@ static void finish(Level *lv)
     player_place(&lv->player, (float)lv->start_x, GROUND_Y, lv->width);
     lv->focus = -1;
     lv->exit_t = -1;
+    lv->die_t = -1;
 }
 
 /* The first part of a folder path: "TinyBest/Action" -> "TinyBest". */
@@ -99,6 +165,7 @@ static void top_folder(const char *folder, char *out, size_t size)
 static Theme cave_theme(Theme t)
 {
     Theme c = t;
+    c.scene = SCENE_PLAIN;
     c.sky_top = 0x120E18;
     c.sky_bottom = 0x2A2234;
     c.hills = 0x3A3046;
@@ -115,38 +182,72 @@ void level_build_hub(Level *lv, const Library *lib)
     lv->console = -1;
     snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     lv->theme = theme_for("HUB");
-    snprintf(lv->title, sizeof lv->title, "FunyunOS");
+    snprintf(lv->title, sizeof lv->title, "The RetrOverworld");
 
-    add_sign(lv, 20, 250, false, "FunyunOS", "Run right to pick", "a game");
-    lv->start_x = 150;
-    add_spot(lv, SPOT_SEARCH, 345);
+    lv->start_x = 110;
+    add_spot(lv, SPOT_DIE, 210);
+    Sign *sign = new_sign(lv, 290, 350, "The RetrOverworld");
+    if (sign) {
+        const char *most = lib->most_console >= 0 ? lib->consoles[lib->most_console].games[lib->most_game].name : NULL;
+        fill_stats(sign, lib, lib->games, lib->count, lib->played, lib->play_time, most);
+    }
+    add_spot(lv, SPOT_SEARCH, 730);
 
-    int x = 440;
-    int shown = 0;
+    int x = 820;
+    int shown = 0, favs = 0;
     for (int i = 0; i < lib->recent_count; i++) {
         if (lib->recents[i].console >= 0) shown++;
     }
+    for (int i = 0; i < lib->favorite_count; i++) {
+        if (lib->favorites[i].console >= 0) favs++;
+    }
+    int floor_y = GROUND_Y;
     if (shown > 0) {
-        add_sign(lv, x, 150, true, "Recent", "", "");
+        add_small_sign(lv, x, 150, GROUND_Y, "Recent");
         x += 230;
-        /* Each recent game on its own platform, climbing like stairs */
-        int step = 0;
+        /* Each recent game on its own ledge, climbing like stairs */
         for (int i = 0; i < lib->recent_count; i++) {
             const Recent *r = &lib->recents[i];
             if (r->console < 0) continue;
-            int y = GROUND_Y - LEDGE_STEP * (step + 1);
+            floor_y -= LEDGE_STEP;
             Spot *s = add_spot(lv, SPOT_GAME, x);
             s->console = r->console;
             s->game = r->game;
-            s->y = y;
-            add_platform(lv, x - 50, x + 50, y);
+            s->y = floor_y;
+            add_platform(lv, x - 50, x + 50, floor_y);
             x += 130;
-            step++;
         }
-        x += 100;
+        x -= 80; /* the right edge of the last ledge */
+    }
+    if (favs > 0) {
+        if (floor_y < GROUND_Y) {
+            /* A landing at the top of the stairs with the sign on it, then
+             * the favorites on ledges stepping back down. */
+            add_platform(lv, x, x + 200, floor_y);
+            add_small_sign(lv, x + 16, 170, floor_y, "Favorites");
+            x += 200 + 65;
+        } else {
+            add_small_sign(lv, x, 170, GROUND_Y, "Favorites");
+            x += 250;
+        }
+        for (int i = 0; i < lib->favorite_count; i++) {
+            const Recent *r = &lib->favorites[i];
+            if (r->console < 0) continue;
+            Spot *s = add_spot(lv, SPOT_GAME, x);
+            s->console = r->console;
+            s->game = r->game;
+            s->y = floor_y;
+            if (floor_y < GROUND_Y) add_platform(lv, x - 65, x + 65, floor_y);
+            floor_y += LEDGE_STEP;
+            if (floor_y > GROUND_Y) floor_y = GROUND_Y;
+            x += 130;
+        }
+        x += 40;
+    } else if (shown > 0) {
+        x += 180;
     }
 
-    add_sign(lv, x, 170, true, "Consoles", "", "");
+    add_small_sign(lv, x, 170, GROUND_Y, "Consoles");
     x += 300;
     for (int c = 0; c < lib->count; c++) {
         Spot *d = add_spot(lv, SPOT_DOOR, x);
@@ -235,22 +336,39 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         if (k < 32) folder_counts[k]++;
     }
 
-    /* Lobby: tube to the hub, start, search, the world's sign */
+    /* Lobby: pipe to the hub, start, the die, the world's sign, search */
     Spot *hub = add_pipe(lv, 90);
     hub->kind = SPOT_HUB;
     snprintf(hub->label, sizeof hub->label, "Hub");
-    lv->start_x = 210;
-    add_spot(lv, SPOT_SEARCH, 330);
-    char line[64];
-    snprintf(line, sizeof line, "%d games", folder ? n : c->count);
-    add_sign(lv, 420, 260, false, folder ? folder : c->label, line, folder_count ? "Pipes and doors" : "");
+    lv->start_x = 200;
+    add_spot(lv, SPOT_DIE, 300);
+    Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->label);
+    if (sign) {
+        snprintf(sign->console_id, sizeof sign->console_id, "%s", c->id);
+        if (!folder) {
+            fill_stats(sign, lib, c->count, 0, c->played, c->play_time,
+                       c->most_played >= 0 ? c->games[c->most_played].name : NULL);
+        } else {
+            int played = 0, best = -1;
+            long secs = 0;
+            for (int i = 0; i < n; i++) {
+                int t = c->games[games[i]].play_time;
+                if (t <= 0) continue;
+                played++;
+                secs += t;
+                if (best < 0 || t > c->games[best].play_time) best = games[i];
+            }
+            fill_stats(sign, lib, n, 0, played, secs, best >= 0 ? c->games[best].name : NULL);
+        }
+    }
+    add_spot(lv, SPOT_SEARCH, 780);
 
     int starts[LEVEL_MAX_SECTIONS];
     char labels[LEVEL_MAX_SECTIONS][8];
     int sections = make_sections(c, games, n, starts, labels);
 
     /* A pipe per section, then a door per subfolder */
-    int x = 760;
+    int x = 880;
     int lobby_pipe[LEVEL_MAX_SECTIONS];
     for (int s = 0; s < sections; s++) {
         Spot *p = add_pipe(lv, x);
@@ -284,7 +402,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         lv->sections[lv->section_count].x = x;
         snprintf(lv->sections[lv->section_count].label, 8, "%s", labels[s]);
         lv->section_count++;
-        add_sign(lv, x + 10, 110, true, labels[s], "", "");
+        add_small_sign(lv, x + 10, 110, GROUND_Y, labels[s]);
         Spot *back = add_pipe(lv, x + 180);
         back->is_return = true;
         snprintf(back->label, sizeof back->label, "Lobby");
@@ -504,7 +622,27 @@ Action level_update(Level *lv, const Input *in, float dt)
         return (Action){ACT_HUB, -1};
     }
 
-    /* Jumping into the magnifier opens search too */
+    /* The die block: hit it from below and it rolls, then picks a game */
+    if (lv->die_t >= 0) {
+        lv->die_t += dt / DIE_ROLL;
+        if (lv->die_t >= 1) {
+            lv->die_t = -1;
+            return (Action){ACT_RANDOM, lv->die_spot};
+        }
+    } else if (!p->on_ground && p->vy < 0 && !player_busy(p)) {
+        float head = p->y - HEAD_TOP;
+        for (int i = 0; i < lv->spot_count; i++) {
+            const Spot *s = &lv->spots[i];
+            if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= DIE_BOTTOM && head > DIE_BOTTOM - 28) {
+                p->vy = 120; /* bonk */
+                lv->die_t = 0;
+                lv->die_spot = i;
+                break;
+            }
+        }
+    }
+
+    /* Jumping into the magnifier opens search */
     if (p->on_ground) lv->search_touched = false;
     if (!p->on_ground && !player_busy(p) && !lv->search_touched) {
         int my = magnifier_y();
@@ -527,79 +665,13 @@ Action level_update(Level *lv, const Input *in, float dt)
 
 static void draw_background(const Level *lv)
 {
-    const Theme *t = &lv->theme;
-    for (int i = 0; i < 12; i++) {
-        draw_rect(0, i * 34, SCREEN_W, 34, mix(t->sky_top, t->sky_bottom, i / 11.0f));
-    }
-    int cam_far = (int)(lv->player.camera * 0.12f);
-    if (lv->kind == LEVEL_CAVE) {
-        /* Stalactites hanging from the ceiling */
-        for (int i = -1; i < 12; i++) {
-            int base = cam_far / 60 + i;
-            int cx = base * 60 - cam_far;
-            int len = 30 + (base * 37 % 50 + 50) % 50;
-            for (int k = 0; k < len; k += 6) {
-                int w = 22 - k * 20 / len;
-                draw_rect(cx - w / 2 - 2, k, w + 4, 6, OUTLINE);
-                draw_rect(cx - w / 2, k, w, 6, t->hills);
-            }
-        }
-    } else {
-        /* Puffy outlined clouds */
-        for (int i = -1; i < 6; i++) {
-            int base = (cam_far / 180) + i;
-            int cx = base * 180 - cam_far + (base * 53 % 70);
-            int cy = 70 + (base * 37 % 90 + 90) % 90;
-            Color cloud = mix(t->sky_bottom, 0xFFFFFF, 0.8f);
-            Color edge = mix(t->sky_top, OUTLINE, 0.3f);
-            fill_ellipse(cx + 30, cy, 36, 12, edge);
-            fill_ellipse(cx + 20, cy - 9, 20, 14, edge);
-            fill_ellipse(cx + 44, cy - 6, 16, 11, edge);
-            fill_ellipse(cx + 30, cy, 34, 10, cloud);
-            fill_ellipse(cx + 20, cy - 9, 18, 12, cloud);
-            fill_ellipse(cx + 44, cy - 6, 14, 9, cloud);
-            draw_rect(cx + 6, cy + 6, 50, 3, mix(cloud, t->sky_bottom, 0.4f));
-        }
-    }
-    /* Rolling hills, stepped like pixel art, with a lit edge */
-    int cam_mid = (int)(lv->player.camera * 0.35f);
-    for (int col = -1; col < SCREEN_W / 16 + 2; col++) {
-        int wx = (cam_mid / 16 + col);
-        float h = 70 + 40 * sinf(wx * 0.11f) + 25 * sinf(wx * 0.37f + 1.3f);
-        if (lv->kind == LEVEL_CAVE) h += 60;
-        int x = col * 16 - cam_mid % 16;
-        draw_rect(x, GROUND_Y - (int)h - 2, 16, (int)h + 2, mix(t->hills, OUTLINE, 0.35f));
-        draw_rect(x, GROUND_Y - (int)h, 16, (int)h, t->hills);
-        draw_rect(x, GROUND_Y - (int)h, 16, 3, lighter(t->hills, 0.18f));
-    }
+    scenery_back(&lv->theme, lv->kind == LEVEL_CAVE, lv->player.camera);
 }
 
 /* The ground between screen x0 and x1. */
 static void draw_ground_span(const Level *lv, int x0, int x1)
 {
-    const Theme *t = &lv->theme;
-    int cam = (int)lv->player.camera;
-    if (x0 < 0) x0 = 0;
-    if (x1 > SCREEN_W) x1 = SCREEN_W;
-    if (x1 <= x0) return;
-    draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, t->ground);
-    int tile = 32;
-    for (int i = -1; i < SCREEN_W / tile + 2; i++) {
-        int wx = cam / tile + i;
-        if (wx % 2 == 0) continue;
-        int tx = i * tile - cam % tile;
-        for (int k = 0; k < 2; k++) {
-            int a = tx + k * tile / 2, b = a + tile, y = GROUND_Y + 10 + k * 26;
-            if (a < x0) a = x0;
-            if (b > x1) b = x1;
-            if (b > a) draw_rect(a, y, b - a, 24, t->ground_dark);
-        }
-    }
-    /* grass on top with an outline under it */
-    Color grass = lighter(t->ground, 0.35f);
-    draw_rect(x0, GROUND_Y, x1 - x0, 8, grass);
-    draw_rect(x0, GROUND_Y + 8, x1 - x0, 2, OUTLINE);
-    draw_rect(x0, GROUND_Y, x1 - x0, 2, lighter(grass, 0.3f));
+    scenery_ground(&lv->theme, x0, x1, lv->player.camera);
 }
 
 /* ---- drawing: signs ---------------------------------------------------- */
@@ -615,14 +687,6 @@ static void nail(int x, int y)
 {
     draw_rect(x - 1, y - 1, 4, 4, OUTLINE);
     draw_rect(x, y, 2, 2, 0xC8C0B8);
-}
-
-static void wood_board(int x, int y, int w, int h)
-{
-    box(x, y, w, h, 4, WOOD);
-    for (int k = 1; k < h / 22; k++) draw_rect(x + 3, y + k * 22, w - 6, 2, WOOD_DARK);
-    nail(x + 6, y + 6);
-    nail(x + w - 8, y + 6);
 }
 
 /* Text that fits in max_w: the largest size that fits, then shortened. */
@@ -652,11 +716,11 @@ static Text *fit_text(const char *s, FontSize size, Color c, int max_w)
 
 static void draw_sign(const Sign *s, int sx)
 {
-    if (s->arrow) {
+    if (s->small) {
         /* a small board on two posts */
-        int top = GROUND_Y - 150, h = 52, w = s->w;
-        post(sx + 16, top + h, GROUND_Y);
-        post(sx + w - 22, top + h, GROUND_Y);
+        int top = s->base - 150, h = 52, w = s->w;
+        post(sx + 16, top + h, s->base);
+        post(sx + w - 22, top + h, s->base);
         box(sx, top, w, h, 4, WOOD);
         draw_rect(sx + 3, top + h / 2, w - 6, 2, WOOD_DARK);
         nail(sx + 6, top + 6);
@@ -666,16 +730,52 @@ static void draw_sign(const Sign *s, int sx)
         text_free(t);
         return;
     }
-    int top = GROUND_Y - 214, h = 108;
+    /* The big sign: title, then the stats two to a row with icons, then
+     * the most played game. Numbers only; the icons say what they are. */
+    Text *title = fit_text(s->title, FONT_LARGE, CREAM, s->w - 32);
+    int rows = (s->stat_count + 1) / 2;
+    int h = 12 + text_h(title) + 12 + rows * 32 + (s->most[0] ? 32 : 0) + 6;
+    int top = GROUND_Y - 64 - h;
     post(sx + 22, top + h, GROUND_Y);
     post(sx + s->w - 28, top + h, GROUND_Y);
-    wood_board(sx, top, s->w, h);
-    Text *t = fit_text(s->title, FONT_LARGE, CREAM, s->w - 28);
-    draw_text(t, sx + 14, top + 12);
-    int y = top + 14 + text_h(t) + 6;
-    text_free(t);
-    if (s->line1[0]) { draw_text_now(s->line1, FONT_SMALL, INK, sx + 16, y); y += 24; }
-    if (s->line2[0]) draw_text_now(s->line2, FONT_SMALL, INK, sx + 16, y);
+    box(sx, top, s->w, h, 4, WOOD);
+    nail(sx + 6, top + 6);
+    nail(sx + s->w - 8, top + 6);
+    nail(sx + 6, top + h - 10);
+    nail(sx + s->w - 8, top + h - 10);
+    if (s->console_id[0]) console_icon_draw(s->console_id, sx + s->w / 2, top + 2, SIGN_ICON);
+
+    int y = top + 10;
+    draw_text(title, sx + s->w / 2 - text_w(title) / 2, y);
+    y += text_h(title) + 4;
+    text_free(title);
+    draw_rect(sx + 12, y, s->w - 24, 2, WOOD_DARK);
+    y += 8;
+    int col_w = (s->w - 32) / 2;
+    for (int i = 0; i < s->stat_count; i++) {
+        const Stat *st = &s->stats[i];
+        int cx = sx + 18 + (i % 2) * col_w, cy = y + (i / 2) * 32 + 15;
+        int iw = icon_draw((IconId)st->icon, cx, cy, 3);
+        Text *t = text_render(st->text, FONT_MEDIUM, INK);
+        int tx = cx + iw + 8;
+        draw_text(t, tx, cy - text_h(t) / 2 + 2);
+        tx += text_w(t) + 6;
+        text_free(t);
+        if (st->extra[0]) {
+            Text *e = text_render(st->extra, FONT_SMALL, mix(WOOD_DARK, INK, 0.6f));
+            draw_text(e, tx, cy - text_h(e) / 2 + 3);
+            text_free(e);
+        }
+    }
+    y += rows * 32;
+    if (s->most[0]) {
+        draw_rect(sx + 12, y, s->w - 24, 2, WOOD_DARK);
+        int cy = y + 17;
+        int iw = icon_draw(ICON_TROPHY, sx + 18, cy, 2);
+        Text *t = fit_text(s->most, FONT_SMALL, INK, s->w - 36 - iw - 8);
+        draw_text(t, sx + 18 + iw + 8, cy - text_h(t) / 2 + 2);
+        text_free(t);
+    }
 }
 
 /* ---- drawing: pipes, the tube, the magnifier ----------------------------- */
@@ -753,6 +853,28 @@ static void draw_magnifier(const Level *lv, int sx, bool lit)
     fill_ellipse(sx, GROUND_Y + 2, 14, 3, darker(0x5DAA56, 0.3f));
 }
 
+/* ---- drawing: the die block ---------------------------------------------- */
+
+static void draw_die(const Level *lv, int index, int sx, bool lit)
+{
+    bool rolling = lv->die_t >= 0 && lv->die_spot == index;
+    int bump = rolling ? (int)(-12 * sinf(fminf(1, lv->die_t * 4) * 3.14159f)) : 0;
+    int face = rolling ? 1 + (int)(platform_time() * 16) % 6 : 1 + (int)(platform_time() / 1.4) % 6;
+    int x = sx - DIE_SIZE / 2, y = DIE_BOTTOM - DIE_SIZE + bump;
+    fill_ellipse(sx, GROUND_Y + 2, 16, 3, darker(scenery_tint(lv->theme.ground), 0.3f));
+    if (lit) fill_round_rect(x - 5, y - 5, DIE_SIZE + 10, DIE_SIZE + 10, 12, GOLD);
+    box(x, y, DIE_SIZE, DIE_SIZE, 9, CREAM);
+    /* pips on a 3x3 grid: bit k = cell k, row by row */
+    static const int faces[7] = {0, 0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};
+    for (int k = 0; k < 9; k++) {
+        if (!((faces[face] >> k) & 1)) continue;
+        int px = sx + (k % 3 - 1) * 11, py = y + DIE_SIZE / 2 - 1 + (k / 3 - 1) * 11;
+        fill_round_rect(px - 4, py - 4, 8, 8, 3, OUTLINE);
+        fill_round_rect(px - 3, py - 3, 6, 6, 2, face == 1 ? 0xE04462 : 0x3A2A48);
+    }
+    plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
+}
+
 /* ---- drawing: doors --------------------------------------------------------- */
 
 static void mini_world(int x, int y, int w, int h, const char *id)
@@ -810,8 +932,8 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
     int label_y = top - 46;
     if (hub) {
         /* the console itself, sitting on top of the arch */
-        console_icon_draw(id, sx, top - 10, 2);
-        label_y = top - 10 - 2 * console_icon_h(id) - 34;
+        console_icon_draw(id, sx, top - 10, DOOR_ICON);
+        label_y = top - 10 - (int)(DOOR_ICON * console_icon_h(id)) - 34;
     }
     char count[32];
     snprintf(count, sizeof count, "%d games", s->count);
@@ -880,8 +1002,9 @@ static void manage_assets(Level *lv)
 static void draw_ledge(const Level *lv, const Platform *pl, int cam)
 {
     int x = pl->x0 - cam, w = pl->x1 - pl->x0;
-    box(x, pl->y, w, 16, 5, lv->theme.ground);
-    draw_rect(x + 2, pl->y, w - 4, 5, lighter(lv->theme.ground, 0.35f));
+    Color g = scenery_tint(lv->theme.ground);
+    box(x, pl->y, w, 16, 5, g);
+    draw_rect(x + 2, pl->y, w - 4, 5, lighter(g, 0.35f));
     /* little hanging roots */
     for (int k = 0; k < 3; k++) draw_rect(x + 18 + k * 28, pl->y + 18, 2, 4 + (k * 3) % 5, OUTLINE);
 }
@@ -898,7 +1021,8 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     int iw = s->art ? image_w(s->art) : ART_W, ih = s->art ? image_h(s->art) : ART_H;
     int ix = sx - iw / 2, iy = art_bottom - ih;
     fill_round_rect(ix - 6, iy - 6, iw + 12, ih + 12, 5, OUTLINE);
-    fill_round_rect(ix - 4, iy - 4, iw + 8, ih + 8, 4, focused ? GOLD : PANEL);
+    bool fav = spot_game(lv, s)->favorite;
+    fill_round_rect(ix - 4, iy - 4, iw + 8, ih + 8, 4, focused ? (fav ? GOLD_LIGHT : GOLD) : (fav ? 0xD9A21E : PANEL));
     if (s->art) {
         draw_image(s->art, ix, iy);
     } else {
@@ -907,9 +1031,10 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         Theme t = theme_for(c->id);
         draw_rect(ix, iy, iw, ih, t.sky_top);
         draw_rect(ix, iy + ih - 22, iw, 22, t.ground);
-        console_icon_draw(c->id, sx, iy + ih - 26, 1);
+        console_icon_draw(c->id, sx, iy + ih - 26, 1.0f);
     }
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
+    if (fav) icon_draw(ICON_STAR, ix - 9, iy - 2, 2);
 
     if (s->title) {
         int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0;
@@ -961,11 +1086,16 @@ static void draw_top_left(const Level *lv)
         case SPOT_DOOR: snprintf(line, sizeof line, "%s", s->label); break;
         case SPOT_SEARCH: snprintf(line, sizeof line, "Jump into it to search"); break;
         case SPOT_HUB: snprintf(line, sizeof line, "Pipe back to the hub"); break;
+        case SPOT_DIE:
+            if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "Random game from any console");
+            else if (lv->kind == LEVEL_CAVE) snprintf(line, sizeof line, "Random game from %s", lv->folder);
+            else snprintf(line, sizeof line, "Random %s game", lv->lib->consoles[lv->console].label);
+            break;
         }
     } else {
         int sec = section_at(lv, lv->player.x);
         if (sec >= 0) snprintf(line, sizeof line, "%s / %s", lv->title, lv->sections[sec].label);
-        else if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "FunyunOS");
+        else if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "%s", lv->title);
         else snprintf(line, sizeof line, "%s / Lobby", lv->title);
     }
     Text *t = fit_text(line, FONT_MEDIUM, CREAM, SCREEN_W - 170);
@@ -989,6 +1119,7 @@ static void draw_hints(const Level *lv)
 void level_draw(Level *lv)
 {
     manage_assets(lv);
+    scenery_begin(&lv->theme, lv->kind == LEVEL_CAVE);
     draw_background(lv);
     draw_ground_span(lv, 0, SCREEN_W);
 
@@ -1014,6 +1145,7 @@ void level_draw(Level *lv)
         case SPOT_HUB: draw_pipe(sx); break;
         case SPOT_DOOR: draw_door(lv, s, sx, focused, mine ? fminf(1, lv->exit_t * 3) : 0, false); break;
         case SPOT_SEARCH: draw_magnifier(lv, sx, focused); break;
+        case SPOT_DIE: draw_die(lv, i, sx, focused); break;
         }
     }
 
@@ -1045,7 +1177,7 @@ void level_draw(Level *lv)
         case SPOT_GAME: top = s->y - (s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H) - ART_H - 8 - 62; break;
         case SPOT_DOOR:
             top = spot_top(lv, s) - (lv->kind == LEVEL_HUB
-                                         ? 10 + 2 * console_icon_h(lv->lib->consoles[s->console].id) + 34 + 50
+                                         ? 10 + (int)(DOOR_ICON * console_icon_h(lv->lib->consoles[s->console].id)) + 34 + 50
                                          : 92);
             break;
         default: break; /* pipes and search: no arrow */

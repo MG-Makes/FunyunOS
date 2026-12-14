@@ -89,3 +89,102 @@ void hint_bar(const char *const *pairs)
         text_free(t);
     }
 }
+
+/* ---- icons ---------------------------------------------------------------- */
+
+/* '#' outline, '.' nothing, letters: the icon's own colours. */
+typedef struct {
+    const char *rows[10];
+    Color a, b, c, d, e;
+} Icon;
+
+static const Icon ICONS[] = {
+    [ICON_GAMES] = {{".#######..",
+                     ".#aaaaa#..",
+                     ".#abbba##.",
+                     ".#abbbaa#.",
+                     ".#abbbaa#.",
+                     ".#aaaaaa#.",
+                     ".#aaaaaa#.",
+                     ".#acacac#.",
+                     ".########.", NULL},
+                    0xB8B4C4, GOLD, 0x6E6878, 0, 0},
+    [ICON_CONSOLES] = {{"..######..",
+                        ".#aaaaaa#.",
+                        ".#bbbbbb#.",
+                        ".#bbbbbb#.",
+                        ".#aaaaaa#.",
+                        ".#acaaaa#.",
+                        ".#cccada#.",
+                        ".#acaaaa#.",
+                        ".#aaaaaa#.",
+                        "..######.."},
+                       0x9A98B0, 0x3FB0E8, OUTLINE, 0xE04432, 0},
+    [ICON_PLAYED] = {{".##########.",
+                      "#aaaaaaaaaa#",
+                      "#aacaaaadaa#",
+                      "#acccaadaea#",
+                      "#aacaaaaeaa#",
+                      "#aaaa##aaaa#",
+                      ".####..####.", NULL},
+                     0x6E68D8, 0, OUTLINE, 0xFF6A6A, 0x6ADF6A},
+    [ICON_TIME] = {{"...####...",
+                    ".##aaaa##.",
+                    ".#aaacaa#.",
+                    "#aaaacaaa#",
+                    "#aaaacaaa#",
+                    "#aaaaccca#",
+                    "#aaaaaaaa#",
+                    ".#aaaaaa#.",
+                    ".##aaaa##.",
+                    "...####..."},
+                   CREAM, 0, OUTLINE, 0, 0},
+    [ICON_TROPHY] = {{"##########",
+                      "#aabaaaaa#",
+                      "#aabaaaaa#",
+                      ".#abaaaa#.",
+                      ".#aaaaaa#.",
+                      "..#aaaa#..",
+                      "...#aa#...",
+                      "...#aa#...",
+                      "..#cccc#..",
+                      "..######.."},
+                     GOLD, GOLD_LIGHT, WOOD_DARK, 0, 0},
+    [ICON_STAR] = {{"...#...",
+                    "..#a#..",
+                    "###a###",
+                    "#aaaaa#",
+                    ".#aaa#.",
+                    "#aa#aa#",
+                    "###.###", NULL},
+                   GOLD_LIGHT, 0, 0, 0, 0},
+};
+
+int icon_draw(IconId id, int x, int cy, int scale)
+{
+    const Icon *ic = &ICONS[id];
+    int rows = 0, w = 0;
+    while (rows < 10 && ic->rows[rows]) {
+        int n = (int)strlen(ic->rows[rows]);
+        if (n > w) w = n;
+        rows++;
+    }
+    int y0 = cy - rows * scale / 2;
+    for (int r = 0; r < rows; r++) {
+        const char *row = ic->rows[r];
+        for (int k = 0; row[k]; k++) {
+            Color c;
+            switch (row[k]) {
+            case '#': c = OUTLINE; break;
+            case 'a': c = ic->a; break;
+            case 'b': c = ic->b; break;
+            case 'c': c = ic->c; break;
+            case 'd': c = ic->d; break;
+            case 'e': c = ic->e; break;
+            default: continue;
+            }
+            draw_rect(x + k * scale, y0 + r * scale, scale, scale, c);
+        }
+    }
+    return w * scale;
+}

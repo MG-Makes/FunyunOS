@@ -36,7 +36,7 @@ make sdcard
 
 ## Controls
 
-In the browser: arrow keys to run, Space to jump (press it again in the air to double jump), Up to play the game you're standing at or go in, Down on top of a pipe to go through it, Q and W to jump between letter sections, Z to go back, and 1 and 2 to switch console. S opens search: type part of a name, pick with Up and Down, and press Enter to drop in front of the game.
+In the browser: arrow keys to run, Space to jump (press it again in the air to double jump), Up to play the game you're standing at or go in, Down on top of a pipe to go through it, Q and W to jump between letter sections, Z to go back, and 1 and 2 to switch console. S opens search: type part of a name, pick with Up and Down, and press Enter to drop in front of the game. Jump into the die at the start of the hub or a world for a random game.
 
 On the Miyoo the same buttons are D-pad, A, L1/R1, B, L2/R2 and Select. Search has an on-screen keyboard you move around with the D-pad.
 

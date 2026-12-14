@@ -9,6 +9,8 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include "../third-party/sqlite3/sqlite3.h"
+
 #define PATH_MAX_LEN 1024
 
 /* ---- small helpers ------------------------------------------------------ */
@@ -215,7 +217,8 @@ static void free_aliases(Aliases *al)
     free(al->items);
 }
 
-static void load_recents(Library *lib, const char *root);
+static void load_lists(Library *lib, const char *root);
+static void load_play_time(Library *lib, const char *root);
 
 /* ---- scanning ----------------------------------------------------------- */
 
@@ -266,7 +269,7 @@ static void scan_dir(const Console *c, const Aliases *al, const char *dir, const
         int stem = dot ? (int)(dot - file) : (int)strlen(file);
         snprintf(img, sizeof img, "%s/%.*s.png", c->imgpath, stem, file);
 
-        Game g = {dup(name), dup(full), dup(img), *sub ? dup(sub) : NULL, sort_key(name)};
+        Game g = {.name = dup(name), .path = dup(full), .img = dup(img), .folder = *sub ? dup(sub) : NULL, .sort_key = sort_key(name)};
         add_game(out, g);
     }
     closedir(d);
@@ -365,7 +368,8 @@ void library_load(Library *lib, const char *root)
     }
     closedir(d);
     qsort(lib->consoles, (size_t)lib->count, sizeof *lib->consoles, compare_consoles);
-    load_recents(lib, root);
+    load_lists(lib, root);
+    load_play_time(lib, root);
 }
 
 /* ---- recents ------------------------------------------------------------ */
@@ -394,18 +398,21 @@ static void find_game(const Library *lib, const char *rompath, int *console, int
 
 /* Onion writes one JSON object per line, newest first. Onion's own paths
  * start with /mnt/SDCARD; they're rewritten to start with root, so the
- * fake card and a card read on a computer work too. */
-static void load_recents(Library *lib, const char *root)
+ * fake card and a card read on a computer work too. Every entry found in
+ * the library gets mark set on its game. */
+static int load_list(Library *lib, const char *root, const char *file, const char *alt,
+                     Recent *out, int max, bool mark)
 {
     char path[PATH_MAX_LEN];
-    snprintf(path, sizeof path, "%s/Roms/recentlist.json", root);
+    snprintf(path, sizeof path, "%s/Roms/%s", root, file);
     char *text = read_file(path);
-    if (!text) {
-        snprintf(path, sizeof path, "%s/Roms/recentlist-hidden.json", root);
+    if (!text && alt) {
+        snprintf(path, sizeof path, "%s/Roms/%s", root, alt);
         text = read_file(path);
     }
-    if (!text) return;
-    for (char *line = strtok(text, "\n"); line && lib->recent_count < MAX_RECENTS; line = strtok(NULL, "\n")) {
+    if (!text) return 0;
+    int count = 0;
+    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         char label[512], rom[PATH_MAX_LEN], img[PATH_MAX_LEN], launch[PATH_MAX_LEN];
         if (!json_string(line, "label", label, sizeof label)) continue;
         if (!json_string(line, "rompath", rom, sizeof rom)) continue;
@@ -420,20 +427,94 @@ static void load_recents(Library *lib, const char *root)
             snprintf(fixed, sizeof fixed, "%s%s", root, img + strlen(SDCARD));
             snprintf(img, sizeof img, "%s", fixed);
         }
+        int con, game;
+        find_game(lib, rom, &con, &game);
+        if (mark && con >= 0) lib->consoles[con].games[game].favorite = 1;
+        if (count == max) continue;
         /* Skip repeats: Onion keeps one line per launch. */
         bool seen = false;
-        for (int i = 0; i < lib->recent_count; i++) {
-            if (!strcmp(lib->recents[i].rompath, rom)) seen = true;
+        for (int i = 0; i < count; i++) {
+            if (!strcmp(out[i].rompath, rom)) seen = true;
         }
         if (seen) continue;
-        Recent *r = &lib->recents[lib->recent_count++];
+        Recent *r = &out[count++];
         r->label = dup(label);
         r->rompath = dup(rom);
         r->imgpath = has_img ? dup(img) : NULL;
         r->launch = dup(launch);
-        find_game(lib, rom, &r->console, &r->game);
+        r->console = con;
+        r->game = game;
     }
     free(text);
+    return count;
+}
+
+static void load_lists(Library *lib, const char *root)
+{
+    lib->recent_count = load_list(lib, root, "recentlist.json", "recentlist-hidden.json",
+                                  lib->recents, MAX_RECENTS, false);
+    lib->favorite_count = load_list(lib, root, "favourite.json", NULL,
+                                    lib->favorites, MAX_FAVORITES, true);
+}
+
+/* ---- play time ---------------------------------------------------------- */
+
+/* Onion records every play session in an SQLite database: a row per game
+ * (file_path is relative to Roms/, or an old absolute /mnt/SDCARD path)
+ * and a row per session with its length in seconds. Read-only. */
+static void load_play_time(Library *lib, const char *root)
+{
+    for (int c = 0; c < lib->count; c++) {
+        lib->consoles[c].most_played = -1;
+        lib->games += lib->consoles[c].count;
+    }
+    lib->most_console = lib->most_game = -1;
+
+    char uri[PATH_MAX_LEN];
+    snprintf(uri, sizeof uri,
+             "file:%s/Saves/CurrentProfile/play_activity/play_activity_db.sqlite?immutable=1", root);
+    sqlite3 *db = NULL;
+    if (sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, NULL) != SQLITE_OK) {
+        sqlite3_close(db);
+        return;
+    }
+    sqlite3_stmt *st = NULL;
+    const char *sql = "SELECT rom.file_path, SUM(play_activity.play_time) FROM rom "
+                      "JOIN play_activity ON play_activity.rom_id = rom.id GROUP BY rom.id;";
+    if (sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK) {
+        sqlite3_close(db);
+        return;
+    }
+    lib->has_play_data = 1;
+    while (sqlite3_step(st) == SQLITE_ROW) {
+        const char *rel = (const char *)sqlite3_column_text(st, 0);
+        int secs = sqlite3_column_int(st, 1);
+        if (!rel || secs <= 0) continue;
+        char rom[PATH_MAX_LEN];
+        if (!strncmp(rel, SDCARD "/", strlen(SDCARD) + 1)) snprintf(rom, sizeof rom, "%s%s", root, rel + strlen(SDCARD));
+        else snprintf(rom, sizeof rom, "%s/Roms/%s", root, rel);
+        int con, game;
+        find_game(lib, rom, &con, &game);
+        if (con >= 0) lib->consoles[con].games[game].play_time += secs;
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+
+    int best = 0;
+    for (int c = 0; c < lib->count; c++) {
+        Console *con = &lib->consoles[c];
+        int con_best = 0;
+        for (int g = 0; g < con->count; g++) {
+            int t = con->games[g].play_time;
+            if (t <= 0) continue;
+            con->played++;
+            con->play_time += t;
+            if (t > con_best) { con_best = t; con->most_played = g; }
+            if (t > best) { best = t; lib->most_console = c; lib->most_game = g; }
+        }
+        lib->played += con->played;
+        lib->play_time += con->play_time;
+    }
 }
 
 void library_add_recent(Library *lib, int console, int game)
@@ -468,6 +549,7 @@ void library_free(Library *lib)
 {
     for (int i = 0; i < lib->count; i++) free_console(&lib->consoles[i]);
     for (int i = 0; i < lib->recent_count; i++) free_recent(&lib->recents[i]);
+    for (int i = 0; i < lib->favorite_count; i++) free_recent(&lib->favorites[i]);
     free(lib->consoles);
     memset(lib, 0, sizeof *lib);
 }

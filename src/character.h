@@ -7,16 +7,24 @@
 
 #include "platform.h"
 
+/* How a world's background and ground are drawn: each console gets the
+ * look of its era (see scenery.c). */
+typedef enum {
+    SCENE_PLAIN, SCENE_GB, SCENE_GBC, SCENE_GBA, SCENE_NES, SCENE_SNES, SCENE_MD, SCENE_PS, SCENE_ARCADE
+} Scene;
+
 typedef struct {
     Color sky_top, sky_bottom, hills, ground, ground_dark; /* world colours */
     Color accent;                                           /* signs and highlights */
+    Scene scene;
 } Theme;
 
 /* Theme for a console folder name such as "GBA". Unknown ones get a default. */
 Theme theme_for(const char *console_id);
 
-/* Colours of a console's head, for drawing it elsewhere (doors in the hub). */
-void console_icon_draw(const char *console_id, int cx, int bottom, int scale);
+/* A console's shape with no face (doors, signs, cards without box art),
+ * centred on cx, standing on bottom. */
+void console_icon_draw(const char *console_id, int cx, int bottom, float scale);
 /* Height of that drawing at scale 1. */
 int console_icon_h(const char *console_id);
 

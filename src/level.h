@@ -1,10 +1,12 @@
 /* A level: a strip of ground with things along it that the player can use.
  *
- * The hub:           the search magnifier, recent games on rising
- *                    platforms, and a way into each console's world.
- * A console's world: a lobby (tube back to the hub, search, a pipe per
- *                    letter section, a door per subfolder), then the
- *                    letter sections of games.
+ * The hub:           a die block for a random game, the welcome sign with
+ *                    stats, the search magnifier, recent games on rising
+ *                    ledges, favorites on ledges coming back down, and a
+ *                    door into each console's world.
+ * A console's world: a lobby (pipe back to the hub, die block, the
+ *                    console's sign, search, a pipe per letter section, a
+ *                    door per subfolder), then the letter sections of games.
  * A cave:            the same as a world, for the games in one subfolder. */
 #ifndef FUNYUN_LEVEL_H
 #define FUNYUN_LEVEL_H
@@ -17,8 +19,8 @@
 #include "player.h"
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE } LevelKind;
-typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB } SpotKind;
-typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB } ActionKind;
+typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB, SPOT_DIE } SpotKind;
+typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
 
 typedef struct {
     SpotKind kind;
@@ -36,10 +38,21 @@ typedef struct {
 
 typedef struct { int x; char label[8]; } Section;
 
+/* One number on a sign, next to its icon. extra: a smaller note after it. */
+typedef struct {
+    int icon; /* IconId from style.h */
+    char text[24], extra[16];
+} Stat;
+
 typedef struct {
     int x, w;
-    bool arrow; /* a pointing signpost rather than a board */
-    char title[64], line1[64], line2[64];
+    int base;           /* the floor its posts stand on */
+    bool small;         /* a small name board ("Recent") rather than a big sign */
+    char title[64];
+    char console_id[32]; /* big signs in a world: the console stands on top */
+    Stat stats[4];
+    int stat_count;
+    char most[96];      /* the most played game's name, or "" */
 } Sign;
 
 #define LEVEL_MAX_SECTIONS 28
@@ -70,6 +83,8 @@ typedef struct {
     int focus; /* spot in front of the player, or -1 */
     bool search_touched; /* jumped into the magnifier: not again until landing */
     bool to_hub;         /* going down the hub pipe */
+    float die_t;         /* 0..1 while the die rolls, otherwise -1 */
+    int die_spot;
 
     /* Going into something (a door, a cartridge, the hub tube) plays a short
      * animation first. */

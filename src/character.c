@@ -22,35 +22,35 @@ typedef struct {
 static const Head HEADS[] = {
     /* handhelds: tall box, screen near the top, little d-pad below */
     {"GB", 30, 36, 0xD2D2C8, 0x7E9C36, 5, 5, 20, 15, DETAIL_DPAD, 0x3A3A44,
-     {0xA8D8A0, 0xE8F4D0, 0x7FB070, 0x5C8A3A, 0x47702C, 0xF2C230}},
+     {0xC8D89A, 0xC8D89A, 0x8FA860, 0x4E7040, 0x1F3A24, 0xF2C230, SCENE_GB}},
     {"GBC", 28, 34, 0x9C64D0, 0x22222A, 4, 5, 20, 14, DETAIL_DPAD, 0x2A1E3A,
-     {0xC9A8E8, 0xF2E6FA, 0xA07CC8, 0x6E4E9A, 0x583E7E, 0xFFD34E}},
+     {0xFFC8DE, 0xFFF2D8, 0x8EDCB8, 0xE0A070, 0xC4845A, 0xFFD34E, SCENE_GBC}},
     {"GBA", 46, 26, 0x5C56C0, 0x1E1E2C, 13, 5, 20, 14, DETAIL_GRIPS, 0x4A44A6,
-     {0x8E9CF0, 0xDCE2FF, 0x6E7ED8, 0x3E4A9C, 0x323C80, 0xF2C230}},
+     {0x4EA8F0, 0xC8EEFF, 0x3E9E58, 0xB8743E, 0x96592C, 0xF2C230, SCENE_GBA}},
     /* home consoles: wide box with a dark panel or slot */
     {"FC", 46, 22, 0xD0D0D0, 0x2C2C2C, 5, 11, 36, 5, DETAIL_SLOT, 0xC03838,
-     {0x70B8F0, 0xD8EEFF, 0x5A9AD0, 0xB0703C, 0x8C5A30, 0xF2C230}},
+     {0x6C8CFC, 0x6C8CFC, 0x30A040, 0xC0662A, 0x7A3A14, 0xF2C230, SCENE_NES}},
     {"SFC", 46, 24, 0xD8D8E2, 0x6A6A78, 9, 13, 28, 5, DETAIL_SLOT, 0x7A7A8A,
-     {0x9AA0F8, 0xE6E8FF, 0x7E86E0, 0x7C7C8C, 0x626272, 0xF2C230}},
+     {0x5A78E0, 0xDCE8FF, 0x4C9A4C, 0x8C6A48, 0x6E5038, 0xF2C230, SCENE_SNES}},
     {"MD", 48, 22, 0x2A2A2A, 0x444444, 11, 13, 26, 5, DETAIL_SLOT, 0xE04432,
-     {0x3070D8, 0x90C8FF, 0x2458B0, 0x2A2A2A, 0x1A1A1A, 0xFF5C4A}},
+     {0x1A5CD8, 0x9CD4FF, 0x3FA03A, 0xB8682A, 0x8A4A1C, 0xFF5C4A, SCENE_MD}},
     {"PS", 46, 24, 0xBEBEC6, 0x8A8A94, 5, 13, 14, 5, DETAIL_LID, 0x9A9AA4,
-     {0x5A5A70, 0xB0B0C8, 0x484860, 0x5C5C66, 0x46464E, 0x7AC4FF}},
+     {0x232A5E, 0xEE9A66, 0x5A4A78, 0x6A6A78, 0x55556A, 0x7AC4FF, SCENE_PS}},
     {"ARCADE", 32, 42, 0x2A5ED8, 0x101018, 5, 13, 22, 16, DETAIL_MARQUEE, 0xF2C230,
-     {0x241848, 0x6A3C90, 0x3A2A6A, 0x3A3A48, 0x2A2A36, 0xFF4FA0}},
+     {0x07040E, 0x3A145A, 0x1A0F2E, 0x120A20, 0x0A0614, 0xFF4FA0, SCENE_ARCADE}},
 };
 
 static const Head DEFAULT_HEAD = {"", 36, 30, 0xE07A30, 0x2A2A2A, 6, 6, 24, 14, DETAIL_NONE, 0,
-                                  {0x80C0E8, 0xE0F0FF, 0x6AA8D0, 0x6A9A4A, 0x557C3A, 0xF2C230}};
+                                  {0x80C0E8, 0xE0F0FF, 0x6AA8D0, 0x6A9A4A, 0x557C3A, 0xF2C230, SCENE_PLAIN}};
 
-/* The character's head everywhere: a generic portrait handheld, screen on
- * top, controls below. Its cheeks sit where the d-pad and buttons go. */
+/* The character's head everywhere: a generic portrait handheld with its
+ * face on the screen. */
 static const Head PLAYER_HEAD = {"MMP", 32, 38, 0x9A98B0, 0x24243A, 4, 4, 24, 17, DETAIL_NONE, 0,
-                                 {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0x3FB0E8}};
+                                 {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0x3FB0E8, SCENE_PLAIN}};
 
 /* The hub's world colours. */
 static const Head HUB_HEAD = {"HUB", 34, 30, 0xF2F2F2, 0x2A2A36, 5, 5, 24, 14, DETAIL_NONE, 0,
-                              {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0xF07A2A}};
+                              {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0xF07A2A, SCENE_PLAIN}};
 
 static const Head *head_for(const char *id)
 {
@@ -99,7 +99,7 @@ void fill_round_rect(int x, int y, int w, int h, int r, Color c)
 #define FOOT 0x6A3A2A
 
 /* Draws a head with its top-left at (x, y), w and h already scaled. */
-static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p, bool flat, Color tint)
+static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p, bool flat, Color tint, bool face)
 {
     float kx = (float)w / h->w, ky = (float)hh / h->h;
     if (flat) {
@@ -138,6 +138,11 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
     int sw = (int)(h->sw * kx), sh = (int)(h->sh * ky);
     bool face_on_screen = h->sh >= 10;
     fill_round_rect(sx, sy, sw, sh, 2, h->screen);
+    if (!face) {
+        /* just a glint on the screen */
+        if (face_on_screen) draw_rect(sx + 2, sy + 2, sw / 3, 2, lighter(h->screen, 0.35f));
+        return;
+    }
 
     if (!face_on_screen) {
         /* thin slot: the face sits above it */
@@ -168,13 +173,13 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
 
 int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
 
-void console_icon_draw(const char *console_id, int cx, int bottom, int scale)
+void console_icon_draw(const char *console_id, int cx, int bottom, float scale)
 {
     const Head *h = head_for(console_id);
     Pose p = {0};
     p.facing = 1;
-    int w = h->w * scale, hh = h->h * scale;
-    draw_head(h, cx - w / 2, bottom - hh, w, hh, &p, false, 0);
+    int w = (int)(h->w * scale), hh = (int)(h->h * scale);
+    draw_head(h, cx - w / 2, bottom - hh, w, hh, &p, false, 0, false);
 }
 
 void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Color tint)
@@ -261,5 +266,5 @@ void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Co
     int hh = (int)(h->h * (1.0f + p->stretch * 0.5f));
     int hx = bcx - hw / 2 + lean / 2;
     int hy = bcy - bry - hh + 4;
-    draw_head(h, hx, hy, hw, hh, p, flat, tint);
+    draw_head(h, hx, hy, hw, hh, p, flat, tint, true);
 }

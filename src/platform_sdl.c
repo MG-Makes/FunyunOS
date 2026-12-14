@@ -322,8 +322,11 @@ Text *text_render(const char *s, FontSize size, Color c)
     if (!surf) return NULL;
     SDL_LockSurface(surf);
     memset(surf->pixels, 0, (size_t)surf->pitch * (size_t)h);
-    Uint32 fill = 0xFF000000u | (c & 0xFFFFFF);
-    Uint32 edge = 0xFF000000u | TEXT_OUTLINE;
+    /* SDL_MapRGBA, not raw 0xAARRGGBB: the browser's SDL keeps pixels in
+     * RGBA byte order whatever the masks say, which swapped red and blue. */
+    Uint32 fill = SDL_MapRGBA(surf->format, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 0xff);
+    Uint32 edge = SDL_MapRGBA(surf->format, (TEXT_OUTLINE >> 16) & 0xff, (TEXT_OUTLINE >> 8) & 0xff,
+                              TEXT_OUTLINE & 0xff, 0xff);
     bool outline = is_light(c);
     for (int pass = outline ? 0 : 1; pass < 2; pass++) {
         int x = o;
