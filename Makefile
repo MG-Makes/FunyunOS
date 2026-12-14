@@ -5,6 +5,7 @@
 #                 toolchain container; GitHub Actions does this on each push)
 #   make serve    build it, then serve it at http://localhost:8000
 #   make sdcard   rebuild the fake SD card in test/sdcard/
+#   make test     run the tests on this computer (GitHub runs them on each push)
 #   make clean    delete build/
 #
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
@@ -27,7 +28,7 @@ WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	--embed-file test/sdcard@/mnt/SDCARD \
 	--shell-file web/shell.html
 
-.PHONY: web device serve sdcard dump clean
+.PHONY: web device serve sdcard dump test clean
 
 web: build/web/index.html
 
@@ -76,9 +77,23 @@ serve: web
 CARD ?= test/sdcard
 dump:
 	@mkdir -p build
-	cc -O1 -w $(SQLITE_FLAGS) -c third-party/sqlite3/sqlite3.c -o build/sqlite3-host.o
+	$(MAKE) build/sqlite3-host.o
 	cc -std=c99 -Wall -Wextra -o build/dump test/dump_library.c src/library.c build/sqlite3-host.o
 	./build/dump "$(CARD)"
+
+# ---- tests ----
+# The game code minus main.c and SDL, with a stand-in screen, against the
+# fake card. The sanitizers stop the test at any memory mistake.
+TEST_SRC := $(filter-out src/main.c src/platform_sdl.c,$(SRC)) test/platform_stub.c test/test.c
+TEST_FLAGS := -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
+
+build/sqlite3-host.o: third-party/sqlite3/sqlite3.c
+	@mkdir -p build
+	cc -O1 -w $(SQLITE_FLAGS) -c $< -o $@
+
+test: build/sqlite3-host.o test/sdcard/Roms/recentlist.json
+	cc $(TEST_FLAGS) $(TEST_SRC) build/sqlite3-host.o -lm -lpthread -o build/test
+	./build/test
 
 clean:
 	rm -rf build

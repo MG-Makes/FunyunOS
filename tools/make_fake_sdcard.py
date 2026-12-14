@@ -254,8 +254,14 @@ def build(out):
 
     # Recents: same fields random.sh writes (type 5 = game).
     recents = []
-    for label, rom, img, launch in rng.sample(all_games, 12):
+    for k, (label, rom, img, launch) in enumerate(rng.sample(all_games, 12)):
         entry = {"label": label, "rompath": rom}
+        # Onion itself writes paths in two other forms; the real card has both.
+        emu_dir = launch.rsplit("/", 1)[0]
+        if k == 1:
+            entry["rompath"] = emu_dir + "/../.." + rom[len(DEVICE_ROOT):]
+        elif k == 2:
+            entry["rompath"] = launch + ":" + rom
         if img:
             entry["imgpath"] = img
         entry["launch"] = launch

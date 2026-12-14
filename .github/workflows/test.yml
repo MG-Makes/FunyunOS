@@ -1,0 +1,17 @@
+# Runs the tests (make test) on every push: the game code against the fake
+# SD card, with a stand-in screen. A red cross on GitHub means a test failed;
+# the log says which.
+name: Tests
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the fake SD card
+        run: python3 tools/make_fake_sdcard.py
+      - name: Run the tests
+        run: make test

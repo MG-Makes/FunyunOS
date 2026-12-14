@@ -1,0 +1,290 @@
+/* FunyunOS tests. Run with: make test
+ *
+ * Runs the real game code (everything except main.c and the SDL layer)
+ * against the fake SD card in test/sdcard, with a stand-in screen
+ * (platform_stub.c). Prints each failure and exits with 1 if any failed.
+ *
+ * What it checks:
+ *   - reading the card: consoles, games, names, recents in Onion's three
+ *     path forms, favorites, play time
+ *   - the launch line and the recents entry FunyunOS writes for Onion
+ *   - search: matches and their order
+ *   - every level: each game and door can be reached and picked, every game
+ *     is in exactly one place, and running end to end doesn't crash */
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/launch.h"
+#include "../src/level.h"
+#include "../src/library.h"
+#include "../src/search.h"
+#include "platform_stub.h"
+
+#define CARD "test/sdcard"
+
+static int checks, fails;
+
+#define CHECK(cond, ...)                                       \
+    do {                                                       \
+        checks++;                                              \
+        if (!(cond)) {                                         \
+            fails++;                                           \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__);        \
+            printf(__VA_ARGS__);                               \
+            printf("\n");                                      \
+        }                                                      \
+    } while (0)
+
+static bool ends_with(const char *s, const char *end)
+{
+    size_t a = strlen(s), b = strlen(end);
+    return a >= b && !strcmp(s + a - b, end);
+}
+
+static bool contains_nocase(const char *s, const char *part)
+{
+    size_t n = strlen(part);
+    for (; *s; s++) {
+        size_t i = 0;
+        while (i < n && s[i] && tolower((unsigned char)s[i]) == tolower((unsigned char)part[i])) i++;
+        if (i == n) return true;
+    }
+    return false;
+}
+
+/* ---- reading the card ------------------------------------------------------ */
+
+static void test_library(const Library *lib)
+{
+    CHECK(lib->count == 56, "56 consoles on the fake card, got %d", lib->count);
+    CHECK(lib->games == 1456, "1456 games on the fake card, got %d", lib->games);
+    CHECK(lib->recent_count == MAX_RECENTS, "%d recents, got %d", MAX_RECENTS, lib->recent_count);
+    for (int i = 0; i < lib->recent_count; i++) {
+        /* the second and third use Onion's "Emu/<id>/../.." and "launch.sh:rom" forms */
+        CHECK(lib->recents[i].console >= 0 && lib->recents[i].game >= 0,
+              "recent %d (%s) found in the library", i, lib->recents[i].rompath);
+    }
+    CHECK(lib->favorite_count == 9, "9 favorites, got %d", lib->favorite_count);
+    for (int i = 0; i < lib->favorite_count; i++)
+        CHECK(lib->favorites[i].console >= 0, "favorite %d (%s) found", i, lib->favorites[i].rompath);
+    CHECK(lib->has_play_data, "play activity database read");
+    CHECK(lib->played == 240, "240 games played, got %d", lib->played);
+    CHECK(lib->most_console >= 0 && lib->most_game >= 0, "a most played game");
+
+    int favs = 0;
+    for (int c = 0; c < lib->count; c++) {
+        const Console *con = &lib->consoles[c];
+        CHECK(con->count > 0, "%s has games", con->id);
+        CHECK(con->name[0] && con->label[0], "%s has a name and label", con->id);
+        CHECK(con->launch && ends_with(con->launch, "/launch.sh"), "%s launch.sh path", con->id);
+        for (int g = 0; g < con->count; g++) {
+            const Game *gm = &con->games[g];
+            favs += gm->favorite != 0;
+            CHECK(gm->name && gm->name[0], "%s game %d has a name", con->id, g);
+            CHECK(!ends_with(gm->name, ")") && !ends_with(gm->name, "]"),
+                  "region tags dropped from \"%s\"", gm->name);
+            const char *dot = strrchr(gm->path, '.');
+            CHECK(!dot || !ends_with(gm->name, dot), "extension dropped from \"%s\"", gm->name);
+            CHECK(!strncmp(gm->path, CARD "/Roms/", strlen(CARD "/Roms/")), "ROM under Roms/: %s", gm->path);
+            CHECK(gm->img && ends_with(gm->img, ".png"), "box art path for %s", gm->name);
+            if (g > 0) {
+                CHECK(strcasecmp(con->games[g - 1].name, gm->name) <= 0, "%s sorted: \"%s\" before \"%s\"",
+                      con->id, con->games[g - 1].name, gm->name);
+            }
+            CHECK(gm->play_time == 0 || gm->sessions > 0, "%s has sessions with its play time", gm->name);
+            CHECK((gm->play_time > 0) == (gm->rank > 0), "%s ranked only when played", gm->name);
+        }
+    }
+    CHECK(favs == 9, "9 games marked favorite, got %d", favs);
+
+    /* arcade names come from miyoogamelist.xml, not the short file names */
+    int arcade = library_find_console(lib, "ARCADE");
+    CHECK(arcade >= 0, "ARCADE console found");
+    if (arcade >= 0) CHECK(strchr(lib->consoles[arcade].games[0].name, ' ') != NULL,
+                           "arcade name from the game list: \"%s\"", lib->consoles[arcade].games[0].name);
+    /* Onion's PlayStation folder is Emu/PSX with ROMs in Roms/PS */
+    int psx = library_find_console(lib, "PSX");
+    CHECK(psx >= 0 && strstr(lib->consoles[psx].games[0].path, "/Roms/PS/"), "PSX games in Roms/PS");
+}
+
+/* ---- the launch line --------------------------------------------------------- */
+
+static void test_launch(void)
+{
+    Console c = {0};
+    snprintf(c.id, sizeof c.id, "GBA");
+    c.launch = "/mnt/SDCARD/Emu/GBA/launch.sh";
+    Game g = {0};
+    g.name = "Crimson \"Knight\" II";
+    g.path = "/mnt/SDCARD/Roms/GBA/Crimson Knight II (USA).gba";
+    g.img = "/mnt/SDCARD/Roms/GBA/Imgs/Crimson Knight II (USA).png"; /* doesn't exist here */
+
+    char out[2048];
+    launch_command(&c, &g, out, sizeof out);
+    CHECK(!strcmp(out, "LD_PRELOAD=/mnt/SDCARD/miyoo/app/../lib/libpadsp.so "
+                       "\"/mnt/SDCARD/Emu/GBA/launch.sh\" \"/mnt/SDCARD/Roms/GBA/Crimson Knight II (USA).gba\""),
+          "launch line: %s", out);
+
+    launch_recent_entry(&c, &g, out, sizeof out);
+    CHECK(!strcmp(out, "{\"label\":\"Crimson \\\"Knight\\\" II\","
+                       "\"rompath\":\"/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Crimson Knight II (USA).gba\","
+                       "\"launch\":\"/mnt/SDCARD/Emu/GBA/launch.sh\",\"type\":5}"),
+          "recents entry: %s", out);
+    CHECK(!strchr(out, '\n'), "recents entry is one line");
+}
+
+/* ---- search ------------------------------------------------------------------ */
+
+static void test_search(const Library *lib)
+{
+    Search s;
+    search_open(&s, lib, -1);
+    search_set_query(&s, "dragon");
+    CHECK(s.hit_count > 0, "\"dragon\" finds games");
+    CHECK(s.total >= s.hit_count, "total counts every match");
+    bool any_starts = false;
+    for (int c = 0; c < lib->count; c++)
+        for (int g = 0; g < lib->consoles[c].count; g++)
+            if (!strncasecmp(lib->consoles[c].games[g].name, "dragon", 6)) any_starts = true;
+    for (int i = 0; i < s.hit_count; i++) {
+        const char *name = lib->consoles[s.hits[i].console].games[s.hits[i].game].name;
+        CHECK(contains_nocase(name, "dragon"), "hit \"%s\" contains the query", name);
+        if (i > 0) CHECK(s.hits[i - 1].score >= s.hits[i].score, "hits best first");
+    }
+    if (any_starts && s.hit_count > 0) {
+        const char *first = lib->consoles[s.hits[0].console].games[s.hits[0].game].name;
+        CHECK(!strncasecmp(first, "dragon", 6), "a name starting with the query comes first, got \"%s\"", first);
+    }
+    search_set_query(&s, "qqzzxxjj");
+    CHECK(s.hit_count == 0 && s.total == 0, "nonsense finds nothing");
+    search_close(&s);
+}
+
+/* ---- playing the levels -------------------------------------------------------- */
+
+static unsigned prev_held;
+
+/* One frame at 60 a second with these buttons held (bit n = Button n). */
+static Action step(Level *lv, unsigned held)
+{
+    Input in;
+    memset(&in, 0, sizeof in);
+    for (int b = 0; b < BTN_COUNT; b++) {
+        in.held[b] = held >> b & 1;
+        in.pressed[b] = in.held[b] && !(prev_held >> b & 1);
+        in.released[b] = !in.held[b] && (prev_held >> b & 1);
+    }
+    prev_held = held;
+    Action a = level_update(lv, &in, 1.0f / 60);
+    level_draw(lv);
+    stub_now += 1.0 / 60;
+    return a;
+}
+
+/* Stand at a spot, press Up, and wait for what it does. */
+static Action go_into(Level *lv, int spot)
+{
+    level_stand_at(lv, spot);
+    for (int i = 0; i < 20; i++) step(lv, 0);
+    if (lv->focus != spot) return (Action){ACT_NONE, -100 - lv->focus};
+    Action a = step(lv, 1u << BTN_UP);
+    for (int i = 0; i < 240 && a.kind == ACT_NONE; i++) a = step(lv, 0);
+    return a;
+}
+
+static int levels_played, games_picked, doors_used;
+
+/* Every game and door in this level works; counts its games per console. */
+static void play_level(Level *lv, const char *what, int *seen, int seen_console)
+{
+    levels_played++;
+    long rects_before = stub_rects;
+    /* run to the right end and back */
+    for (int i = 0; i < 60 * 30 && lv->player.x < lv->width - 200; i++) step(lv, 1u << BTN_RIGHT);
+    CHECK(lv->player.x >= lv->width - 400, "%s: ran to the end (x %.0f of %d)", what, lv->player.x, lv->width);
+    for (int i = 0; i < 60 * 30 && lv->player.x > 300; i++) step(lv, 1u << BTN_LEFT);
+    for (int i = 0; i < 30; i++) step(lv, 0);
+    CHECK(stub_rects > rects_before, "%s: drew something", what);
+
+    for (int i = 0; i < lv->spot_count; i++) {
+        const Spot *s = &lv->spots[i];
+        if (s->kind == SPOT_GAME) {
+            if (seen && s->console == seen_console) seen[s->game]++;
+            Action a = go_into(lv, i);
+            CHECK(a.kind == ACT_PLAY && a.spot == i, "%s: picking game spot %d (%s) gave action %d spot %d",
+                  what, i, lv->lib->consoles[s->console].games[s->game].name, a.kind, a.spot);
+            games_picked++;
+            lv->exit_t = -1; /* the level stays open in the test */
+        } else if (s->kind == SPOT_DOOR) {
+            Action a = go_into(lv, i);
+            CHECK(a.kind == ACT_DOOR && a.spot == i, "%s: door %d (%s) gave action %d spot %d",
+                  what, i, s->label, a.kind, a.spot);
+            doors_used++;
+            lv->exit_t = -1;
+        }
+    }
+}
+
+static void test_levels(const Library *lib)
+{
+    Level lv;
+    level_build_hub(&lv, lib);
+    CHECK(lv.spot_count > lib->count, "hub has a door per console and more");
+    for (int c = 0; c < lib->count; c++)
+        CHECK(level_find_door(&lv, c, NULL) >= 0, "hub door for %s", lib->consoles[c].id);
+    play_level(&lv, "hub", NULL, -1);
+    level_free(&lv);
+
+    level_build_favorites(&lv, lib);
+    int fav_games = 0;
+    for (int i = 0; i < lv.spot_count; i++) fav_games += lv.spots[i].kind == SPOT_GAME;
+    CHECK(fav_games == lib->favorite_count, "favorites room has %d games, got %d", lib->favorite_count, fav_games);
+    play_level(&lv, "favorites", NULL, -1);
+    level_free(&lv);
+
+    for (int c = 0; c < lib->count; c++) {
+        const Console *con = &lib->consoles[c];
+        int *seen = calloc((size_t)con->count, sizeof *seen);
+        char what[128];
+        snprintf(what, sizeof what, "%s world", con->id);
+        level_build_world(&lv, lib, c, NULL);
+        /* the folders behind its doors */
+        char *folders[64];
+        int nf = 0;
+        for (int i = 0; i < lv.spot_count && nf < 64; i++)
+            if (lv.spots[i].kind == SPOT_DOOR && lv.spots[i].folder) folders[nf++] = strdup(lv.spots[i].folder);
+        play_level(&lv, what, seen, c);
+        level_free(&lv);
+        for (int k = 0; k < nf; k++) {
+            snprintf(what, sizeof what, "%s cave \"%s\"", con->id, folders[k]);
+            level_build_world(&lv, lib, c, folders[k]);
+            play_level(&lv, what, seen, c);
+            level_free(&lv);
+            free(folders[k]);
+        }
+        for (int g = 0; g < con->count; g++)
+            CHECK(seen[g] == 1, "%s \"%s\" is in exactly one place, found %d", con->id, con->games[g].name, seen[g]);
+        free(seen);
+    }
+}
+
+int main(void)
+{
+    Library lib;
+    library_load(&lib, CARD);
+    if (lib.count == 0) {
+        printf("No consoles found in %s. Build the fake card first: make sdcard\n", CARD);
+        return 1;
+    }
+    test_library(&lib);
+    test_launch();
+    test_search(&lib);
+    test_levels(&lib);
+    library_free(&lib);
+
+    printf("%d levels played, %d games picked, %d doors used\n", levels_played, games_picked, doors_used);
+    printf("%d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}
