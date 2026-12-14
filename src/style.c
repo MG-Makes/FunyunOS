@@ -158,6 +158,17 @@ static const Icon ICONS[] = {
                     "#aa#aa#",
                     "###.###", NULL},
                    GOLD_LIGHT, 0, 0, 0, 0},
+    [ICON_HOUSE] = {{"....##....",
+                     "...#aa#...",
+                     "..#aaaa#..",
+                     ".#aaaaaa#.",
+                     "#aaaaaaaa#",
+                     "##bbbbbb##",
+                     ".#bbccbb#.",
+                     ".#bbccbb#.",
+                     ".#bbccbb#.",
+                     ".########."},
+                    0xE0523E, CREAM, 0x8A5A2E, 0, 0},
 };
 
 int icon_draw(IconId id, int x, int cy, int scale)

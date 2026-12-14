@@ -19,7 +19,6 @@
 
 #define EXIT_PLAY 0.26f
 #define EXIT_DOOR 0.36f
-#define EXIT_HUB 0.42f
 
 #define DIE_SIZE 40
 #define DIE_BOTTOM (GROUND_Y - 122) /* a jump from under it hits it with the head */
@@ -60,6 +59,15 @@ static void add_platform(Level *lv, int x0, int x1, int y)
         lv->plats = realloc(lv->plats, sizeof(Platform) * (size_t)lv->plat_cap);
     }
     lv->plats[lv->plat_count++] = (Platform){x0, x1, y};
+}
+
+/* The door back to the overworld, at the start of every world, cave and
+ * the favorites room. You came in by a door, so you go out by one. */
+static Spot *add_hub_door(Level *lv, int x)
+{
+    Spot *d = add_spot(lv, SPOT_HUB, x);
+    snprintf(d->label, sizeof d->label, "Overworld");
+    return d;
 }
 
 /* A pipe is something to stand on: jump onto it, then press Down. */
@@ -316,11 +324,9 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         if (k < 32) folder_counts[k]++;
     }
 
-    /* Lobby: pipe to the hub, start, the die, the world's sign, search */
-    Spot *hub = add_pipe(lv, 90);
-    hub->kind = SPOT_HUB;
-    snprintf(hub->label, sizeof hub->label, "Hub");
-    lv->start_x = 200;
+    /* Entrance: the door to the overworld, start, the die, the world's sign, search */
+    add_hub_door(lv, 100);
+    lv->start_x = 210;
     add_spot(lv, SPOT_DIE, 300);
     Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->name);
     if (sign) {
@@ -349,11 +355,11 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
 
     /* A pipe per section, then a door per subfolder */
     int x = 880;
-    int lobby_pipe[LEVEL_MAX_SECTIONS];
+    int entrance_pipe[LEVEL_MAX_SECTIONS];
     for (int s = 0; s < sections; s++) {
         Spot *p = add_pipe(lv, x);
         snprintf(p->label, sizeof p->label, "%s", labels[s]);
-        lobby_pipe[s] = lv->spot_count - 1;
+        entrance_pipe[s] = lv->spot_count - 1;
         x += 110;
     }
     if (folder_count) x += 80;
@@ -366,7 +372,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     }
     x += 160;
 
-    /* A small level: the games, straight after the lobby */
+    /* A small level: the games, straight after the entrance */
     if (sections == 0) {
         for (int i = 0; i < n; i++) {
             Spot *g = add_spot(lv, SPOT_GAME, x);
@@ -382,12 +388,13 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         lv->sections[lv->section_count].x = x;
         snprintf(lv->sections[lv->section_count].label, 8, "%s", labels[s]);
         lv->section_count++;
-        add_small_sign(lv, x + 10, 110, GROUND_Y, labels[s]);
-        Spot *back = add_pipe(lv, x + 180);
+        /* the pipe back first, well clear of the first game, then the sign */
+        Spot *back = add_pipe(lv, x + 60);
         back->is_return = true;
-        snprintf(back->label, sizeof back->label, "Lobby");
-        back->dest_x = lv->spots[lobby_pipe[s]].x;
-        lv->spots[lobby_pipe[s]].dest_x = back->x;
+        snprintf(back->label, sizeof back->label, "Entrance");
+        back->dest_x = lv->spots[entrance_pipe[s]].x;
+        lv->spots[entrance_pipe[s]].dest_x = back->x;
+        add_small_sign(lv, x + 120, 110, GROUND_Y, labels[s]);
         int gx = x + SECTION_GAP;
         for (int i = starts[s]; i < end; i++) {
             Spot *g = add_spot(lv, SPOT_GAME, gx);
@@ -413,10 +420,8 @@ void level_build_favorites(Level *lv, const Library *lib)
     lv->theme = (Theme){0x1A1220, 0x3E2A2E, 0x5A4430, 0x7A5A34, 0x5E4428, GOLD, SCENE_PLAIN};
     snprintf(lv->title, sizeof lv->title, "Favorites");
 
-    Spot *hub = add_pipe(lv, 90);
-    hub->kind = SPOT_HUB;
-    snprintf(hub->label, sizeof hub->label, "Hub");
-    lv->start_x = 200;
+    add_hub_door(lv, 100);
+    lv->start_x = 210;
     Sign *sign = new_sign(lv, 290, 300, "Favorites");
     int n = 0, played = 0, best_c = -1, best_g = -1;
     long secs = 0;
@@ -548,7 +553,6 @@ static float exit_time(const Level *lv)
 {
     switch (lv->exit_act) {
     case ACT_PLAY: return EXIT_PLAY;
-    case ACT_HUB: return EXIT_HUB;
     default: return EXIT_DOOR;
     }
 }
@@ -563,11 +567,6 @@ static void animate_exit(Level *lv)
     switch (lv->exit_act) {
     case ACT_PLAY: /* a happy hop on the spot */
         p->y = lv->exit_y0 - 160 * u * (1 - u);
-        break;
-    case ACT_HUB: /* sucked up the tube */
-        p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u * 4);
-        p->y = lv->exit_y0 - (lv->exit_y0 + 120) * u * u;
-        p->stretch = 0.3f;
         break;
     default:
         /* walk into the doorway */
@@ -632,12 +631,7 @@ Action level_update(Level *lv, const Input *in, float dt)
             }
             if (s->kind == SPOT_GAME && up) { start_exit(lv, near, ACT_PLAY); return act; }
             if (s->kind == SPOT_DOOR && up) { start_exit(lv, near, ACT_DOOR); return act; }
-            if (s->kind == SPOT_HUB && in->pressed[BTN_DOWN]) {
-                p->x = (float)s->x;
-                player_warp(p, (float)s->x, PIPE_TOP, true);
-                lv->to_hub = true;
-                return act;
-            }
+            if (s->kind == SPOT_HUB && up) { start_exit(lv, near, ACT_HUB); return act; }
         }
     }
 
@@ -913,10 +907,13 @@ static void mini_world(int x, int y, int w, int h, const char *id)
     draw_rect(x, y + h - h / 4, w, 2, lighter(t.ground, 0.35f));
 }
 
-#define DOOR_R 33                       /* half the doorway's width */
-#define DOOR_CY (GROUND_Y - 96 + DOOR_R) /* centre of the round top */
-#define STONE 0x9A94A8
-#define STONE_DARK 0x6E6880
+#define DOOR_W 30                  /* half the door's width */
+#define DOOR_H 104                 /* height above the ground */
+#define DOOR_TOP (GROUND_Y - DOOR_H)
+#define DOOR_ARCH 30               /* height of the rounded top */
+#define DOOR_LEAN 6                /* the top leans this far right of the bottom */
+#define DOOR_FRAME 9
+#define FRAME_WOOD 0x6A3E26
 #define TUNNEL_TOP (GROUND_Y - 104)
 
 static bool is_tunnel(const Level *lv, const Spot *s)
@@ -924,11 +921,118 @@ static bool is_tunnel(const Level *lv, const Spot *s)
     return lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0;
 }
 
-/* The top of a door's stonework (the keystone), or of the tunnel's rock. */
+/* The top of a door's frame, or of the tunnel's rock. */
 static int spot_top(const Level *lv, const Spot *s)
 {
     if (is_tunnel(lv, s)) return TUNNEL_TOP;
-    return DOOR_CY - DOOR_R - 14;
+    return DOOR_TOP - DOOR_FRAME;
+}
+
+/* One row of the door's shape, grown by pad on every side: a rounded top,
+ * a lean to the right and a slight bulge in the middle, so it's never quite
+ * straight, like a cartoon castle door. */
+static bool door_span(int sx, int y, int pad, int *l, int *r)
+{
+    int top = DOOR_TOP - pad;
+    if (y < top || y >= GROUND_Y) return false;
+    float t = (float)(y - DOOR_TOP) / (float)DOOR_H;
+    if (t < 0) t = 0;
+    float cx = (float)sx + DOOR_LEAN * (0.5f - t);
+    float half = (float)(DOOR_W + pad) + 2.5f * sinf(3.14159f * t);
+    int arch = DOOR_ARCH + pad;
+    if (y < top + arch) {
+        float d = (float)(top + arch - y) / (float)arch;
+        half *= sqrtf(fmaxf(0.0f, 1.0f - d * d));
+    }
+    *l = (int)(cx - half);
+    *r = (int)(cx + half);
+    return *r > *l;
+}
+
+static void door_fill(int sx, int pad, Color c)
+{
+    for (int y = DOOR_TOP - pad; y < GROUND_Y; y += 2) {
+        int l, r;
+        if (door_span(sx, y, pad, &l, &r)) draw_rect(l, y, r - l, 2, c);
+    }
+}
+
+/* The wooden door itself: planks that follow the bend, two black hinges
+ * and a round gold knob. Hinged on the left; open: 0 shut .. 1 open. */
+static void door_leaf(int sx, Color wood, float open)
+{
+    if (open >= 0.97f) return;
+    Color groove = darker(wood, 0.35f), shine = lighter(wood, 0.25f);
+    for (int y = DOOR_TOP; y < GROUND_Y; y += 2) {
+        int l, r;
+        if (!door_span(sx, y, 0, &l, &r)) continue;
+        int w = (int)((float)(r - l) * (1 - open));
+        if (w <= 0) continue;
+        draw_rect(l, y, w, 2, wood);
+        draw_rect(l, y, w < 4 ? w : 4, 2, shine);
+        for (int k = 1; k < 4; k++) {
+            int gx = l + (r - l) * k / 4;
+            if (gx < l + w - 1) draw_rect(gx, y, 2, 2, groove);
+        }
+    }
+    /* hinges */
+    for (int k = 0; k < 2; k++) {
+        int y = k == 0 ? DOOR_TOP + 34 : GROUND_Y - 26, l, r;
+        if (!door_span(sx, y, 0, &l, &r)) continue;
+        int w = (int)((float)(r - l) * (1 - open));
+        int hw = w < 16 ? w : 16;
+        draw_rect(l - 2, y, hw + 2, 7, OUTLINE);
+        draw_rect(l, y + 2, hw - 2, 3, 0x5A5468);
+    }
+    /* knob */
+    int ky = DOOR_TOP + 64, l, r;
+    if (open < 0.4f && door_span(sx, ky, 0, &l, &r)) {
+        int kx = l + (int)((float)(r - l) * (1 - open)) - 11;
+        fill_ellipse(kx, ky, 5, 5, OUTLINE);
+        fill_ellipse(kx, ky, 3, 3, GOLD);
+        draw_rect(kx - 1, ky - 2, 2, 2, GOLD_LIGHT);
+    }
+}
+
+/* A cartoon wooden door in a thick wooden frame. In the overworld it leads
+ * to a console's world, which shows inside as it opens, and the console sits
+ * on top. The door back to the overworld has a little house on top.
+ * leaf_only: just the door (closing over the player). */
+static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
+{
+    bool hub = lv->kind == LEVEL_HUB;
+    bool home = s->kind == SPOT_HUB;
+    const char *id = hub ? lv->lib->consoles[s->console].id : NULL;
+    Color wood = hub ? mix(0xB8783E, theme_for(id).accent, 0.18f) : home ? 0xC0703A : 0xB8783E;
+    if (leaf_only) {
+        door_leaf(sx, wood, open);
+        return;
+    }
+    /* doorstep */
+    box(sx - DOOR_W - DOOR_FRAME - 6, GROUND_Y - 6, 2 * (DOOR_W + DOOR_FRAME) + 12, 10, 2, 0x8A8494);
+    if (lit) door_fill(sx, DOOR_FRAME + 6, GOLD);
+    door_fill(sx, DOOR_FRAME + 2, OUTLINE);
+    door_fill(sx, DOOR_FRAME, FRAME_WOOD);
+    door_fill(sx, DOOR_FRAME - 3, lighter(FRAME_WOOD, 0.15f));
+    door_fill(sx, 2, OUTLINE);
+    door_fill(sx, 0, 0x14101A);
+    if (hub && open > 0) mini_world(sx - DOOR_W + 6, DOOR_TOP + DOOR_ARCH, 2 * DOOR_W - 12, DOOR_H - DOOR_ARCH - 4, id);
+    door_leaf(sx, wood, open);
+
+    int top = spot_top(lv, s), cx = sx + DOOR_LEAN / 2, label_y = top - 40;
+    if (home) {
+        icon_draw(ICON_HOUSE, cx - 20, top - 19, 4);
+        plate(s->label, FONT_MEDIUM, cx, top - 40 - 30, lit);
+        return;
+    }
+    if (hub) {
+        console_icon_draw(id, cx, top + 2, DOOR_ICON);
+        label_y = top - (int)(DOOR_ICON * console_icon_h(id)) - 34;
+    }
+    char count[32];
+    snprintf(count, sizeof count, "%d games", s->count);
+    plate(count, FONT_SMALL, cx, label_y, lit);
+    plate(s->label, FONT_MEDIUM, cx, label_y - 38, lit);
 }
 
 /* A round-topped shape: a circle of radius r on top of a rectangle down
@@ -937,94 +1041,6 @@ static void arch_shape(int cx, int cy, int r, int bottom, Color c)
 {
     fill_ellipse(cx, cy, r, r, c);
     draw_rect(cx - r, cy, 2 * r + 1, bottom - cy, c);
-}
-
-/* The wooden door itself, filling the doorway from the hinge on the left.
- * open: 0 shut .. 1 open. */
-static void door_leaf(int cx, Color wood, float open)
-{
-    if (open >= 0.97f) return;
-    int r = DOOR_R;
-    for (int y = DOOR_CY - r; y < GROUND_Y; y += 2) {
-        int half = r;
-        if (y < DOOR_CY) {
-            float d = (float)(DOOR_CY - y);
-            half = (int)sqrtf((float)(r * r) - d * d);
-        }
-        int left = cx - half, w = (int)(2 * half * (1 - open));
-        if (w <= 0) continue;
-        draw_rect(left, y, w, 2, wood);
-        for (int k = 1; k < 6; k++) { /* plank joints */
-            int px = cx - r + k * 11;
-            if (px > left && px < left + w - 1) draw_rect(px, y, 2, 2, darker(wood, 0.3f));
-        }
-    }
-    int lw = (int)(2 * r * (1 - open));
-    int left = cx - r;
-    /* iron bands with rivets */
-    for (int b = 0; b < 2; b++) {
-        int by = b == 0 ? DOOR_CY + 6 : GROUND_Y - 22;
-        draw_rect(left, by, lw, 5, OUTLINE);
-        for (int k = 0; k < lw - 4; k += 12) draw_rect(left + k + 4, by + 1, 2, 2, 0x8A8494);
-    }
-    if (lw > 34) { /* ring handle */
-        int hx = left + lw - 12, hy = DOOR_CY + 30;
-        fill_ellipse(hx, hy, 6, 6, OUTLINE);
-        fill_ellipse(hx, hy, 4, 4, GOLD);
-        fill_ellipse(hx, hy, 2, 2, OUTLINE);
-    }
-}
-
-/* A wooden door in an arch of stone blocks with a keystone. In the hub it
- * leads to a console's world, which shows inside when it opens, and the
- * console stands on top. leaf_only: just the door (closing over the player). */
-static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
-{
-    bool hub = lv->kind == LEVEL_HUB;
-    const char *id = hub ? lv->lib->consoles[s->console].id : NULL;
-    Color wood = hub ? mix(WOOD, theme_for(id).accent, 0.22f) : WOOD;
-    if (leaf_only) {
-        door_leaf(sx, wood, open);
-        return;
-    }
-    int ring = DOOR_R + 12, cy = DOOR_CY;
-    /* stone slab doorstep */
-    box(sx - ring - 6, GROUND_Y - 6, 2 * ring + 12, 10, 2, STONE_DARK);
-    if (lit) arch_shape(sx, cy, ring + 4, GROUND_Y - 4, GOLD);
-    arch_shape(sx, cy, ring + 2, GROUND_Y - 4, OUTLINE);
-    arch_shape(sx, cy, ring, GROUND_Y - 4, STONE);
-    /* blocks: joints across the side pillars ... */
-    for (int y = cy + 14, row = 0; y < GROUND_Y - 6; y += 16, row++) {
-        draw_rect(sx - ring, y, 12, 2, STONE_DARK);
-        draw_rect(sx + DOOR_R + 1, y, 12, 2, STONE_DARK);
-        draw_rect(sx - ring, y - 14, 12, 2, lighter(STONE, 0.25f));
-        draw_rect(sx + DOOR_R + 1, y - 14, 12, 2, lighter(STONE, 0.25f));
-    }
-    /* ... and wedge joints around the arch */
-    for (int k = 1; k < 7; k++) {
-        float a = 3.14159f * (float)k / 7.0f;
-        for (int rr = DOOR_R + 1; rr < ring; rr += 2) {
-            draw_rect(sx - (int)(cosf(a) * rr), cy - (int)(sinf(a) * rr), 2, 2, STONE_DARK);
-        }
-    }
-    /* keystone */
-    box(sx - 9, cy - ring - 4, 18, 18, 2, lighter(STONE, 0.3f));
-    /* the doorway */
-    arch_shape(sx, cy, DOOR_R + 2, GROUND_Y - 4, OUTLINE);
-    arch_shape(sx, cy, DOOR_R, GROUND_Y - 4, 0x14101A);
-    if (hub && open > 0) mini_world(sx - DOOR_R + 5, cy - 6, 2 * DOOR_R - 10, GROUND_Y - 4 - cy + 6, id);
-    door_leaf(sx, wood, open);
-
-    int top = spot_top(lv, s), label_y = top - 40;
-    if (hub) {
-        /* the console itself, standing on the keystone */
-        console_icon_draw(id, sx, top, DOOR_ICON);
-        label_y = top - (int)(DOOR_ICON * console_icon_h(id)) - 34;
-    }
-    char count[32];
-    snprintf(count, sizeof count, "%d games", s->count);
-    plate(count, FONT_SMALL, sx, label_y, lit);
-    plate(s->label, FONT_MEDIUM, sx, label_y - 38, lit);
 }
 
 /* The tunnel to the favorites room: a dark mouth in a rocky mound with a
@@ -1232,12 +1248,12 @@ static void draw_top_left(const Level *lv)
             break;
         }
         case SPOT_PIPE:
-            if (s->is_return) snprintf(line, sizeof line, "Pipe back to the lobby");
+            if (s->is_return) snprintf(line, sizeof line, "Pipe back to the entrance");
             else snprintf(line, sizeof line, "Pipe to %s", s->label);
             break;
         case SPOT_DOOR: snprintf(line, sizeof line, "%s", s->label); break;
         case SPOT_SEARCH: snprintf(line, sizeof line, "Jump into it to search"); break;
-        case SPOT_HUB: snprintf(line, sizeof line, "Pipe back to the hub"); break;
+        case SPOT_HUB: snprintf(line, sizeof line, "Back to The RetrOverworld"); break;
         case SPOT_DIE:
             if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "Random game from any console");
             else if (lv->kind == LEVEL_CAVE) snprintf(line, sizeof line, "Random game from %s", lv->folder);
@@ -1248,7 +1264,7 @@ static void draw_top_left(const Level *lv)
         int sec = section_at(lv, lv->player.x);
         if (sec >= 0) snprintf(line, sizeof line, "%s / %s", lv->title, lv->sections[sec].label);
         else if (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES) snprintf(line, sizeof line, "%s", lv->title);
-        else snprintf(line, sizeof line, "%s / Lobby", lv->title);
+        else snprintf(line, sizeof line, "%s / Entrance", lv->title);
     }
     Text *t = fit_text(line, FONT_MEDIUM, CREAM, SCREEN_W - 170);
     panel(8, 8, text_w(t) + 16, 34, lv->focus >= 0);
@@ -1260,11 +1276,11 @@ static void draw_hints(const Level *lv)
 {
     const char *hub[] = {"A", "Jump", "UP", "Go in", "L2/R2", "Consoles", "SELECT", "Search", NULL};
     const char *sections[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "L1/R1", "Section", "B", "Back", NULL};
-    const char *lobby[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", NULL};
+    const char *entrance[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", NULL};
     const char *small[] = {"A", "Jump", "UP", "Play", "B", "Back", "L2/R2", "Consoles", NULL};
     if (lv->kind == LEVEL_HUB) hint_bar(hub);
     else if (section_at(lv, lv->player.x) >= 0) hint_bar(sections);
-    else if (lv->section_count) hint_bar(lobby);
+    else if (lv->section_count) hint_bar(entrance);
     else hint_bar(small);
 }
 
@@ -1293,8 +1309,8 @@ void level_draw(Level *lv)
         bool mine = exiting && i == lv->exit_spot;
         switch (s->kind) {
         case SPOT_GAME: draw_game(lv, s, sx, focused, mine && lv->exit_act == ACT_PLAY); break;
-        case SPOT_PIPE:
-        case SPOT_HUB: draw_pipe(sx); break;
+        case SPOT_PIPE: draw_pipe(sx); break;
+        case SPOT_HUB:
         case SPOT_DOOR:
             if (is_tunnel(lv, s)) draw_tunnel(lv, s, sx, focused, false);
             else draw_door(lv, s, sx, focused, mine ? fminf(1, lv->exit_t * 3) : 0, false);
@@ -1316,7 +1332,7 @@ void level_draw(Level *lv)
         const Spot *s = &lv->spots[lv->exit_spot];
         if (is_tunnel(lv, s)) {
             if (lv->exit_t > 0.6f) draw_tunnel(lv, s, s->x - cam, true, true);
-        } else if (s->kind == SPOT_DOOR && lv->exit_t > 0.55f) {
+        } else if ((s->kind == SPOT_DOOR || s->kind == SPOT_HUB) && lv->exit_t > 0.55f) {
             draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }
@@ -1324,7 +1340,7 @@ void level_draw(Level *lv)
         const Spot *s = &lv->spots[i];
         int sx = s->x - cam;
         if (sx < -100 || sx > SCREEN_W + 100) continue;
-        if (s->kind == SPOT_PIPE || s->kind == SPOT_HUB) draw_pipe_plaque(s, sx, i == lv->focus);
+        if (s->kind == SPOT_PIPE) draw_pipe_plaque(s, sx, i == lv->focus);
     }
 
     if (lv->focus >= 0 && !exiting) {
@@ -1338,6 +1354,7 @@ void level_draw(Level *lv)
                 top = spot_top(lv, s) - (int)(DOOR_ICON * console_icon_h(lv->lib->consoles[s->console].id)) - 34 - 52;
             else top = spot_top(lv, s) - 92;
             break;
+        case SPOT_HUB: top = spot_top(lv, s) - 40 - 30 - 52; break;
         default: break; /* pipes and search: no arrow */
         }
         if (top > 50) draw_marker(s->x - cam, top);

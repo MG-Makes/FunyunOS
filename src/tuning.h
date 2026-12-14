@@ -13,8 +13,8 @@
 #define FRICTION         3000.0f /* slowing down with no direction held */
 
 /* Stopping in front of a game */
-#define SNAP_BELOW_SPEED  220.0f /* below this speed with nothing held, glide to the nearest stop */
-#define SNAP_STIFFNESS      9.0f /* how quickly the glide settles; higher is snappier */
+#define SNAP_BELOW_SPEED  160.0f /* below this speed with nothing held, glide to the nearest stop */
+#define SNAP_STIFFNESS      6.0f /* how quickly the glide settles; higher is snappier */
 
 /* Jumping */
 #define GRAVITY          2100.0f
@@ -31,12 +31,12 @@
 /* Level layout */
 #define GROUND_Y          404   /* top of the ground */
 #define GAME_SPACING      120   /* distance between games */
-#define SECTION_GAP       260   /* room for the sign and pipe at the start of a section */
+#define SECTION_GAP       300   /* room for the sign and pipe at the start of a section */
 #define TARGET_SECTIONS     6   /* letter sections per world, roughly */
 #define ART_W              64   /* box art is shrunk to fit this box */
 #define ART_H              88
 #define FOCUS_RANGE        48   /* how close you must be to something to use it */
-#define SNAP_RANGE        110   /* only glide to a stop this close; farther away, just slow down */
+#define SNAP_RANGE         64   /* only glide to a stop this close; farther away, just slow down */
 
 /* Warping */
 #define WARP_TIME           0.2f  /* sinking in, and again rising out */

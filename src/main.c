@@ -1,8 +1,8 @@
 /* FunyunOS: pick a game by running through a platformer.
  *
  * Levels stack up as you go in: the hub, then a console's world, then a
- * subfolder's cave. B in a lobby goes back out one level; the tube in a
- * lobby goes straight back to the hub. */
+ * subfolder's cave. B at an entrance goes back out one level; the house door at
+ * an entrance goes straight back to the overworld. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

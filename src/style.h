@@ -48,7 +48,7 @@ int button_icon(const char *name, int x, int cy);
 
 /* Small pixel-art icons for signs. Drawn at scale (2 = each pixel 2x2),
  * vertically centred on cy. Returns the width. */
-typedef enum { ICON_GAMES, ICON_CONSOLES, ICON_PLAYED, ICON_TIME, ICON_TROPHY, ICON_STAR } IconId;
+typedef enum { ICON_GAMES, ICON_CONSOLES, ICON_PLAYED, ICON_TIME, ICON_TROPHY, ICON_STAR, ICON_HOUSE } IconId;
 int icon_draw(IconId icon, int x, int cy, int scale);
 
 /* The bottom bar: pairs of button name and what it does, NULL-terminated. */

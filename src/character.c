@@ -251,8 +251,6 @@ void fill_round_rect(int x, int y, int w, int h, int r, Color c)
 
 #define BODY 0xF4822E   /* orange, like the snack */
 #define BODY_SHADE 0xD0611E
-#define BELLY 0xFFC27E
-#define FOOT 0x6A3A2A
 
 /* Draws a head with its top-left at (x, y), w and h already scaled. */
 static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p, bool flat, Color tint, bool face)
@@ -397,68 +395,34 @@ void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Co
     int bob = p->in_air ? 0 : (int)(fabsf(swing) * 3 * (p->speed > 0.05f ? 1 : 0));
     int lean = (int)(p->speed * 4) * p->facing;
 
-    /* Body: a soft pear, wider at the bottom, on two little feet. */
-    int brx = (int)(14 * sx), bry = (int)(14 * sy);
-    int bcx = fx + lean, bcy = fy - 5 - bry - bob;
+    /* Body: a chunky rounded block on two stubby legs, no arms. */
+    int bw = (int)(30 * sx), bh = (int)(18 * sy);
+    int bx = fx + lean - bw / 2, by = fy - 7 - bh - bob;
 
-    /* Feet: small nubs that paddle under the body. */
-    int fa = p->in_air ? 4 : (int)(swing * 6);
-    int fb = p->in_air ? -3 : (int)(-swing * 6);
-    int la = p->in_air ? 3 : (swing > 0 ? (int)(swing * 4) : 0);
-    int lb = p->in_air ? 1 : (swing < 0 ? (int)(-swing * 4) : 0);
-    fill_ellipse(fx - 6 + fa * p->facing, fy - 3 - la, 6, 4, outline);
-    fill_ellipse(fx + 6 + fb * p->facing, fy - 3 - lb, 6, 4, outline);
-    if (!flat) {
-        fill_ellipse(fx - 6 + fa * p->facing, fy - 4 - la, 4, 2, FOOT);
-        fill_ellipse(fx + 6 + fb * p->facing, fy - 4 - lb, 4, 2, FOOT);
+    /* Legs: short stubs that take turns lifting */
+    float la = p->in_air ? 2 : (swing > 0 ? swing * 4 : 0);
+    float lb = p->in_air ? 2 : (swing < 0 ? -swing * 4 : 0);
+    int step = p->in_air ? 2 : (int)(swing * 3);
+    for (int k = 0; k < 2; k++) {
+        int lx = fx + lean / 2 + (k ? 6 : -6) + (k ? -step : step) * p->facing;
+        int lift = (int)(k ? lb : la);
+        fill_round_rect(lx - 5, fy - 10 - lift, 10, 10, 3, outline);
+        if (!flat) fill_round_rect(lx - 3, fy - 9 - lift, 6, 7, 2, BODY_SHADE);
     }
 
-    /* Scarf tails flapping behind, longer the faster you go */
-    Color scarf = h->theme.accent;
-    int neck_y = bcy - bry + 7;
+    /* The block: outline, a darker bottom, the main colour, a shine */
+    fill_round_rect(bx - 2, by - 2, bw + 4, bh + 4, 8, outline);
     if (!flat) {
-        int len = 6 + (int)(p->speed * 14) + (p->in_air ? 4 : 0);
-        float flap = sinf((float)platform_time() * (10 + p->speed * 18));
-        for (int i = 0; i < len; i += 2) {
-            int tx = bcx - p->facing * (brx - 6 + i);
-            int ty = neck_y + 3 + i / 3 + (int)(flap * i / 6);
-            fill_ellipse(tx, ty, 3, 3, OUTLINE);
-        }
-        for (int i = 0; i < len; i += 2) {
-            int tx = bcx - p->facing * (brx - 6 + i);
-            int ty = neck_y + 3 + i / 3 + (int)(flap * i / 6);
-            fill_ellipse(tx, ty, 2, 1, scarf);
-        }
+        fill_round_rect(bx, by, bw, bh, 7, BODY_SHADE);
+        fill_round_rect(bx, by, bw, bh - 4, 7, BODY);
+        draw_rect(bx + (p->facing > 0 ? 4 : bw - 10), by + 3, 6, 3, lighter(BODY, 0.5f));
     }
-
-    /* The body: outline, a shaded bottom, the main colour, then belly and shine */
-    fill_ellipse(bcx, bcy + 2, brx + 2, bry + 1, outline);
-    fill_ellipse(bcx, bcy - 2, brx - 1, bry - 1, outline);
-    if (!flat) {
-        fill_ellipse(bcx, bcy + 2, brx, bry - 1, BODY_SHADE);
-        fill_ellipse(bcx, bcy - 2, brx - 3, bry - 3, BODY);
-        fill_ellipse(bcx, bcy + 1, brx - 1, bry - 3, BODY);
-        fill_ellipse(bcx + p->facing * 2, bcy + 4, brx - 7, bry - 6, BELLY);
-        fill_ellipse(bcx - p->facing * 7, bcy - bry / 2, 3, 2, lighter(BODY, 0.55f));
-        /* the scarf's knot at the neck */
-        fill_round_rect(bcx - brx + 4, neck_y - 2, brx * 2 - 8, 6, 3, OUTLINE);
-        fill_round_rect(bcx - brx + 5, neck_y - 1, brx * 2 - 10, 4, 2, scarf);
-    }
-
-    /* Round little mitts that swing opposite the feet */
-    int arm = p->in_air ? -7 : (int)(-swing * 5);
-    int ay = bcy + 3;
-    fill_ellipse(bcx - brx - 1, ay + arm / 2, 5, 5, outline);
-    fill_ellipse(bcx + brx + 1, ay - arm / 2, 5, 5, outline);
-    if (!flat) {
-        fill_ellipse(bcx - brx - 1, ay + arm / 2, 3, 3, BODY);
-        fill_ellipse(bcx + brx + 1, ay - arm / 2, 3, 3, BODY);
-    }
+    int bcx = bx + bw / 2, bcy = by + bh / 2, bry = bh / 2;
 
     /* Head sits on top, squashing with the body. */
     int hw = (int)(h->w * (1.0f - p->stretch * 0.4f) * squeeze);
     int hh = (int)(h->h * (1.0f + p->stretch * 0.5f));
     int hx = bcx - hw / 2 + lean / 2;
-    int hy = bcy - bry - hh + 4;
+    int hy = bcy - bry - hh + 3;
     draw_head(h, hx, hy, hw, hh, p, flat, tint, true);
 }
