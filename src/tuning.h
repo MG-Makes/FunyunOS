@@ -13,8 +13,8 @@
 #define FRICTION         3000.0f /* slowing down with no direction held */
 
 /* Stopping in front of a game */
-#define SNAP_BELOW_SPEED  300.0f /* below this speed with nothing held, glide to the nearest stop */
-#define SNAP_STIFFNESS     14.0f /* how quickly the glide settles; higher is snappier */
+#define SNAP_BELOW_SPEED  220.0f /* below this speed with nothing held, glide to the nearest stop */
+#define SNAP_STIFFNESS      9.0f /* how quickly the glide settles; higher is snappier */
 
 /* Jumping */
 #define GRAVITY          2100.0f
@@ -36,6 +36,7 @@
 #define ART_W              64   /* box art is shrunk to fit this box */
 #define ART_H              88
 #define FOCUS_RANGE        48   /* how close you must be to something to use it */
+#define SNAP_RANGE        110   /* only glide to a stop this close; farther away, just slow down */
 
 /* Warping */
 #define WARP_TIME           0.2f  /* sinking in, and again rising out */

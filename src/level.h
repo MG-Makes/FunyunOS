@@ -69,6 +69,7 @@ typedef struct {
     Player player;
     int focus; /* spot in front of the player, or -1 */
     bool search_touched; /* jumped into the magnifier: not again until landing */
+    bool to_hub;         /* going down the hub pipe */
 
     /* Going into something (a door, a cartridge, the hub tube) plays a short
      * animation first. */

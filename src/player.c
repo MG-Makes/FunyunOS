@@ -56,7 +56,7 @@ int player_nearest_stop(const Player *p, const Stop *stops, int stop_count)
         float d = fabsf(stops[i].x - aim);
         if (d < best_d) { best_d = d; best = stops[i].x; }
     }
-    return best_d < 170 ? best : -1; /* nothing close: just slow down */
+    return best_d < SNAP_RANGE ? best : -1; /* nothing close: just slow down */
 }
 
 /* The platform under x at height y, or -1. */

@@ -122,6 +122,13 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
         fill_ellipse(cx, cy, (int)(9 * kx), (int)(8 * ky), darker(h->body, 0.85f));
         fill_ellipse(cx, cy, (int)(3 * kx), (int)(3 * ky), lighter(h->body, 0.3f));
     }
+    if (h->detail == DETAIL_DPAD) {
+        int cx = x + (int)(9 * kx), cy = y + hh - (int)(8 * ky);
+        draw_rect(cx - 4, cy - 1, 9, 3, h->detail_color);
+        draw_rect(cx - 1, cy - 4, 3, 9, h->detail_color);
+        fill_ellipse(x + w - (int)(8 * kx), cy - 1, 2, 2, 0xB8344A);
+        fill_ellipse(x + w - (int)(13 * kx), cy + 2, 2, 2, 0xB8344A);
+    }
     if (h->detail == DETAIL_SLOT) {
         fill_ellipse(x + w - (int)(6 * kx), y + (int)(5 * ky), 2, 2, h->detail_color);
     }
@@ -132,20 +139,6 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
     bool face_on_screen = h->sh >= 10;
     fill_round_rect(sx, sy, sw, sh, 2, h->screen);
 
-    /* Cheeks sit where a handheld's d-pad and face buttons would be:
-     * under the screen on tall handhelds, beside it on wide ones, and in
-     * the lower corners on home consoles. */
-    int below = y + hh - (sy + sh), beside = sx - x;
-    int c1x, c2x, cy;
-    if (face_on_screen && h->h > h->w && below >= 7) {
-        c1x = x + w * 27 / 100; c2x = x + w * 73 / 100; cy = sy + sh + below / 2;
-    } else if (face_on_screen && beside >= 8) {
-        c1x = x + beside / 2 + 1; c2x = x + w - beside / 2 - 1; cy = sy + sh * 2 / 3;
-    } else {
-        c1x = x + 7; c2x = x + w - 7; cy = y + hh - 5;
-    }
-    fill_ellipse(c1x, cy, 4, 2, BLUSH);
-    fill_ellipse(c2x, cy, 4, 2, BLUSH);
     if (!face_on_screen) {
         /* thin slot: the face sits above it */
         sh = (int)(10 * ky);
@@ -168,7 +161,12 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
         draw_rect(ex - 6, ey, 3, 5, eye);
         draw_rect(ex + 3, ey, 3, 5, eye);
     }
+    /* blush */
+    draw_rect(ex - 11, ey + 5, 3, 2, BLUSH);
+    draw_rect(ex + 8, ey + 5, 3, 2, BLUSH);
 }
+
+int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
 
 void console_icon_draw(const char *console_id, int cx, int bottom, int scale)
 {

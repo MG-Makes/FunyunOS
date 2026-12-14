@@ -119,9 +119,9 @@ void level_build_hub(Level *lv, const Library *lib)
 
     add_sign(lv, 20, 250, false, "FunyunOS", "Run right to pick", "a game");
     lv->start_x = 150;
-    add_spot(lv, SPOT_SEARCH, 300);
+    add_spot(lv, SPOT_SEARCH, 345);
 
-    int x = 400;
+    int x = 440;
     int shown = 0;
     for (int i = 0; i < lib->recent_count; i++) {
         if (lib->recents[i].console >= 0) shown++;
@@ -236,7 +236,8 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     }
 
     /* Lobby: tube to the hub, start, search, the world's sign */
-    Spot *hub = add_spot(lv, SPOT_HUB, 90);
+    Spot *hub = add_pipe(lv, 90);
+    hub->kind = SPOT_HUB;
     snprintf(hub->label, sizeof hub->label, "Hub");
     lv->start_x = 210;
     add_spot(lv, SPOT_SEARCH, 330);
@@ -387,31 +388,6 @@ static int magnifier_y(void)
     return GROUND_Y - 122 + (int)(5 * sinf((float)platform_time() * 3.0f));
 }
 
-/* ---- entrances in the hub: cartridges, a disc, a cabinet ---------------- */
-
-typedef enum { ENT_CART, ENT_DISC, ENT_CABINET } EntranceKind;
-
-typedef struct {
-    EntranceKind kind;
-    int w, h;
-    Color body;
-} Entrance;
-
-static Entrance entrance_for(const char *id)
-{
-    if (!strcmp(id, "PS")) return (Entrance){ENT_DISC, 112, 120, 0xD8D8E2};
-    if (!strcmp(id, "ARCADE")) return (Entrance){ENT_CABINET, 84, 150, 0x2A5ED8};
-    if (!strcmp(id, "GB")) return (Entrance){ENT_CART, 78, 92, 0xB4B4AC};
-    if (!strcmp(id, "GBC")) return (Entrance){ENT_CART, 78, 92, 0x6A6676};
-    if (!strcmp(id, "GBA")) return (Entrance){ENT_CART, 96, 66, 0x5E5E6C};
-    if (!strcmp(id, "FC")) return (Entrance){ENT_CART, 86, 104, 0xA8A8B2};
-    if (!strcmp(id, "SFC")) return (Entrance){ENT_CART, 104, 82, 0x9898A4};
-    if (!strcmp(id, "MD")) return (Entrance){ENT_CART, 88, 108, 0x2C2C32};
-    return (Entrance){ENT_CART, 86, 96, 0x7A7A86};
-}
-
-static int spot_top(const Level *lv, const Spot *s); /* below */
-
 /* ---- update ------------------------------------------------------------- */
 
 static void start_exit(Level *lv, int spot, ActionKind act)
@@ -451,18 +427,10 @@ static void animate_exit(Level *lv)
         p->stretch = 0.3f;
         break;
     default:
-        if (lv->kind == LEVEL_HUB) {
-            /* hop up and dive into the cartridge, disc or cabinet */
-            int top = spot_top(lv, s);
-            float end_y = (float)(top + 90);
-            p->x = lv->exit_x0 + (s->x - lv->exit_x0) * u;
-            p->y = lv->exit_y0 + (end_y - lv->exit_y0) * u - (lv->exit_y0 - top + 70) * 4 * u * (1 - u);
-        } else {
-            /* walk into the doorway */
-            p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u * 2);
-            p->y = GROUND_Y;
-            p->on_ground = true;
-        }
+        /* walk into the doorway */
+        p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u * 2);
+        p->y = GROUND_Y;
+        p->on_ground = true;
         break;
     }
     if (p->x > lv->exit_x0 + 1) p->facing = 1;
@@ -519,14 +487,22 @@ Action level_update(Level *lv, const Input *in, float dt)
                 player_warp(p, (float)s->dest_x, PIPE_TOP, true);
                 return act;
             }
-            if (s->kind == SPOT_SEARCH && up) return (Action){ACT_SEARCH, near};
             if (s->kind == SPOT_GAME && up) { start_exit(lv, near, ACT_PLAY); return act; }
             if (s->kind == SPOT_DOOR && up) { start_exit(lv, near, ACT_DOOR); return act; }
-            if (s->kind == SPOT_HUB && up) { start_exit(lv, near, ACT_HUB); return act; }
+            if (s->kind == SPOT_HUB && in->pressed[BTN_DOWN]) {
+                p->x = (float)s->x;
+                player_warp(p, (float)s->x, PIPE_TOP, true);
+                lv->to_hub = true;
+                return act;
+            }
         }
     }
 
     player_update(p, in, dt, lv->stops, lv->stop_count, lv->plats, lv->plat_count);
+    if (lv->to_hub && p->warp != WARP_SINK) {
+        lv->to_hub = false;
+        return (Action){ACT_HUB, -1};
+    }
 
     /* Jumping into the magnifier opens search too */
     if (p->on_ground) lv->search_touched = false;
@@ -677,24 +653,16 @@ static Text *fit_text(const char *s, FontSize size, Color c, int max_w)
 static void draw_sign(const Sign *s, int sx)
 {
     if (s->arrow) {
-        /* a signpost pointing right */
-        int top = GROUND_Y - 150, h = 46, w = s->w;
-        post(sx + 20, top + h, GROUND_Y);
-        /* the pointed end: widest in the middle */
-        for (int i = 0; i <= h / 2 + 2; i++) {
-            int len = i * 2 / 3 + 2;
-            draw_rect(sx + w - 2, top - 2 + i, len + 2, 1, OUTLINE);
-            draw_rect(sx + w - 2, top + h + 1 - i, len + 2, 1, OUTLINE);
-        }
-        for (int i = 0; i <= h / 2; i++) {
-            int len = i * 2 / 3;
-            draw_rect(sx + w - 4, top + i, len + 2, 1, WOOD);
-            draw_rect(sx + w - 4, top + h - 1 - i, len + 2, 1, i < 3 ? darker(WOOD, 0.22f) : WOOD);
-        }
+        /* a small board on two posts */
+        int top = GROUND_Y - 150, h = 52, w = s->w;
+        post(sx + 16, top + h, GROUND_Y);
+        post(sx + w - 22, top + h, GROUND_Y);
         box(sx, top, w, h, 4, WOOD);
-        nail(sx + 6, top + h / 2 - 1);
-        Text *t = fit_text(s->title, FONT_MEDIUM, CREAM, w - 20);
-        draw_text(t, sx + 14, top + h / 2 - text_h(t) / 2 + 1);
+        draw_rect(sx + 3, top + h / 2, w - 6, 2, WOOD_DARK);
+        nail(sx + 6, top + 6);
+        nail(sx + w - 8, top + 6);
+        Text *t = fit_text(s->title, FONT_LARGE, CREAM, w - 24);
+        draw_text(t, sx + w / 2 - text_w(t) / 2, top + h / 2 - text_h(t) / 2 + 3);
         text_free(t);
         return;
     }
@@ -724,43 +692,37 @@ static void draw_pipe_body(int sx)
     draw_rect(sx - PIPE_W / 2 - 1, top + 3, 6, 8, lighter(PIPE_COLOR, 0.45f));
 }
 
-static void draw_pipe(const Spot *s, int sx, bool lit)
+static void draw_pipe(int sx)
 {
     draw_pipe_body(sx);
     /* the dark opening, seen from above */
     draw_rect(sx - PIPE_W / 2, PIPE_TOP + 1, PIPE_W, 3, darker(PIPE_COLOR, 0.6f));
-    /* the label as a plaque on the front, where standing on top can't hide it */
+}
+
+/* The label as a plaque on the pipe's front. Drawn after the player, so
+ * standing on the pipe or in front of it never hides it. */
+static void draw_pipe_plaque(const Spot *s, int sx, bool lit)
+{
     plate(s->label, FONT_SMALL, sx, PIPE_TOP + 20, lit);
 }
 
-static void draw_hub_tube(const Level *lv, const Spot *s, int sx, bool lit, bool front)
-{
-    int w = 52, top = 40;
-    if (!front) {
-        draw_rect(sx - w / 2 - 2, top, w + 4, GROUND_Y - top, OUTLINE);
-        draw_rect(sx - w / 2, top, w, GROUND_Y - top, mix(GLASS, lv->theme.sky_bottom, 0.45f));
-        /* chevrons rising up the tube */
-        float t = (float)platform_time();
-        for (int i = 0; i < 5; i++) {
-            int y = GROUND_Y - 30 - ((int)(t * 90) + i * 70) % 330;
-            if (y < top + 10) continue;
-            for (int k = 0; k < 6; k++) {
-                draw_rect(sx - 10 + k, y + 5 - k, 4, 2, lighter(GLASS, 0.5f));
-                draw_rect(sx + 6 - k, y + 5 - k, 4, 2, lighter(GLASS, 0.5f));
-            }
-        }
-        box(sx - w / 2 - 10, GROUND_Y - 20, w + 20, 20, 4, lit ? GOLD : lv->theme.accent);
-        plate(s->label, FONT_MEDIUM, sx, GROUND_Y - 170, lit);
-    } else {
-        /* the glass in front: two bright streaks */
-        draw_rect(sx - w / 2 + 6, top, 5, GROUND_Y - 22 - top, GLASS_LIGHT);
-        draw_rect(sx + w / 2 - 12, top, 2, GROUND_Y - 22 - top, GLASS_LIGHT);
-    }
-}
-
-static void draw_magnifier(int sx, bool lit)
+static void draw_magnifier(const Level *lv, int sx, bool lit)
 {
     int cy = magnifier_y();
+    /* a soft pulsing glow, blended toward the sky behind it */
+    float pulse = 0.5f + 0.5f * sinf((float)platform_time() * 4.0f);
+    Color sky = mix(lv->theme.sky_top, lv->theme.sky_bottom, (float)cy / GROUND_Y);
+    int r = 34 + (int)(pulse * 4);
+    fill_ellipse(sx, cy, r, r, mix(sky, GOLD_LIGHT, 0.22f));
+    fill_ellipse(sx, cy, r - 7, r - 7, mix(sky, GOLD_LIGHT, 0.42f));
+    fill_ellipse(sx, cy, r - 13, r - 13, mix(sky, GOLD_LIGHT, 0.65f));
+    /* sparkles circling it */
+    float a = (float)platform_time() * 1.6f;
+    for (int k = 0; k < 3; k++) {
+        int px = sx + (int)(cosf(a + k * 2.09f) * 46), py = cy + (int)(sinf(a + k * 2.09f) * 30);
+        draw_rect(px - 1, py - 4, 2, 8, GOLD_LIGHT);
+        draw_rect(px - 4, py - 1, 8, 2, GOLD_LIGHT);
+    }
     float flap = sinf((float)platform_time() * 12.0f);
     /* wings: three feathers each side, flapping */
     for (int side = -1; side <= 1; side += 2) {
@@ -786,103 +748,57 @@ static void draw_magnifier(int sx, bool lit)
     fill_ellipse(sx, cy, 18, 18, lit ? GOLD : ORANGE);
     fill_ellipse(sx, cy, 13, 13, GLASS);
     fill_ellipse(sx - 4, cy - 5, 5, 4, GLASS_LIGHT);
-    plate("Search", FONT_SMALL, sx, cy - 52, lit);
+    plate("Search", FONT_SMALL, sx, cy - 60, lit);
     /* a little shadow on the ground */
     fill_ellipse(sx, GROUND_Y + 2, 14, 3, darker(0x5DAA56, 0.3f));
 }
 
-/* ---- drawing: entrances --------------------------------------------------- */
+/* ---- drawing: doors --------------------------------------------------------- */
 
 static void mini_world(int x, int y, int w, int h, const char *id)
 {
     Theme t = theme_for(id);
-    draw_rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
     draw_rect(x, y, w, h, t.sky_top);
     draw_rect(x, y + h / 3, w, h / 3, t.sky_bottom);
     fill_ellipse(x + w / 3, y + h - h / 4, w / 3, h / 4, t.hills);
     draw_rect(x, y + h - h / 4, w, h / 4, t.ground);
     draw_rect(x, y + h - h / 4, w, 2, lighter(t.ground, 0.35f));
-    console_icon_draw(id, x + w / 2, y + h - h / 4 - 1, 1);
 }
+
+#define DOOR_W 66
+#define DOOR_H 96
 
 static int spot_top(const Level *lv, const Spot *s)
 {
-    if (s->kind == SPOT_DOOR && lv->kind == LEVEL_HUB) {
-        Entrance e = entrance_for(lv->lib->consoles[s->console].id);
-        return GROUND_Y - e.h;
-    }
-    if (s->kind == SPOT_DOOR) return GROUND_Y - 96;
-    return GROUND_Y - 100;
+    (void)lv;
+    (void)s;
+    return GROUND_Y - DOOR_H;
 }
 
-static void draw_entrance(const Level *lv, const Spot *s, int sx, bool lit)
+/* A wooden door in a stone arch. In the hub it leads to a console's world,
+ * which you can see inside when it opens, and the console sits on top.
+ * open: 0 shut .. 1 open. leaf_only: just the door itself (closing over
+ * the player). */
+static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
 {
-    const char *id = lv->lib->consoles[s->console].id;
-    Entrance e = entrance_for(id);
-    int x = sx - e.w / 2, top = GROUND_Y - e.h;
-    if (lit) fill_round_rect(x - 6, top - 6, e.w + 12, e.h + 6, 10, GOLD);
-    switch (e.kind) {
-    case ENT_CART:
-        box(x, top, e.w, e.h, 6, e.body);
-        /* grip ridges and the label with a view of the world inside */
-        for (int k = 0; k < 3; k++) draw_rect(x + 8, top + e.h - 14 - k * 6, e.w - 16, 2, darker(e.body, 0.3f));
-        mini_world(x + 10, top + 10, e.w - 20, e.h - 40, id);
-        break;
-    case ENT_DISC: {
-        int cx = sx, cy = GROUND_Y - e.h / 2 - 4, r = e.h / 2 - 2;
-        draw_rect(sx - 30, GROUND_Y - 10, 60, 10, OUTLINE);
-        draw_rect(sx - 28, GROUND_Y - 8, 56, 8, 0x6A6A78);
-        fill_ellipse(cx, cy, r + 2, r + 2, OUTLINE);
-        fill_ellipse(cx, cy, r, r, e.body);
-        /* a rainbow sheen that turns */
-        float a = (float)platform_time() * 2.0f;
-        Color sheen[3] = {0xFFD6F0, 0xD6F0FF, 0xFFF6C8};
-        for (int k = 0; k < 3; k++) {
-            float ang = a + k * 2.1f;
-            fill_ellipse(cx + (int)(cosf(ang) * r * 0.55f), cy + (int)(sinf(ang) * r * 0.55f), 14, 10, sheen[k]);
-        }
-        Theme t = theme_for(id);
-        fill_ellipse(cx, cy, 24, 24, OUTLINE);
-        fill_ellipse(cx, cy, 22, 22, t.accent);
-        fill_ellipse(cx, cy, 10, 10, OUTLINE);
-        fill_ellipse(cx, cy, 8, 8, 0x14141C);
-        break;
-    }
-    case ENT_CABINET: {
-        Theme t = theme_for(id);
-        box(x, top, e.w, e.h, 4, e.body);
-        box(x + 4, top + 4, e.w - 8, 20, 3, t.accent);      /* marquee */
-        mini_world(x + 12, top + 34, e.w - 24, 52, id);     /* screen */
-        box(x - 4, top + 96, e.w + 8, 16, 3, darker(e.body, 0.2f)); /* control panel */
-        fill_ellipse(x + 20, top + 100, 4, 4, OUTLINE);
-        draw_rect(x + 19, top + 100, 3, 8, OUTLINE);
-        fill_ellipse(x + 52, top + 104, 4, 3, 0xFF4F7A);
-        fill_ellipse(x + 64, top + 104, 4, 3, GOLD);
-        break;
-    }
-    }
-    char count[32];
-    snprintf(count, sizeof count, "%d games", s->count);
-    plate(count, FONT_SMALL, sx, top - 34, lit);
-    plate(s->label, FONT_MEDIUM, sx, top - 72, lit);
-}
-
-/* A wooden door in a stone arch, for subfolders. open: 0 shut .. 1 open */
-static void draw_folder_door(const Spot *s, int sx, bool lit, float open, bool leaf_only)
-{
-    int w = 66, h = 96, top = GROUND_Y - h;
+    int w = DOOR_W, h = DOOR_H, top = GROUND_Y - h;
+    bool hub = lv->kind == LEVEL_HUB;
+    const char *id = hub ? lv->lib->consoles[s->console].id : NULL;
     if (!leaf_only) {
         if (lit) fill_round_rect(sx - w / 2 - 18, top - 18, w + 36, h + 18, 30, GOLD);
         box(sx - w / 2 - 12, top - 12, w + 24, h + 12, 26, 0x8A8494);
         for (int k = 0; k < 5; k++) draw_rect(sx - w / 2 - 8 + k * 18, top - 8 + (k % 2) * 4, 10, 2, 0x6E6878);
         fill_round_rect(sx - w / 2 - 2, top - 2, w + 4, h + 2, 22, OUTLINE);
         fill_round_rect(sx - w / 2, top, w, h, 20, 0x14101A);
+        if (hub && open > 0) mini_world(sx - w / 2 + 6, top + 14, w - 12, h - 14, id);
     }
     int lw = (int)(w * (1 - open));
     if (lw > 4) {
         int lx = sx - w / 2;
-        fill_round_rect(lx, top, lw, h, lw > 40 ? 20 : 4, WOOD);
-        for (int k = 1; k < 4; k++) draw_rect(lx + k * lw / 4, top + 6, 2, h - 6, WOOD_DARK);
+        Color leaf = WOOD;
+        if (hub) leaf = mix(WOOD, theme_for(id).accent, 0.25f);
+        fill_round_rect(lx, top, lw, h, lw > 40 ? 20 : 4, leaf);
+        for (int k = 1; k < 4; k++) draw_rect(lx + k * lw / 4, top + 6, 2, h - 6, darker(leaf, 0.3f));
         draw_rect(lx, top + 26, lw, 5, OUTLINE);
         draw_rect(lx, top + h - 24, lw, 5, OUTLINE);
         if (lw > 30) {
@@ -891,10 +807,16 @@ static void draw_folder_door(const Spot *s, int sx, bool lit, float open, bool l
         }
     }
     if (leaf_only) return;
+    int label_y = top - 46;
+    if (hub) {
+        /* the console itself, sitting on top of the arch */
+        console_icon_draw(id, sx, top - 10, 2);
+        label_y = top - 10 - 2 * console_icon_h(id) - 34;
+    }
     char count[32];
     snprintf(count, sizeof count, "%d games", s->count);
-    plate(count, FONT_SMALL, sx, top - 46, lit);
-    plate(s->label, FONT_MEDIUM, sx, top - 84, lit);
+    plate(count, FONT_SMALL, sx, label_y, lit);
+    plate(s->label, FONT_MEDIUM, sx, label_y - 38, lit);
 }
 
 /* ---- drawing: games ------------------------------------------------------ */
@@ -1037,8 +959,8 @@ static void draw_top_left(const Level *lv)
             else snprintf(line, sizeof line, "Pipe to %s", s->label);
             break;
         case SPOT_DOOR: snprintf(line, sizeof line, "%s", s->label); break;
-        case SPOT_SEARCH: snprintf(line, sizeof line, "Search every console"); break;
-        case SPOT_HUB: snprintf(line, sizeof line, "Tube back to the hub"); break;
+        case SPOT_SEARCH: snprintf(line, sizeof line, "Jump into it to search"); break;
+        case SPOT_HUB: snprintf(line, sizeof line, "Pipe back to the hub"); break;
         }
     } else {
         int sec = section_at(lv, lv->player.x);
@@ -1088,13 +1010,10 @@ void level_draw(Level *lv)
         bool mine = exiting && i == lv->exit_spot;
         switch (s->kind) {
         case SPOT_GAME: draw_game(lv, s, sx, focused, mine && lv->exit_act == ACT_PLAY); break;
-        case SPOT_PIPE: draw_pipe(s, sx, focused); break;
-        case SPOT_DOOR:
-            if (lv->kind == LEVEL_HUB) draw_entrance(lv, s, sx, focused);
-            else draw_folder_door(s, sx, focused, mine ? fminf(1, lv->exit_t * 3) : 0, false);
-            break;
-        case SPOT_SEARCH: draw_magnifier(sx, focused); break;
-        case SPOT_HUB: draw_hub_tube(lv, s, sx, focused, false); break;
+        case SPOT_PIPE:
+        case SPOT_HUB: draw_pipe(sx); break;
+        case SPOT_DOOR: draw_door(lv, s, sx, focused, mine ? fminf(1, lv->exit_t * 3) : 0, false); break;
+        case SPOT_SEARCH: draw_magnifier(lv, sx, focused); break;
         }
     }
 
@@ -1108,12 +1027,15 @@ void level_draw(Level *lv)
     }
     if (exiting) {
         const Spot *s = &lv->spots[lv->exit_spot];
-        int sx = s->x - cam;
-        if (s->kind == SPOT_HUB) draw_hub_tube(lv, s, sx, true, true);
-        if (s->kind == SPOT_DOOR && lv->kind == LEVEL_HUB && lv->exit_t > 0.5f) draw_entrance(lv, s, sx, true);
-        if (s->kind == SPOT_DOOR && lv->kind != LEVEL_HUB && lv->exit_t > 0.55f) {
-            draw_folder_door(s, sx, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
+        if (s->kind == SPOT_DOOR && lv->exit_t > 0.55f) {
+            draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
+    }
+    for (int i = 0; i < lv->spot_count; i++) {
+        const Spot *s = &lv->spots[i];
+        int sx = s->x - cam;
+        if (sx < -100 || sx > SCREEN_W + 100) continue;
+        if (s->kind == SPOT_PIPE || s->kind == SPOT_HUB) draw_pipe_plaque(s, sx, i == lv->focus);
     }
 
     if (lv->focus >= 0 && !exiting) {
@@ -1121,8 +1043,11 @@ void level_draw(Level *lv)
         int top = -1;
         switch (s->kind) {
         case SPOT_GAME: top = s->y - (s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H) - ART_H - 8 - 62; break;
-        case SPOT_DOOR: top = spot_top(lv, s) - (lv->kind == LEVEL_HUB ? 80 : 92); break;
-        case SPOT_HUB: top = GROUND_Y - 178; break;
+        case SPOT_DOOR:
+            top = spot_top(lv, s) - (lv->kind == LEVEL_HUB
+                                         ? 10 + 2 * console_icon_h(lv->lib->consoles[s->console].id) + 34 + 50
+                                         : 92);
+            break;
         default: break; /* pipes and search: no arrow */
         }
         if (top > 50) draw_marker(s->x - cam, top);

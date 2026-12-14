@@ -17,6 +17,8 @@ Theme theme_for(const char *console_id);
 
 /* Colours of a console's head, for drawing it elsewhere (doors in the hub). */
 void console_icon_draw(const char *console_id, int cx, int bottom, int scale);
+/* Height of that drawing at scale 1. */
+int console_icon_h(const char *console_id);
 
 typedef struct {
     float run_phase; /* 0..1 through the running cycle */

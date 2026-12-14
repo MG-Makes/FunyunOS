@@ -24,7 +24,7 @@
  * you quit the game. Device only. */
 #define STATE_FILE SDCARD "/App/FunyunOS/state.txt"
 
-#define FLASH_TIME 0.9f /* how long the time flashes after picking a game */
+#define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
 #define TOAST_TIME 1.6f /* browser: how long "Starting ..." shows */
 
 static Library lib;
@@ -195,14 +195,18 @@ static void draw_flash(void)
 {
     if (flash <= 0) return;
     char t[32];
-    snprintf(t, sizeof t, "%.1fs", picked_time);
-    bool on = ((int)(flash * 10)) % 2 == 0;
-    Text *tx = text_render(t, FONT_LARGE, on ? GOLD_LIGHT : CREAM);
-    int w = text_w(tx) + 60, h = text_h(tx) + 28;
-    int x = SCREEN_W / 2 - w / 2, y = 120;
+    snprintf(t, sizeof t, "%.1f seconds!", picked_time);
+    bool on = ((int)(flash * 8)) % 2 == 0;
+    Text *top_line = text_render("You chose a game in", FONT_MEDIUM, CREAM);
+    Text *time = text_render(t, FONT_LARGE, on ? GOLD_LIGHT : CREAM);
+    int w = (text_w(top_line) > text_w(time) ? text_w(top_line) : text_w(time)) + 48;
+    int h = text_h(top_line) + text_h(time) + 34;
+    int x = SCREEN_W / 2 - w / 2, y = 104;
     panel(x, y, w, h, on);
-    draw_text(tx, SCREEN_W / 2 - text_w(tx) / 2, y + 15);
-    text_free(tx);
+    draw_text(top_line, SCREEN_W / 2 - text_w(top_line) / 2, y + 12);
+    draw_text(time, SCREEN_W / 2 - text_w(time) / 2, y + 20 + text_h(top_line));
+    text_free(top_line);
+    text_free(time);
 }
 
 static void draw_toast(void)
