@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "scenery.h"
 #include "style.h"
@@ -14,6 +15,10 @@
 #define PIPE_H 56
 #define PIPE_TOP (GROUND_Y - PIPE_H)
 #define STAND_H 56   /* post under each game's box art */
+/* the big game panel opens once you're slower than this (px/s), and grows
+ * out of the game's sign in this many seconds */
+#define CARD_OPEN_SPEED 40
+#define CARD_GROW_TIME 0.16f
 #define LEDGE_STAND 46 /* on a ledge: a short post, so the art clears the character */
 #define LEDGE_STEP 32 /* each recent game's platform is this much higher */
 #define PLAYER_HEAD "MMP"
@@ -668,14 +673,14 @@ Action level_update(Level *lv, const Input *in, float dt)
 
     /* the big panel: open once stopped at a game, closed on stepping off */
     int want = -1;
-    if (lv->focus >= 0 && lv->spots[lv->focus].kind == SPOT_GAME && lv->still_t > 0.12f &&
-        lv->exit_t < 0 && !lv->asking)
+    if (lv->focus >= 0 && lv->spots[lv->focus].kind == SPOT_GAME && lv->player.on_ground &&
+        fabsf(lv->player.vx) < CARD_OPEN_SPEED && lv->exit_t < 0 && !lv->asking)
         want = lv->focus;
     if (want != lv->card_spot) {
         card_close(lv);
         if (want >= 0) card_open(lv, want);
     }
-    if (lv->card_spot >= 0 && lv->card_t < 1) lv->card_t = fminf(1, lv->card_t + dt / 0.15f);
+    if (lv->card_spot >= 0 && lv->card_t < 1) lv->card_t = fminf(1, lv->card_t + dt / CARD_GROW_TIME);
     Action act = {ACT_NONE, -1};
     Player *p = &lv->player;
 
@@ -1518,19 +1523,8 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
     if (fav) icon_draw(ICON_STAR, ix - 9, iy - 2, 2);
 
-    if (focused && lv->card_spot == lv->focus) {
-        /* the big panel shows it */
-    } else if (focused) {
-        const Game *g = spot_game(lv, s);
-        char sub[64] = "", played[24] = "";
-        if (g->play_time > 0) fmt_time(g->play_time, played, sizeof played);
-        bool mixed = lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES;
-        if (mixed && played[0]) snprintf(sub, sizeof sub, "%s, played %s", lv->lib->consoles[s->console].label, played);
-        else if (mixed) snprintf(sub, sizeof sub, "%s", lv->lib->consoles[s->console].label);
-        else if (played[0]) snprintf(sub, sizeof sub, "Played %s", played);
-        /* above the row of small names, so the neighbours' names stay readable */
-        ribbon_set(sx, iy - 40, g->name, sub);
-    } else if (s->title && lv->card_spot < 0) {
+    /* stopped at a game, the big panel shows it; until then just its name */
+    if (s->title && lv->card_spot < 0) {
         /* plain outlined text, no plate, so a row of games stays calm
          * (hidden while the big panel is open over them) */
         int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0, th = text_h(s->title);
@@ -1625,23 +1619,68 @@ static void card_open(Level *lv, int spot)
     if (g->play_time > 0) {
         char t[24];
         fmt_time(g->play_time, t, sizeof t);
-        snprintf(buf, sizeof buf, "Played %s", t);
+        if (g->sessions > 1) snprintf(buf, sizeof buf, "%s over %d plays", t, g->sessions);
+        else snprintf(buf, sizeof buf, "%s, played once", t);
     } else {
         snprintf(buf, sizeof buf, "Not played yet");
     }
     lv->card_lines[4] = text_render(buf, FONT_SMALL, CREAM);
+
+    /* when it was last played, only if the clock is right */
+    bool when = false;
+    if (g->last_played > 0 && scenery_clock_trusted()) {
+        long days = ((long)time(NULL) - g->last_played) / 86400;
+        if (days >= 0) {
+            when = true;
+            if (days == 0) snprintf(buf, sizeof buf, "Last played today");
+            else if (days == 1) snprintf(buf, sizeof buf, "Last played yesterday");
+            else if (days < 14) snprintf(buf, sizeof buf, "Last played %ld days ago", days);
+            else if (days < 60) snprintf(buf, sizeof buf, "Last played %ld weeks ago", days / 7);
+            else if (days < 730) snprintf(buf, sizeof buf, "Last played %ld months ago", days / 30);
+            else snprintf(buf, sizeof buf, "Last played %ld years ago", days / 365);
+            lv->card_lines[5] = text_render(buf, FONT_SMALL, CREAM);
+        }
+    }
     if (g->folder) {
         char f[128];
         folder_label(g->folder, f, sizeof f);
         snprintf(buf, sizeof buf, "In %s", f);
-        lv->card_lines[5] = fit_text(buf, FONT_SMALL, 0xC8BEDA, CARD_TEXT_W - 30);
+        lv->card_lines[6] = fit_text(buf, FONT_SMALL, 0xC8BEDA, CARD_TEXT_W - 30);
     }
-    bool recent = is_recent(lv->lib, s->console, s->game);
-    if (g->favorite || recent) {
-        snprintf(buf, sizeof buf, "%s%s%s", g->favorite ? "Favorite" : "", g->favorite && recent ? ", " : "",
-                 recent ? "Played recently" : "");
-        lv->card_lines[6] = text_render(buf, FONT_SMALL, GOLD_LIGHT);
+
+    /* marks: favorite, its place among the console's most played */
+    char rank[64] = "";
+    if (g->rank == 1) snprintf(rank, sizeof rank, "Most played %s game", c->name);
+    else if (g->rank > 1 && g->rank <= 5) snprintf(rank, sizeof rank, "#%d most played %s game", g->rank, c->name);
+    else if (!when && is_recent(lv->lib, s->console, s->game)) snprintf(rank, sizeof rank, "Played recently");
+    if (g->favorite || rank[0]) {
+        snprintf(buf, sizeof buf, "%s%s%s", g->favorite ? "Favorite" : "", g->favorite && rank[0] ? ", " : "", rank);
+        lv->card_lines[7] = fit_text(buf, FONT_SMALL, GOLD_LIGHT, CARD_TEXT_W - 30);
     }
+
+    /* all four lines and a name on two big lines don't fit: smaller name */
+    int info = 0;
+    for (int i = 4; i < 8; i++) info += lv->card_lines[i] != NULL;
+    if (info == 4 && lv->card_lines[2]) {
+        for (int i = 1; i <= 3; i++) { text_free(lv->card_lines[i]); lv->card_lines[i] = NULL; }
+        Text *nm[2] = {0};
+        int m = wrap_lines(g->name, FONT_LARGE, CREAM, CARD_TEXT_W, nm, 1);
+        if (!m) m = wrap_lines(g->name, FONT_SMALL, CREAM, CARD_TEXT_W, nm, 2);
+        if (!m) { nm[0] = fit_text(g->name, FONT_SMALL, CREAM, CARD_TEXT_W); m = 1; }
+        for (int i = 0; i < m; i++) lv->card_lines[1 + i] = nm[i];
+    }
+}
+
+/* Where a game's sign (box art and frame) is on screen; same sums as draw_game. */
+static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, int *h)
+{
+    int sx = (int)(s->x - lv->player.camera);
+    int stand = s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H;
+    int iw = s->art ? image_w(s->art) : ART_W, ih = s->art ? image_h(s->art) : ART_H;
+    *x = sx - iw / 2 - 6;
+    *y = s->y - stand - 8 - ih - 6;
+    *w = iw + 12;
+    *h = ih + 12;
 }
 
 static void draw_card(const Level *lv)
@@ -1649,13 +1688,36 @@ static void draw_card(const Level *lv)
     if (lv->card_spot < 0) return;
     const Spot *s = &lv->spots[lv->card_spot];
     const Console *c = &lv->lib->consoles[s->console];
-    float k = lv->card_t;
-    int y = CARD_Y - (int)((1 - k) * (1 - k) * 24);
+    const Game *g = spot_game(lv, s);
+    int fx, fy, fw, fh;
+    sign_rect(lv, s, &fx, &fy, &fw, &fh);
+
+    /* grows out of the sign: from its frame to the full panel */
+    if (lv->card_t < 1) {
+        float k = 1 - (1 - lv->card_t) * (1 - lv->card_t) * (1 - lv->card_t);
+        int x = fx + (int)((CARD_X - fx) * k), y = fy + (int)((CARD_Y - fy) * k);
+        int w = fw + (int)((CARD_W - fw) * k), h = fh + (int)((CARD_H - fh) * k);
+        fill_round_rect(x - 2, y - 2, w + 4, h + 4, 8, OUTLINE);
+        fill_round_rect(x, y, w, h, 6, PANEL);
+        draw_rect(x + 6, y, w - 12, 4, g->favorite ? GOLD_LIGHT : GOLD);
+        return;
+    }
+    int y = CARD_Y;
+
+    /* a stem from the panel down to the sign, so it reads as coming out of it */
+    int cx = fx + fw / 2, top = CARD_Y + CARD_H, bottom = fy;
+    if (cx < CARD_X + 40) cx = CARD_X + 40;
+    if (cx > CARD_X + CARD_W - 40) cx = CARD_X + CARD_W - 40;
+    for (int r = top - 2; r < bottom; r += 2) {
+        int half = 14 - (r - top) * 10 / (bottom - top > 0 ? bottom - top : 1);
+        draw_rect(cx - half - 2, r, half * 2 + 4, 2, OUTLINE);
+        draw_rect(cx - half, r, half * 2, 2, PANEL);
+    }
 
     /* panel: dark outline, plum, a gold strip on top */
     fill_round_rect(CARD_X - 2, y - 2, CARD_W + 4, CARD_H + 4, 8, OUTLINE);
     fill_round_rect(CARD_X, y, CARD_W, CARD_H, 6, PANEL);
-    draw_rect(CARD_X + 6, y, CARD_W - 12, 4, spot_game(lv, s)->favorite ? GOLD_LIGHT : GOLD);
+    draw_rect(CARD_X + 6, y, CARD_W - 12, 4, g->favorite ? GOLD_LIGHT : GOLD);
 
     /* box art, big, in a frame */
     int aw = lv->card_art ? image_w(lv->card_art) : CARD_ART_W - 20;
@@ -1672,39 +1734,41 @@ static void draw_card(const Level *lv)
         console_icon_draw(c->id, ax + aw / 2, ay + ah - 34, 2.0f);
     }
 
-    /* the words */
-    int tx = CARD_TEXT_X, ty = y + 16;
-    if (lv->card_lines[0]) { draw_text(lv->card_lines[0], tx, ty); ty += text_h(lv->card_lines[0]) + 4; }
+    /* the words: console, name, then a line each with an icon */
+    int tx = CARD_TEXT_X, ty = y + 14;
+    if (lv->card_lines[0]) { draw_text(lv->card_lines[0], tx, ty); ty += text_h(lv->card_lines[0]) + 2; }
     for (int i = 1; i <= 3; i++) {
         if (!lv->card_lines[i]) continue;
         draw_text(lv->card_lines[i], tx, ty);
-        ty += text_h(lv->card_lines[i]) - 2;
+        ty += text_h(lv->card_lines[i]) - 4;
     }
-    ty += 10;
-    if (lv->card_lines[4]) {
-        icon_draw(spot_game(lv, s)->play_time > 0 ? ICON_TIME : ICON_PLAYED, tx, ty + text_h(lv->card_lines[4]) / 2, 2);
-        draw_text(lv->card_lines[4], tx + 30, ty);
-        ty += text_h(lv->card_lines[4]) + 4;
-    }
-    if (lv->card_lines[5]) {
-        icon_draw(ICON_GAMES, tx, ty + text_h(lv->card_lines[5]) / 2, 2);
-        draw_text(lv->card_lines[5], tx + 30, ty);
-        ty += text_h(lv->card_lines[5]) + 4;
-    }
-    if (lv->card_lines[6]) {
-        icon_draw(ICON_STAR, tx, ty + text_h(lv->card_lines[6]) / 2, 2);
-        draw_text(lv->card_lines[6], tx + 30, ty);
+    ty += 8;
+    static const IconId icons[] = {ICON_TIME, ICON_PLAYED, ICON_GAMES, ICON_STAR};
+    for (int i = 4; i < 8; i++) {
+        Text *t = lv->card_lines[i];
+        if (!t) continue;
+        IconId icon = icons[i - 4];
+        if (i == 4 && g->play_time <= 0) icon = ICON_PLAYED;
+        if (i == 7 && !g->favorite) icon = ICON_TROPHY;
+        icon_draw(icon, tx, ty + text_h(t) / 2, 2);
+        draw_text(t, tx + 30, ty);
+        ty += text_h(t);
     }
 
-    /* how to play it, bottom right */
+    /* how to play it, bottom right: Up or X */
     Text *play = text_render("Play", FONT_SMALL, CREAM);
-    int bw = text_w(play), by = y + CARD_H - 20;
-    int bx = CARD_X + CARD_W - 16 - bw;
+    Text *or_ = text_render("/", FONT_SMALL, CREAM);
+    int by = y + CARD_H - 20;
+    int bx = CARD_X + CARD_W - 16 - text_w(play);
     draw_text(play, bx, by - text_h(play) / 2 + 2);
-    bx -= 6;
-    bx -= button_icon("X", 0, -1000); /* width only */
+    bx -= 6 + button_icon("X", 0, -1000); /* width only */
     button_icon("X", bx, by);
+    bx -= 2 + text_w(or_);
+    draw_text(or_, bx, by - text_h(or_) / 2 + 2);
+    bx -= 4 + 22;
+    button_icon("UP", bx, by);
     text_free(play);
+    text_free(or_);
 }
 
 /* ---- drawing: the HUD ------------------------------------------------------ */

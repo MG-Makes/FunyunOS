@@ -23,6 +23,7 @@ Usage: python3 tools/make_fake_sdcard.py [output folder]
 Default output: test/sdcard (deleted and rebuilt each run).
 """
 
+import time
 import json
 import sqlite3
 import random
@@ -293,7 +294,9 @@ def build(out):
         favourite_weight = 30 if i < 3 else 1
         for _ in range(rng.randint(1, 4) * (4 if i < 3 else 1)):
             minutes = rng.choice([2, 5, 10, 15, 25, 40, 60, 90]) * favourite_weight // (10 if i < 3 else 1)
-            db.execute("INSERT INTO play_activity(rom_id, play_time) VALUES(?, ?)", (i + 1, minutes * 60 + rng.randint(0, 59)))
+            when = int(time.time()) - rng.randint(3600, 90 * 86400)
+            db.execute("INSERT INTO play_activity(rom_id, play_time, created_at) VALUES(?, ?, ?)",
+                       (i + 1, minutes * 60 + rng.randint(0, 59), when))
     db.commit()
     db.close()
 

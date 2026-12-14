@@ -525,7 +525,8 @@ static void load_play_time(Library *lib, const char *root)
         return;
     }
     sqlite3_stmt *st = NULL;
-    const char *sql = "SELECT rom.file_path, SUM(play_activity.play_time) FROM rom "
+    const char *sql = "SELECT rom.file_path, SUM(play_activity.play_time), COUNT(play_activity.play_time), "
+                      "MAX(play_activity.created_at) FROM rom "
                       "JOIN play_activity ON play_activity.rom_id = rom.id GROUP BY rom.id;";
     if (sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK) {
         sqlite3_close(db);
@@ -541,7 +542,13 @@ static void load_play_time(Library *lib, const char *root)
         else snprintf(rom, sizeof rom, "%s/Roms/%s", root, rel);
         int con, game;
         find_game(lib, rom, &con, &game);
-        if (con >= 0) lib->consoles[con].games[game].play_time += secs;
+        if (con >= 0) {
+            Game *g = &lib->consoles[con].games[game];
+            g->play_time += secs;
+            g->sessions += sqlite3_column_int(st, 2);
+            long last = (long)sqlite3_column_int64(st, 3);
+            if (last > g->last_played) g->last_played = last;
+        }
     }
     sqlite3_finalize(st);
     sqlite3_close(db);
@@ -557,6 +564,16 @@ static void load_play_time(Library *lib, const char *root)
             con->play_time += t;
             if (t > con_best) { con_best = t; con->most_played = g; }
             if (t > best) { best = t; lib->most_console = c; lib->most_game = g; }
+        }
+        /* rank by play time within the console (few games are played, so a
+         * simple count is quick enough) */
+        for (int g = 0; g < con->count; g++) {
+            int t = con->games[g].play_time;
+            if (t <= 0) continue;
+            int r = 1;
+            for (int h = 0; h < con->count; h++)
+                if (con->games[h].play_time > t) r++;
+            con->games[g].rank = r;
         }
         lib->played += con->played;
         lib->play_time += con->play_time;

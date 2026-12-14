@@ -55,6 +55,11 @@ static bool clock_trusted(void)
 #endif
 }
 
+bool scenery_clock_trusted(void)
+{
+    return clock_trusted();
+}
+
 float scenery_hour(void)
 {
     if (test_hour >= 0) return test_hour;

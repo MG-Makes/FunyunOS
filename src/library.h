@@ -14,6 +14,9 @@ typedef struct {
     char *folder; /* subfolder inside the console's ROM folder, or NULL */
     char sort_key; /* first letter, upper case, or '#' for anything else */
     int play_time; /* seconds, from Onion's play activity database */
+    int sessions;  /* how many times it was played */
+    long last_played; /* when it was last started (Unix time), 0 if never */
+    int rank;      /* 1 = most played game of its console, 0 if not played */
     int favorite;  /* in Onion's favorites list */
 } Game;
 

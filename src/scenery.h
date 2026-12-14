@@ -20,6 +20,8 @@ Color scenery_tint(Color c);
 /* The hour used for the sky (0..24), or -1 when the clock can't be
  * trusted and the sky stays at daytime. */
 float scenery_hour(void);
+/* Whether the clock can be trusted (see scenery_hour). */
+bool scenery_clock_trusted(void);
 /* For tests: pretend it is this hour (-1 to use the real clock). */
 void scenery_set_test_hour(float hour);
 
