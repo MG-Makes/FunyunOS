@@ -19,7 +19,8 @@ typedef struct {
 
 typedef struct {
     char id[32];     /* folder name under Emu/ and Roms/, e.g. "GBA" */
-    char label[64];  /* from config.json, e.g. "GBA" */
+    char label[64];  /* from config.json, e.g. "GBA"; short, used on doors */
+    char name[64];   /* full name for signs: Onion's short labels spelled out ("ColecoVis" -> "ColecoVision") */
     char *launch;    /* full path to launch.sh */
     char *rompath;
     char *imgpath;

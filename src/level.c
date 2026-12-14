@@ -289,8 +289,8 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     lv->folder = folder ? dup(folder) : NULL;
     snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     lv->theme = folder ? cave_theme(theme_for(c->id)) : theme_for(c->id);
-    if (folder) snprintf(lv->title, sizeof lv->title, "%s / %s", c->label, folder);
-    else snprintf(lv->title, sizeof lv->title, "%s", c->label);
+    if (folder) snprintf(lv->title, sizeof lv->title, "%s / %s", c->name, folder);
+    else snprintf(lv->title, sizeof lv->title, "%s", c->name);
 
     /* Which games live in this level, and which subfolders get doors. */
     int *games = malloc(sizeof(int) * (size_t)(c->count ? c->count : 1));
@@ -322,7 +322,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     snprintf(hub->label, sizeof hub->label, "Hub");
     lv->start_x = 200;
     add_spot(lv, SPOT_DIE, 300);
-    Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->label);
+    Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->name);
     if (sign) {
         snprintf(sign->console_id, sizeof sign->console_id, "%s", c->id);
         if (!folder) {
@@ -1241,7 +1241,7 @@ static void draw_top_left(const Level *lv)
         case SPOT_DIE:
             if (lv->kind == LEVEL_HUB) snprintf(line, sizeof line, "Random game from any console");
             else if (lv->kind == LEVEL_CAVE) snprintf(line, sizeof line, "Random game from %s", lv->folder);
-            else snprintf(line, sizeof line, "Random %s game", lv->lib->consoles[lv->console].label);
+            else snprintf(line, sizeof line, "Random %s game", lv->lib->consoles[lv->console].name);
             break;
         }
     } else {

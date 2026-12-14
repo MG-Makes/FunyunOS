@@ -10,7 +10,20 @@
 /* How a world's background and ground are drawn: each console gets the
  * look of its era (see scenery.c). */
 typedef enum {
-    SCENE_PLAIN, SCENE_GB, SCENE_GBC, SCENE_GBA, SCENE_NES, SCENE_SNES, SCENE_MD, SCENE_PS, SCENE_ARCADE
+    SCENE_PLAIN,
+    SCENE_GB,       /* four-shade handheld screens: GB, SGB, Pokemon Mini, Mega Duck, Supervision, Game & Watch, Virtual Boy */
+    SCENE_GBC,      /* colour handhelds: GBC, Game Gear, Neo Geo Pocket, WonderSwan, Lynx */
+    SCENE_GBA,      /* GBA, DS */
+    SCENE_NES,      /* 8-bit consoles: NES, Famicom Disk System, Master System */
+    SCENE_SNES,     /* SNES, Satellaview, Sufami Turbo */
+    SCENE_MD,       /* Genesis, Sega CD, 32X */
+    SCENE_PS,       /* PlayStation, Saturn */
+    SCENE_ARCADE,   /* Arcade, CPS1-3, Neo Geo, Neo Geo CD */
+    SCENE_ATARI,    /* early home consoles: Atari 2600/5200/7800, Intellivision, ColecoVision, Odyssey2, ... */
+    SCENE_COMPUTER, /* home computers: C64, VIC-20, ZX Spectrum, CPC, MSX, Amiga, DOS, ScummVM */
+    SCENE_VECTOR,   /* Vectrex: glowing lines on black */
+    SCENE_SPACE,    /* PC Engine family: stars, a ringed planet, metal floor */
+    SCENE_FANTASY,  /* PICO-8, TIC-80: big chunky pixels */
 } Scene;
 
 typedef struct {

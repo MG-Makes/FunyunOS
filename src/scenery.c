@@ -76,9 +76,15 @@ void scenery_begin(const Theme *t, bool cave)
 {
     dark = warm_amt = 0;
     warm = 0xFFFFFF;
-    /* Caves are dark anyway; the Game Boy keeps its four greens; arcades
-     * are always night. */
-    if (cave || t->scene == SCENE_GB || t->scene == SCENE_ARCADE) return;
+    /* Only outdoor landscapes follow the clock. Caves are dark anyway,
+     * four-shade screens keep their shades, and arcades, computers, the
+     * Vectrex, space and fantasy consoles keep their own palettes. */
+    if (cave) return;
+    switch (t->scene) {
+    case SCENE_GB: case SCENE_ARCADE: case SCENE_COMPUTER: case SCENE_VECTOR: case SCENE_SPACE: case SCENE_FANTASY:
+        return;
+    default: break;
+    }
     float h = scenery_hour();
     if (h < 0) return;
     for (size_t i = 0; i + 1 < sizeof KEYS / sizeof KEYS[0]; i++) {
@@ -371,6 +377,188 @@ static void skyline(float camera, float factor, Color c, Color edge, Color lit)
  * Each has three or four layers moving at different speeds, the far ones
  * faded toward the sky. */
 
+/* ---- early home consoles ---------------------------------------------------- */
+
+/* Wide, chunky blocks in two colours, like 1980 hardware drew them. */
+static void block_mountains(float camera, float factor, int col_w, int lo, int spread, Color c, Color top)
+{
+    int cam = (int)(camera * factor);
+    for (int col = -1; col < SCREEN_W / col_w + 2; col++) {
+        int wx = cam / col_w + col;
+        int h = lo + (int)(spread * (0.55f * sinf(wx * 0.31f) + 0.45f * sinf(wx * 0.83f + 2.0f)));
+        h = h / 8 * 8;
+        int x = col * col_w - cam % col_w;
+        draw_rect(x, GROUND_Y - h, col_w, h, c);
+        draw_rect(x, GROUND_Y - h, col_w, 8, top);
+    }
+}
+
+static void block_trees(float camera, float factor, int every, Color leaf, Color trunk)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int x = k * every - cam + (int)(hash(k + 91) % 60u);
+        int h = 40 + (int)(hash(k * 3) % 3u) * 8;
+        draw_rect(x - 4, GROUND_Y - h + 24, 8, h - 24, trunk);
+        draw_rect(x - 16, GROUND_Y - h, 32, 24, leaf);
+        draw_rect(x - 8, GROUND_Y - h - 8, 16, 8, leaf);
+    }
+}
+
+/* ---- home computers --------------------------------------------------------- */
+
+/* Horizontal bars with a bright middle, gently bobbing, from the demo era. */
+static void raster_bars(Color a, Color b)
+{
+    float tm = (float)platform_time();
+    for (int bar = 0; bar < 3; bar++) {
+        Color c = bar == 1 ? b : a;
+        int cy = 60 + bar * 46 + (int)(10 * sinf(tm * 1.3f + bar * 1.7f));
+        for (int r = -7; r <= 7; r++) {
+            float k = 1.0f - fabsf((float)r) / 8.0f;
+            draw_rect(0, cy + r * 2, SCREEN_W, 2, mix(darker(c, 0.6f), lighter(c, 0.5f), k));
+        }
+    }
+}
+
+/* Mountains shaded with a 2-pixel checker dither against the sky. */
+static void dither_range(float camera, float factor, int every, int lo, int spread, Color c, Color dither)
+{
+    int cam = (int)(camera * factor);
+    for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
+        int wx = cam / 8 * 8 + col * 8, side;
+        int h = peak_height(wx, every, lo, spread, 1.1f, &side, NULL);
+        int x = col * 8 - cam % 8;
+        draw_rect(x, GROUND_Y - h, 8, h, c);
+        if (side > 0) {
+            for (int y = GROUND_Y - h; y < GROUND_Y; y += 4) {
+                draw_rect(x, y, 2, 2, dither);
+                draw_rect(x + 4, y, 2, 2, dither);
+                draw_rect(x + 2, y + 2, 2, 2, dither);
+                draw_rect(x + 6, y + 2, 2, 2, dither);
+            }
+        }
+    }
+}
+
+/* ---- vector screen ---------------------------------------------------------- */
+
+/* A mountain range drawn only as its outline, with a faint glow. */
+static void vector_range(float camera, float factor, int every, int lo, int spread, Color c)
+{
+    int cam = (int)(camera * factor);
+    Color glow = mix(c, 0x000000, 0.75f);
+    int prev = -1;
+    for (int col = -1; col < SCREEN_W / 4 + 2; col++) {
+        int wx = cam / 4 * 4 + col * 4, side;
+        int h = peak_height(wx, every, lo, spread, 1.0f, &side, NULL);
+        int x = col * 4 - cam % 4, y = GROUND_Y - h;
+        int y0 = prev < 0 ? y : prev, top = y < y0 ? y : y0, len = (y > y0 ? y - y0 : y0 - y) + 2;
+        draw_rect(x - 1, top - 1, 6, len + 2, glow);
+        draw_rect(x, top, 4, len, c);
+        prev = y;
+    }
+}
+
+/* ---- space ------------------------------------------------------------------ */
+
+static void star_field(float camera)
+{
+    static const float speed[] = {0.03f, 0.08f, 0.16f};
+    for (int layer = 0; layer < 3; layer++) {
+        int shift = (int)(camera * speed[layer]);
+        Color c = layer == 0 ? 0x6A6A8A : layer == 1 ? 0xB0B0D0 : 0xFFFFFF;
+        for (int i = 0; i < 30; i++) {
+            unsigned h = hash(i * 7 + layer * 1000 + 3);
+            int x = (int)(((h % 2000u) + 4000u - (unsigned)shift % 2000u) % 2000u) % (SCREEN_W + 40) - 20;
+            int y = 8 + (int)((h >> 11) % (unsigned)(GROUND_Y - 40));
+            draw_rect(x, y, layer + 1, layer + 1, c);
+        }
+    }
+}
+
+/* Half of a flat ring around (cx, cy): the back half goes behind the planet. */
+static void ring_half(int cx, int cy, int rx, int ry, int thick, Color c, bool front)
+{
+    int irx = rx - thick, iry = ry - thick / 3;
+    for (int dy = front ? 0 : -ry; dy <= (front ? ry : -1); dy++) {
+        float u = (float)dy / (float)ry;
+        int ho = (int)(rx * sqrtf(1.0f - u * u)), hi = 0;
+        if (dy > -iry && dy < iry) {
+            float v = (float)dy / (float)iry;
+            hi = (int)(irx * sqrtf(1.0f - v * v));
+        }
+        draw_rect(cx - ho, cy + dy, ho - hi, 1, c);
+        draw_rect(cx + hi, cy + dy, ho - hi, 1, c);
+    }
+}
+
+static void ringed_planet(int cx, int cy, int r, Color body, Color ring)
+{
+    ring_half(cx, cy, r * 2, r / 3, 12, darker(ring, 0.35f), false);
+    fill_ellipse(cx, cy, r + 2, r + 2, OUTLINE);
+    fill_ellipse(cx, cy, r, r, body);
+    fill_ellipse(cx + r / 5, cy + r / 5, r * 3 / 4, r * 3 / 4, darker(body, 0.18f));
+    fill_ellipse(cx - r / 3, cy - r / 3, r / 3, r / 4, lighter(body, 0.3f));
+    ring_half(cx, cy, r * 2, r / 3, 12, ring, true);
+}
+
+static void asteroids(float camera, float factor, Color c)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / 210 + 3; i++) {
+        int k = cam / 210 + i;
+        unsigned h = hash(k + 401);
+        int x = k * 210 - cam + (int)(h % 90u), y = 90 + (int)((h >> 8) % 150u), r = 10 + (int)((h >> 16) % 14u);
+        fill_round_rect(x - r - 2, y - r * 2 / 3 - 2, r * 2 + 4, r * 4 / 3 + 4, r / 2, OUTLINE);
+        fill_round_rect(x - r, y - r * 2 / 3, r * 2, r * 4 / 3, r / 2, c);
+        draw_rect(x - r / 2, y - r / 3, r / 2, r / 3, lighter(c, 0.2f));
+        draw_rect(x + r / 4, y + r / 6, r / 3, r / 4, darker(c, 0.25f));
+    }
+}
+
+/* ---- fantasy consoles: everything on an 8-pixel grid ------------------------ */
+
+static void chunky_clouds(float camera, Color c)
+{
+    int cam = (int)(camera * 0.1f);
+    for (int i = -1; i < 5; i++) {
+        int k = cam / 200 + i;
+        int x = (k * 200 - cam + (int)(hash(k) % 80u)) / 8 * 8, y = (40 + (int)(hash(k * 3) % 110u)) / 8 * 8;
+        draw_rect(x, y, 56, 16, c);
+        draw_rect(x + 8, y - 8, 24, 8, c);
+        draw_rect(x + 16, y - 16, 16, 8, c);
+    }
+}
+
+static void chunky_hills(float camera, float factor, int base, int amp, Color c, Color top)
+{
+    int cam = (int)(camera * factor);
+    for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
+        int wx = cam / 8 + col;
+        int h = base + (int)(amp * (0.6f * sinf(wx * 0.07f) + 0.4f * sinf(wx * 0.19f + 1.0f)));
+        h = h / 8 * 8;
+        int x = col * 8 - cam % 8;
+        draw_rect(x, GROUND_Y - h, 8, h, c);
+        draw_rect(x, GROUND_Y - h, 8, 8, top);
+    }
+}
+
+static void chunky_trees(float camera, float factor, int every, Color leaf, Color dark_leaf, Color trunk)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int x = (k * every - cam + (int)(hash(k + 33) % 60u)) / 8 * 8;
+        draw_rect(x - 4, GROUND_Y - 24, 8, 24, trunk);
+        draw_rect(x - 16, GROUND_Y - 56, 32, 32, leaf);
+        draw_rect(x - 8, GROUND_Y - 64, 16, 8, leaf);
+        draw_rect(x + 8, GROUND_Y - 48, 8, 24, dark_leaf);
+        draw_rect(x - 8, GROUND_Y - 48, 8, 8, lighter(leaf, 0.3f));
+    }
+}
+
 void scenery_back(const Theme *t, bool cave, float camera)
 {
     Color top = sky_top(t), low = sky_low(t);
@@ -400,7 +588,8 @@ void scenery_back(const Theme *t, bool cave, float camera)
         /* Four greens only: distant peaks, dithered hills, lollipop trees */
         Color L = t->sky_top, ML = t->hills, MD = t->ground, D = t->ground_dark;
         draw_rect(0, 0, SCREEN_W, GROUND_Y, L);
-        clouds(camera, lighter(L, 0.4f), ML);
+        if ((L & 0xFF) + ((L >> 8) & 0xFF) + ((L >> 16) & 0xFF) < 120) clouds(camera, ML, MD);
+        else clouds(camera, lighter(L, 0.4f), ML);
         range(camera, 0.08f, 150, 120, 60, mix(L, ML, 0.5f));
         stepped_hills(camera, 0.25f, 70, 34, ML, MD, mix(ML, MD, 0.5f));
         round_trees(camera, 0.5f, 210, GROUND_Y, 26, 26, MD, D, D);
@@ -529,6 +718,56 @@ void scenery_back(const Theme *t, bool cave, float camera)
             draw_rect(x, GROUND_Y - h, 8, 2, mix(t->accent, t->sky_bottom, 0.3f));
         }
         skyline(camera, 0.4f, t->hills, mix(0x40D8FF, t->hills, 0.4f), mix(0xFFD24A, t->hills, 0.35f));
+        break;
+    }
+    case SCENE_ATARI: {
+        /* Hard colour bands for a sky, chunky mountains, block trees */
+        for (int i = 0; i < 8; i++) draw_rect(0, i * GROUND_Y / 8, SCREEN_W, GROUND_Y / 8 + 1, mix(top, low, i / 7.0f));
+        stars(camera, night_stars, top);
+        block_mountains(camera, 0.12f, 32, 120, 50, FAR(t->hills, 0.45f), FAR(lighter(t->hills, 0.3f), 0.45f));
+        block_mountains(camera, 0.3f, 24, 56, 26, hills, lighter(hills, 0.25f));
+        block_trees(camera, 0.55f, 230, scenery_tint(t->ground), scenery_tint(darker(t->ground, 0.5f)));
+        break;
+    }
+    case SCENE_COMPUTER: {
+        /* Demo-era raster bars over dithered mountains */
+        sky_bands(t->sky_top, t->sky_bottom);
+        raster_bars(t->accent, t->hills);
+        dither_range(camera, 0.1f, 220, 170, 50, mix(t->hills, t->sky_bottom, 0.5f), t->sky_top);
+        dither_range(camera, 0.3f, 150, 90, 40, t->hills, darker(t->hills, 0.45f));
+        break;
+    }
+    case SCENE_VECTOR: {
+        /* Black, with mountains and a moon drawn as glowing lines */
+        draw_rect(0, 0, SCREEN_W, GROUND_Y, t->sky_top);
+        star_field(camera * 0.5f);
+        int mx = 470 - (int)(camera * 0.02f) % 60;
+        for (int a = 0; a < 90; a++) {
+            float u = a * 6.2831853f / 90.0f;
+            draw_rect(mx + (int)(40 * cosf(u)), 120 + (int)(40 * sinf(u)), 3, 3, mix(t->hills, 0, 0.4f));
+        }
+        vector_range(camera, 0.1f, 200, 160, 60, mix(t->hills, 0, 0.55f));
+        vector_range(camera, 0.3f, 130, 80, 40, t->hills);
+        break;
+    }
+    case SCENE_SPACE: {
+        /* Stars at three depths, a ringed planet, drifting rocks */
+        sky_bands(t->sky_top, t->sky_bottom);
+        star_field(camera);
+        ringed_planet(420 - (int)(camera * 0.02f) % 80, 130, 52, t->hills, t->accent);
+        fill_ellipse(120 - (int)(camera * 0.04f) % 60, 70, 14, 14, mix(t->accent, t->sky_top, 0.3f));
+        asteroids(camera, 0.3f, mix(t->ground, t->sky_bottom, 0.2f));
+        break;
+    }
+    case SCENE_FANTASY: {
+        /* Big chunky pixels in a small fixed palette */
+        draw_rect(0, 0, SCREEN_W, GROUND_Y / 2, t->sky_top);
+        draw_rect(0, GROUND_Y / 2, SCREEN_W, GROUND_Y - GROUND_Y / 2, t->sky_bottom);
+        for (int x = 0; x < SCREEN_W; x += 16) draw_rect(x, GROUND_Y / 2 - 8, 8, 8, t->sky_bottom);
+        chunky_clouds(camera, 0xFFF1E8);
+        chunky_hills(camera, 0.15f, 120, 40, mix(t->hills, t->sky_top, 0.5f), mix(t->hills, t->sky_top, 0.3f));
+        chunky_hills(camera, 0.3f, 56, 20, darker(t->hills, 0.35f), t->hills);
+        chunky_trees(camera, 0.55f, 200, t->hills, darker(t->hills, 0.3f), t->ground);
         break;
     }
     default: {
@@ -701,6 +940,70 @@ void scenery_ground(const Theme *t, int x0, int x1, float camera)
         }
         span(clip0, GROUND_Y, full, 3, t->accent);
         span(clip0, GROUND_Y + 3, full, 2, mix(g, t->accent, 0.4f));
+        break;
+    }
+    case SCENE_ATARI: {
+        /* flat ground, one bright stripe on top, wide scanline stripes */
+        span(clip0, GROUND_Y, full, 8, scenery_tint(t->accent));
+        span(clip0, GROUND_Y + 8, full, 4, OUTLINE);
+        for (int y = GROUND_Y + 24; y < SCREEN_H; y += 16) span(clip0, y, full, 6, gd);
+        break;
+    }
+    case SCENE_COMPUTER: {
+        /* staggered 8x8 cells, like character-mode graphics */
+        for (int row = 0; row * 8 < deep - 8; row++) {
+            int y = GROUND_Y + 8 + row * 8;
+            EACH_TILE(16, cam, x, k) {
+                if (hash(k * 13 + row) % 3u == 0) span(x + (row % 2) * 8, y, 8, 8, gd);
+            }
+        }
+        span(clip0, GROUND_Y, full, 6, t->accent);
+        span(clip0, GROUND_Y + 6, full, 2, OUTLINE);
+        break;
+    }
+    case SCENE_VECTOR: {
+        /* a line grid running off to the horizon */
+        static const int rows[] = {10, 22, 38, 58};
+        span(clip0, GROUND_Y, full, 2, t->accent);
+        for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++) span(clip0, GROUND_Y + rows[r], full, 1, mix(t->accent, 0, 0.5f));
+        int vx = SCREEN_W / 2, vy = GROUND_Y - 80;
+        EACH_TILE(80, cam, xt, k) {
+            (void)k;
+            for (int y = GROUND_Y; y < SCREEN_H; y += 2) {
+                float u = (float)(y - vy) / (float)(GROUND_Y - vy);
+                span(vx + (int)((xt - vx) * u), y, 1, 2, mix(t->accent, 0, 0.5f));
+            }
+        }
+        break;
+    }
+    case SCENE_SPACE: {
+        /* metal deck plates with rivets */
+        Color hi = lighter(g, 0.3f), seam = darker(g, 0.4f);
+        span(clip0, GROUND_Y, full, 4, hi);
+        span(clip0, GROUND_Y + 4, full, 2, OUTLINE);
+        span(clip0, GROUND_Y + 10, full, 3, t->accent);
+        for (int row = 0; row * 28 < deep - 16; row++) {
+            int y = GROUND_Y + 16 + row * 28;
+            span(clip0, y, full, 2, seam);
+            EACH_TILE(64, cam, x, k) {
+                (void)k;
+                int ox = (row % 2) * 32;
+                span(x + ox, y, 2, 28, seam);
+                span(x + ox + 6, y + 6, 3, 3, hi);
+                span(x + ox + 54, y + 6, 3, 3, hi);
+            }
+        }
+        break;
+    }
+    case SCENE_FANTASY: {
+        /* 8x8 tiles: grass on top, speckled earth */
+        span(clip0, GROUND_Y, full, 8, t->hills);
+        span(clip0, GROUND_Y + 8, full, 8, darker(t->hills, 0.35f));
+        for (int row = 0; row * 8 < deep - 16; row++) {
+            EACH_TILE(8, cam, x, k) {
+                if (hash(k * 31 + row * 7) % 5u == 0) span(x, GROUND_Y + 16 + row * 8, 8, 8, gd);
+            }
+        }
         break;
     }
     default: {

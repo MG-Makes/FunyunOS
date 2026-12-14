@@ -287,6 +287,26 @@ static int compare_games(const void *a, const void *b)
     return r ? r : strcmp(x->path, y->path);
 }
 
+/* Onion's labels are cut short to fit its menu. Signs have room for the
+ * full name. Labels a user changed are left alone. */
+static const char *full_name(const char *label)
+{
+    static const char *names[][2] = {
+        {"ColecoVis", "ColecoVision"}, {"FairChanF", "Channel F"}, {"IntelliVis", "Intellivision"},
+        {"SufamTrbo", "Sufami Turbo"}, {"Supervis.", "Supervision"}, {"WndrSwan", "WonderSwan"},
+        {"ZXSpect", "ZX Spectrum"}, {"Amst CPC", "Amstrad CPC"}, {"NG Pocket", "Neo Geo Pocket"},
+        {"Sega MS", "Master System"}, {"SuperGfx", "SuperGrafx"}, {"TG-16", "TurboGrafx-16"},
+        {"TG-CD", "TurboGrafx-CD"}, {"GameWatch", "Game & Watch"}, {"Pokemini", "Pokemon Mini"},
+        {"VirtualBoy", "Virtual Boy"}, {"BS-X", "Satellaview"}, {"NeoGeo", "Neo Geo"},
+        {"NeoGeo CD", "Neo Geo CD"}, {"VideoPac", "Videopac"}, {"SGB", "Super Game Boy"},
+        {"FDS", "Famicom Disk System"}, {"PSX", "PlayStation"}, {"NDS", "Nintendo DS"},
+        {"GB", "Game Boy"}, {"GBC", "Game Boy Color"}, {"GBA", "Game Boy Advance"},
+    };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(label, names[i][0])) return names[i][1];
+    return label;
+}
+
 static int load_console(const char *root, const char *id, Console *c)
 {
     char emu[PATH_MAX_LEN], cfg[PATH_MAX_LEN];
@@ -308,6 +328,7 @@ static int load_console(const char *root, const char *id, Console *c)
     memset(c, 0, sizeof *c);
     snprintf(c->id, sizeof c->id, "%s", id);
     snprintf(c->label, sizeof c->label, "%s", *label ? label : id);
+    snprintf(c->name, sizeof c->name, "%s", full_name(c->label));
     char buf[PATH_MAX_LEN];
     resolve(emu, launch, buf, sizeof buf); c->launch = dup(buf);
     resolve(emu, rompath, buf, sizeof buf); c->rompath = dup(buf);
@@ -343,7 +364,7 @@ static void free_console(Console *c)
 
 static int compare_consoles(const void *a, const void *b)
 {
-    return strcasecmp(((const Console *)a)->label, ((const Console *)b)->label);
+    return strcasecmp(((const Console *)a)->name, ((const Console *)b)->name);
 }
 
 void library_load(Library *lib, const char *root)
