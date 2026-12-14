@@ -335,6 +335,18 @@ static int load_console(const char *root, const char *id, Console *c)
     resolve(emu, imgpath, buf, sizeof buf); c->imgpath = dup(buf);
     c->extlist = dup(ext);
 
+    /* Only real consoles: Onion's Search lives in Emu/ too, but its
+     * "games" are in App/Search. */
+    char roms[PATH_MAX_LEN];
+    snprintf(roms, sizeof roms, "%s/Roms/", root);
+    if (strncmp(c->rompath, roms, strlen(roms))) {
+        free(c->launch);
+        free(c->rompath);
+        free(c->imgpath);
+        free(c->extlist);
+        return 0;
+    }
+
     Aliases al = {0};
     load_aliases(c->rompath, &al);
     GameList gl = {0};
@@ -433,20 +445,29 @@ static int load_list(Library *lib, const char *root, const char *file, const cha
     }
     if (!text) return 0;
     int count = 0;
-    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
+    /* one line at a time (not strtok: resolve() below uses it) */
+    for (char *line = text, *end; line && *line; line = end ? end + 1 : NULL) {
+        end = strchr(line, '\n');
+        if (end) *end = 0;
         char label[512], rom[PATH_MAX_LEN], img[PATH_MAX_LEN], launch[PATH_MAX_LEN];
         if (!json_string(line, "label", label, sizeof label)) continue;
         if (!json_string(line, "rompath", rom, sizeof rom)) continue;
         if (!json_string(line, "launch", launch, sizeof launch)) continue;
         bool has_img = json_string(line, "imgpath", img, sizeof img);
+        /* "launch.sh:rom" when the game has its own launch script (Onion's
+         * runtime.sh splits it the same way) */
+        char *colon = strchr(rom, ':');
+        if (colon) memmove(rom, colon + 1, strlen(colon + 1) + 1);
+        /* Onion writes "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/x.gba": take out
+         * the ".." so it matches the library's paths */
         char fixed[PATH_MAX_LEN];
         if (!strncmp(rom, SDCARD "/", strlen(SDCARD) + 1)) {
             snprintf(fixed, sizeof fixed, "%s%s", root, rom + strlen(SDCARD));
-            snprintf(rom, sizeof rom, "%s", fixed);
+            resolve(".", fixed, rom, sizeof rom);
         }
         if (has_img && !strncmp(img, SDCARD "/", strlen(SDCARD) + 1)) {
             snprintf(fixed, sizeof fixed, "%s%s", root, img + strlen(SDCARD));
-            snprintf(img, sizeof img, "%s", fixed);
+            resolve(".", fixed, img, sizeof img);
         }
         int con, game;
         find_game(lib, rom, &con, &game);

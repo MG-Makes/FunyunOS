@@ -132,14 +132,20 @@ const Glyph *font_glyph(unsigned char c)
     return &table[c - 32];
 }
 
-/* Walks a UTF-8 string one character at a time. Anything outside plain
- * ASCII shows as '?'. */
+/* Walks a UTF-8 string one character at a time. Accented Latin letters
+ * show as the plain letter ("Pokémon" -> "Pokemon"); anything else outside
+ * plain ASCII shows as '?'. */
 const char *font_next(const char *s, unsigned char *out)
 {
     unsigned char c = (unsigned char)*s++;
     if (c >= 0x80) {
+        /* U+00C0..U+00FF is 0xC3 0x80..0xBF */
+        static const char LATIN1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPs"
+                                     "aaaaaaaceeeeiiiidnooooo/ouuuuypy";
+        unsigned char next = (unsigned char)*s;
+        int code = c == 0xC3 && (next & 0xC0) == 0x80 ? 0x40 + (next & 0x3F) : -1;
         while (((unsigned char)*s & 0xC0) == 0x80) s++;
-        c = '?';
+        c = code >= 0 ? (unsigned char)LATIN1[code - 0x40] : '?';
     }
     *out = c;
     return s;

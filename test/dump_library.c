@@ -25,6 +25,13 @@ int main(int argc, char **argv)
         const Recent *r = &lib.recents[i];
         printf("  %s  (console %d, game %d)\n", r->label, r->console, r->game);
     }
+    int matched = 0;
+    for (int i = 0; i < lib.favorite_count; i++) matched += lib.favorites[i].console >= 0;
+    printf("Favorites: %d, %d found in the library\n", lib.favorite_count, matched);
+    printf("Games: %d. Played: %d, %ld minutes in all. Play data: %s\n", lib.games, lib.played,
+           lib.play_time / 60, lib.has_play_data ? "yes" : "no");
+    if (lib.most_console >= 0)
+        printf("Most played: %s\n", lib.consoles[lib.most_console].games[lib.most_game].name);
     library_free(&lib);
     return 0;
 }

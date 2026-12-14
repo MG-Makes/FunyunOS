@@ -181,6 +181,20 @@ static void finish(Level *lv)
     lv->asking = false;
 }
 
+/* A folder's name for doors and titles, without a last " (...)", which
+ * usually repeats the console: "All but the Best (SNES)" -> "All but the
+ * Best". Nested folders keep only their own name. */
+static void folder_label(const char *folder, char *out, size_t size)
+{
+    const char *slash = strrchr(folder, '/');
+    snprintf(out, size, "%s", slash ? slash + 1 : folder);
+    size_t n = strlen(out);
+    if (n > 2 && out[n - 1] == ')') {
+        char *open = strrchr(out, '(');
+        if (open && open > out + 1 && open[-1] == ' ') open[-1] = 0;
+    }
+}
+
 /* The first part of a folder path: "TinyBest/Action" -> "TinyBest". */
 static void top_folder(const char *folder, char *out, size_t size)
 {
@@ -316,7 +330,11 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     lv->folder = folder ? dup(folder) : NULL;
     snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     lv->theme = folder ? cave_theme(theme_for(c->id)) : theme_for(c->id);
-    if (folder) snprintf(lv->title, sizeof lv->title, "%s / %s", c->name, folder);
+    if (folder) {
+        char name[128];
+        folder_label(folder, name, sizeof name);
+        snprintf(lv->title, sizeof lv->title, "%s / %s", c->name, name);
+    }
     else snprintf(lv->title, sizeof lv->title, "%s", c->name);
 
     /* Which games live in this level, and which subfolders get doors. */
@@ -385,7 +403,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     for (int k = 0; k < folder_count; k++) {
         Spot *d = add_spot(lv, SPOT_DOOR, x);
         d->folder = dup(folders[k]);
-        snprintf(d->label, sizeof d->label, "%s", folders[k]);
+        folder_label(folders[k], d->label, sizeof d->label);
         d->count = folder_counts[k];
         x += 190;
     }

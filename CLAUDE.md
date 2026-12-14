@@ -85,7 +85,16 @@ Repos: `OnionUI/Onion` (main), `Amiga500/Onion` (RedOnion). Main loop: `static/b
 5. Build for the device, copy to SD card, test on the MM+.
 6. Publish on my GitHub. Decided: **public** repo. Still to confirm: repo name `FunyunOS` and the GPL-3.0 license.
 
+## My real card (read Dec 14, read-only)
+- 12 consoles with emulators installed (GB, GBA, GBC, GG, MD, NEOGEO, FC, NDS, PICO, PORTS, SEGACD, SFC), **5,442 games**, far more than the 1,000 we planned for. NES has 1,201.
+- Mostly TinyBest-style: a few "best" games loose in each console folder and the rest in subfolders such as "All but the Best (SNES)" (593 games), "Translations (SNES)", "Hacks (NES)". So most games are in caves. Door labels drop the last " (...)", which repeats the console.
+- `Roms/` also holds ARCADE, FDS, GW and MS with no `Emu/` config (emulators not installed); Onion's menu hides them, and so do we.
+- `Emu/SEARCH` is Onion's Search app, not a console; skipped because its rompath isn't under `Roms/`.
+- Recents are in `recentlist-hidden.json` and use `/mnt/SDCARD/Emu/<id>/../../Roms/...` paths, sometimes `<launch.sh>:<rom>`; both are handled. We write recents the same way. Favorites file is empty. Play data: 66 games played, about 284 hours.
+- Startup app is 0 (MainUI). `bin/adv/run_advmenu.sh` exists.
+- Reading the whole card on the Mac through a card reader took about 6 s cold. On the device this needs measuring.
+
 ## Open questions for me
 - Project name: **FunyunOS** (a pun on Funyuns and Onion OS. It is an app, not firmware, so the README must say it runs on top of Onion; don't use their logo, packaging or lettering). Confirm the repo name before creating it on GitHub.
-- Exact Onion version on my device.
+- Onion version on my device: **v4.3.1-1** (read from the card Dec 14).
 - Button mapping sign-off.

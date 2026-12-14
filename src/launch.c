@@ -27,12 +27,23 @@ static void json_escape(const char *s, char *out, size_t size)
     out[n] = 0;
 }
 
+/* Onion writes recents as "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/x.gba";
+ * writing the same keeps one entry per game when both add it. */
+static void onion_path(const Console *c, const char *path, char *out, size_t size)
+{
+    if (!strncmp(path, SDCARD "/Roms/", strlen(SDCARD "/Roms/")))
+        snprintf(out, size, SDCARD "/Emu/%s/../..%s", c->id, path + strlen(SDCARD));
+    else snprintf(out, size, "%s", path);
+}
+
 void launch_recent_entry(const Console *c, const Game *g, char *out, size_t size)
 {
-    char label[512], rom[1024], img[1024], launch[1024];
+    char label[512], rom[1024], img[1024], launch[1024], buf[1024];
     json_escape(g->name, label, sizeof label);
-    json_escape(g->path, rom, sizeof rom);
-    json_escape(g->img, img, sizeof img);
+    onion_path(c, g->path, buf, sizeof buf);
+    json_escape(buf, rom, sizeof rom);
+    onion_path(c, g->img, buf, sizeof buf);
+    json_escape(buf, img, sizeof img);
     json_escape(c->launch, launch, sizeof launch);
     struct stat st;
     if (stat(g->img, &st) == 0) {
