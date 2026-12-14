@@ -4,6 +4,7 @@
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,7 +27,14 @@ struct Text { SDL_Surface *s; };
 
 static SDL_Surface *screen; /* everything draws here */
 #ifndef __EMSCRIPTEN__
-static SDL_Surface *video;  /* the real screen; screen is copied to it each frame, as Onion's apps do */
+/* On the Miyoo, screen is in normal memory, where drawing is fast. Each
+ * frame it is copied to hw, and hw to the real screen, as Onion's apps do:
+ * copies between graphics-memory surfaces go through the Miyoo's graphics
+ * chip, which turns them 180 degrees to match how the panel is mounted.
+ * Text and pictures stay in normal memory too; the chip turned them upside
+ * down and drew see-through pixels black. */
+static SDL_Surface *hw;
+static SDL_Surface *video;
 #endif
 static Uint32 start_ticks;
 
@@ -67,7 +75,9 @@ bool platform_init(const char *title)
 #else
     video = SDL_SetVideoMode(SCREEN_W, SCREEN_H, 32, SDL_HWSURFACE);
     if (!video) return false;
-    screen = SDL_CreateRGBSurface(SDL_HWSURFACE, SCREEN_W, SCREEN_H, 32, 0, 0, 0, 0);
+    hw = SDL_CreateRGBSurface(SDL_HWSURFACE, SCREEN_W, SCREEN_H, 32, 0, 0, 0, 0);
+    screen = SDL_CreateRGBSurface(SDL_SWSURFACE, SCREEN_W, SCREEN_H, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0);
+    if (!hw) return false;
     SDL_ShowCursor(SDL_DISABLE);
 #endif
     if (!screen) return false;
@@ -111,10 +121,19 @@ void platform_run(bool (*frame)(float dt))
     emscripten_set_main_loop(web_frame, 0, 1); /* 0 = browser's own frame rate */
 #else
     const Uint32 frame_ms = 1000 / 60;
+    Uint32 busy = 0, slowest = 0, frames = 0;
     for (;;) {
         Uint32 begin = SDL_GetTicks();
         if (!frame_fn(next_dt())) break;
         Uint32 spent = SDL_GetTicks() - begin;
+        /* every 5 s, to the log: how long a frame takes (16 ms is 60 a second) */
+        busy += spent;
+        if (spent > slowest) slowest = spent;
+        if (++frames == 300) {
+            printf("frames: %.1f ms on average, slowest %u ms\n", busy / 300.0, slowest);
+            fflush(stdout);
+            busy = slowest = frames = 0;
+        }
         if (spent < frame_ms) SDL_Delay(frame_ms - spent);
     }
 #endif
@@ -279,8 +298,10 @@ static void blend_rect(int x, int y, int w, int h, Color c)
 #define SNAP_DOWN(v) ((v) & ~1)
 #define SNAP_UP(v) (((v) + 1) & ~1)
 
+long rect_count, blit_count;
 void draw_rect(int x, int y, int w, int h, Color c)
 {
+    rect_count++;
     if (w <= 0 || h <= 0) return;
     {
         int x1 = SNAP_UP(x + w), y1 = SNAP_UP(y + h);
@@ -306,6 +327,7 @@ void draw_frame(int x, int y, int w, int h, int t, Color c)
 
 static void blit(SDL_Surface *s, int x, int y)
 {
+    blit_count++;
     if (!s) return;
     x = SNAP_DOWN(x); y = SNAP_DOWN(y);
     if (x + s->w <= 0 || y + s->h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
@@ -318,8 +340,9 @@ Image *image_load(const char *path)
     SDL_Surface *s = IMG_Load(path);
     if (!s) return NULL;
 #ifndef __EMSCRIPTEN__
-    /* Convert once to the screen's format so drawing it every frame is fast. */
-    SDL_Surface *fast = SDL_DisplayFormat(s);
+    /* Convert once to the screen's format so drawing it every frame is a
+     * plain copy (in normal memory: see hw above). */
+    SDL_Surface *fast = SDL_ConvertSurface(s, screen->format, SDL_SWSURFACE);
     if (fast) { SDL_FreeSurface(s); s = fast; }
 #endif
     Image *img = malloc(sizeof *img);
@@ -383,7 +406,7 @@ Image *image_load_fit(const char *path, int max_w, int max_h)
     SDL_UnlockSurface(src);
     SDL_FreeSurface(src);
 #ifndef __EMSCRIPTEN__
-    SDL_Surface *fast = SDL_DisplayFormat(dst);
+    SDL_Surface *fast = SDL_ConvertSurface(dst, screen->format, SDL_SWSURFACE);
     if (fast) { SDL_FreeSurface(dst); dst = fast; }
 #endif
     img->s = dst;
@@ -456,9 +479,7 @@ Text *text_render(const char *s, FontSize size, Color c)
     }
     SDL_UnlockSurface(surf);
 #ifndef __EMSCRIPTEN__
-    SDL_SetAlpha(surf, SDL_SRCALPHA, 255);
-    SDL_Surface *fast = SDL_DisplayFormatAlpha(surf);
-    if (fast) { SDL_FreeSurface(surf); surf = fast; }
+    SDL_SetAlpha(surf, SDL_SRCALPHA, 255); /* stays in normal memory: see hw above */
 #endif
     Text *t = malloc(sizeof *t);
     t->s = surf;
@@ -488,7 +509,8 @@ void platform_present(void)
 #ifdef __EMSCRIPTEN__
     SDL_Flip(screen);
 #else
-    SDL_BlitSurface(screen, NULL, video, NULL);
+    SDL_BlitSurface(screen, NULL, hw, NULL);
+    SDL_BlitSurface(hw, NULL, video, NULL);
     SDL_Flip(video);
 #endif
 }

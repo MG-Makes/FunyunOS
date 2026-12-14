@@ -20,12 +20,21 @@ sysdir=/mnt/SDCARD/.tmp_update
 # Apps list, Onion's shell is still reading the old one.
 rm -f "$sysdir/cmd_to_run.sh"
 
+# Back from a game FunyunOS started: open in front of it. Turned on or
+# opened from Apps: open in the overworld. (/tmp is empty after a restart.)
+back=""
+if [ -f /tmp/funyunos_played ]; then
+    back="--back"
+    rm -f /tmp/funyunos_played
+fi
+
 cd "$appdir"
-./funyunos > "$appdir/log.txt" 2>&1
+./funyunos $back > "$appdir/log.txt" 2>&1
 picked=$?
 
 if [ $picked -eq 0 ] && [ -f "$sysdir/cmd_to_run.sh" ]; then
     touch /tmp/quick_switch
+    touch /tmp/funyunos_played
     # Come back after the game, but only when this file stands in for
     # AdvanceMENU; otherwise Onion would open AdvanceMENU itself.
     [ -f /tmp/funyunos_return ] && touch /tmp/run_advmenu

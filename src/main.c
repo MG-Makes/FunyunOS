@@ -501,7 +501,10 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_frames(int frames, int held_mask)
         prev = in;
         step(&in, 1.0f / 60.0f);
     }
+    extern long rect_count, blit_count;
+    rect_count = blit_count = 0;
     draw();
+    printf("DRAW rects=%ld blits=%ld\n", rect_count, blit_count);
     const Level *lv = top();
     printf("TEST depth=%d level=%s x=%.0f y=%.0f vx=%.0f ground=%d focus=%d searching=%d hits=%d "
            "picked=%d time=%.1f\n",
@@ -523,20 +526,26 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_search(const char *q)
 }
 #endif
 
-int main(void)
+int main(int argc, char **argv)
 {
+    /* run.sh passes --back after a game: start in front of that game.
+     * Otherwise (turned on, opened from Apps) start in the overworld. */
+    bool back = argc > 1 && !strcmp(argv[1], "--back");
     if (!platform_init("FunyunOS")) {
         fprintf(stderr, "Could not start graphics\n");
         return 1;
     }
+    double load_start = platform_time();
     library_load(&lib, SDCARD);
+    printf("FunyunOS: read the card in %.2f s\n", platform_time() - load_start);
+    fflush(stdout);
     srand((unsigned)time(NULL));
     printf("FunyunOS: %d consoles, %d games, %d recent, %d favorites, %d played, %ld minutes played\n",
            lib.count, lib.games, lib.recent_count, lib.favorite_count, lib.played, lib.play_time / 60);
     if (lib.count > 0) {
         level_build_hub(&levels[0], &lib);
         depth = 1;
-        restore_state();
+        if (back) restore_state();
     }
 
     platform_run(frame);

@@ -179,6 +179,7 @@ static void finish(Level *lv)
     lv->exit_t = -1;
     lv->die_t = -1;
     lv->asking = false;
+    lv->card_spot = -1;
 }
 
 /* A folder's name for doors and titles, without a last " (...)", which
@@ -489,8 +490,11 @@ void level_build_favorites(Level *lv, const Library *lib)
     finish(lv);
 }
 
+static void card_close(Level *lv);
+
 void level_free(Level *lv)
 {
+    card_close(lv);
     for (int i = 0; i < lv->spot_count; i++) {
         image_free(lv->spots[i].art);
         text_free(lv->spots[i].title);
@@ -655,10 +659,23 @@ static void pick_random(Level *lv)
     }
 }
 
+static void card_open(Level *lv, int spot);
+
 Action level_update(Level *lv, const Input *in, float dt)
 {
     if (fabsf(lv->player.vx) > 1 || !lv->player.on_ground) lv->still_t = 0;
     else if (lv->still_t < 100) lv->still_t += dt;
+
+    /* the big panel: open once stopped at a game, closed on stepping off */
+    int want = -1;
+    if (lv->focus >= 0 && lv->spots[lv->focus].kind == SPOT_GAME && lv->still_t > 0.12f &&
+        lv->exit_t < 0 && !lv->asking)
+        want = lv->focus;
+    if (want != lv->card_spot) {
+        card_close(lv);
+        if (want >= 0) card_open(lv, want);
+    }
+    if (lv->card_spot >= 0 && lv->card_t < 1) lv->card_t = fminf(1, lv->card_t + dt / 0.15f);
     Action act = {ACT_NONE, -1};
     Player *p = &lv->player;
 
@@ -1418,13 +1435,14 @@ static void make_titles(Spot *s, const char *name, int max_w)
 static void manage_assets(Level *lv)
 {
     float cam = lv->player.camera;
+    int loads = 0; /* box art loads this frame: one at most, so running stays smooth */
     for (int i = 0; i < lv->spot_count; i++) {
         Spot *s = &lv->spots[i];
         if (s->kind != SPOT_GAME) continue;
         float x = (float)s->x;
         if (x >= cam - 500 && x <= cam + SCREEN_W + 500) {
             const Game *g = spot_game(lv, s);
-            if (!s->art && !s->art_missing) {
+            if (!s->art && !s->art_missing && loads++ == 0) {
                 s->art = image_load_fit(g->img, ART_W, ART_H);
                 if (!s->art) s->art_missing = true;
             }
@@ -1498,7 +1516,9 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
     if (fav) icon_draw(ICON_STAR, ix - 9, iy - 2, 2);
 
-    if (focused) {
+    if (focused && lv->card_spot == lv->focus) {
+        /* the big panel shows it */
+    } else if (focused) {
         const Game *g = spot_game(lv, s);
         char sub[64] = "", played[24] = "";
         if (g->play_time > 0) fmt_time(g->play_time, played, sizeof played);
@@ -1508,8 +1528,9 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         else if (played[0]) snprintf(sub, sizeof sub, "Played %s", played);
         /* above the row of small names, so the neighbours' names stay readable */
         ribbon_set(sx, iy - 40, g->name, sub);
-    } else if (s->title) {
-        /* plain outlined text, no plate, so a row of games stays calm */
+    } else if (s->title && lv->card_spot < 0) {
+        /* plain outlined text, no plate, so a row of games stays calm
+         * (hidden while the big panel is open over them) */
         int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0, th = text_h(s->title);
         int h = s->title2 ? th * 2 - 6 : th;
         int ty = iy - h - 8;
@@ -1520,6 +1541,168 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         fill_ellipse(ix + iw - 2, iy + 2, 6, 6, OUTLINE);
         fill_ellipse(ix + iw - 2, iy + 2, 4, 4, 0xD05A9A);
     }
+}
+
+/* ---- the big game panel ---------------------------------------------------- */
+
+#define CARD_X 16
+#define CARD_Y 48
+#define CARD_W (SCREEN_W - 32)
+#define CARD_H 188
+#define CARD_ART_W 132
+#define CARD_ART_H 160
+#define CARD_TEXT_X (CARD_X + CARD_ART_W + 32)
+#define CARD_TEXT_W (CARD_X + CARD_W - 16 - CARD_TEXT_X)
+
+/* Breaks a name into lines of at most max_w at this size. Returns how many
+ * lines it made (up to max_lines), or 0 if a word alone is too wide or it
+ * needs more lines. */
+static int wrap_lines(const char *s, FontSize size, Color c, int max_w, Text **out, int max_lines)
+{
+    char line[160] = "", word[160];
+    int n = 0;
+    const char *p = s;
+    while (*p) {
+        while (*p == ' ') p++;
+        int len = 0;
+        while (p[len] && p[len] != ' ') len++;
+        if (!len) break;
+        snprintf(word, sizeof word, "%.*s", len, p);
+        p += len;
+        char test[320];
+        snprintf(test, sizeof test, "%s%s%s", line, line[0] ? " " : "", word);
+        Text *t = text_render(test, size, c);
+        if (t && text_w(t) <= max_w) {
+            snprintf(line, sizeof line, "%s", test);
+            text_free(t);
+            continue;
+        }
+        text_free(t);
+        if (!line[0] || n == max_lines - 1) { while (n > 0) text_free(out[--n]); return 0; }
+        out[n++] = text_render(line, size, c);
+        snprintf(line, sizeof line, "%s", word);
+    }
+    if (line[0]) {
+        Text *t = text_render(line, size, c);
+        if (!t || text_w(t) > max_w || n == max_lines) { text_free(t); while (n > 0) text_free(out[--n]); return 0; }
+        out[n++] = t;
+    }
+    return n;
+}
+
+static void card_close(Level *lv)
+{
+    image_free(lv->card_art);
+    lv->card_art = NULL;
+    for (int i = 0; i < 8; i++) {
+        text_free(lv->card_lines[i]);
+        lv->card_lines[i] = NULL;
+    }
+    lv->card_spot = -1;
+    lv->card_t = 0;
+}
+
+/* Lines: 0 console, 1-3 the name, 4 play time, 5 where it lives, 6 marks */
+static void card_open(Level *lv, int spot)
+{
+    const Spot *s = &lv->spots[spot];
+    const Game *g = spot_game(lv, s);
+    const Console *c = &lv->lib->consoles[s->console];
+    lv->card_spot = spot;
+    lv->card_t = 0;
+    lv->card_art = image_load_fit(g->img, CARD_ART_W, CARD_ART_H);
+
+    lv->card_lines[0] = text_render(c->name, FONT_SMALL, GOLD_LIGHT);
+    Text *name[3] = {0};
+    int n = wrap_lines(g->name, FONT_LARGE, CREAM, CARD_TEXT_W, name, 2);
+    if (!n) n = wrap_lines(g->name, FONT_SMALL, CREAM, CARD_TEXT_W, name, 3);
+    if (!n) { name[0] = fit_text(g->name, FONT_SMALL, CREAM, CARD_TEXT_W); n = 1; }
+    for (int i = 0; i < n; i++) lv->card_lines[1 + i] = name[i];
+
+    char buf[200];
+    if (g->play_time > 0) {
+        char t[24];
+        fmt_time(g->play_time, t, sizeof t);
+        snprintf(buf, sizeof buf, "Played %s", t);
+    } else {
+        snprintf(buf, sizeof buf, "Not played yet");
+    }
+    lv->card_lines[4] = text_render(buf, FONT_SMALL, CREAM);
+    if (g->folder) {
+        char f[128];
+        folder_label(g->folder, f, sizeof f);
+        snprintf(buf, sizeof buf, "In %s", f);
+        lv->card_lines[5] = fit_text(buf, FONT_SMALL, 0xC8BEDA, CARD_TEXT_W - 30);
+    }
+    bool recent = is_recent(lv->lib, s->console, s->game);
+    if (g->favorite || recent) {
+        snprintf(buf, sizeof buf, "%s%s%s", g->favorite ? "Favorite" : "", g->favorite && recent ? ", " : "",
+                 recent ? "Played recently" : "");
+        lv->card_lines[6] = text_render(buf, FONT_SMALL, GOLD_LIGHT);
+    }
+}
+
+static void draw_card(const Level *lv)
+{
+    if (lv->card_spot < 0) return;
+    const Spot *s = &lv->spots[lv->card_spot];
+    const Console *c = &lv->lib->consoles[s->console];
+    float k = lv->card_t;
+    int y = CARD_Y - (int)((1 - k) * (1 - k) * 24);
+
+    /* panel: dark outline, plum, a gold strip on top */
+    fill_round_rect(CARD_X - 2, y - 2, CARD_W + 4, CARD_H + 4, 8, OUTLINE);
+    fill_round_rect(CARD_X, y, CARD_W, CARD_H, 6, PANEL);
+    draw_rect(CARD_X + 6, y, CARD_W - 12, 4, spot_game(lv, s)->favorite ? GOLD_LIGHT : GOLD);
+
+    /* box art, big, in a frame */
+    int aw = lv->card_art ? image_w(lv->card_art) : CARD_ART_W - 20;
+    int ah = lv->card_art ? image_h(lv->card_art) : CARD_ART_H - 20;
+    int ax = CARD_X + 16 + (CARD_ART_W - aw) / 2, ay = y + 14 + (CARD_ART_H - ah) / 2;
+    fill_round_rect(ax - 6, ay - 6, aw + 12, ah + 12, 5, OUTLINE);
+    fill_round_rect(ax - 4, ay - 4, aw + 8, ah + 8, 4, GOLD);
+    if (lv->card_art) {
+        draw_image(lv->card_art, ax, ay);
+    } else {
+        Theme t = theme_for(c->id);
+        draw_rect(ax, ay, aw, ah, t.sky_top);
+        draw_rect(ax, ay + ah - 30, aw, 30, t.ground);
+        console_icon_draw(c->id, ax + aw / 2, ay + ah - 34, 2.0f);
+    }
+
+    /* the words */
+    int tx = CARD_TEXT_X, ty = y + 16;
+    if (lv->card_lines[0]) { draw_text(lv->card_lines[0], tx, ty); ty += text_h(lv->card_lines[0]) + 4; }
+    for (int i = 1; i <= 3; i++) {
+        if (!lv->card_lines[i]) continue;
+        draw_text(lv->card_lines[i], tx, ty);
+        ty += text_h(lv->card_lines[i]) - 2;
+    }
+    ty += 10;
+    if (lv->card_lines[4]) {
+        icon_draw(spot_game(lv, s)->play_time > 0 ? ICON_TIME : ICON_PLAYED, tx, ty + text_h(lv->card_lines[4]) / 2, 2);
+        draw_text(lv->card_lines[4], tx + 30, ty);
+        ty += text_h(lv->card_lines[4]) + 4;
+    }
+    if (lv->card_lines[5]) {
+        icon_draw(ICON_GAMES, tx, ty + text_h(lv->card_lines[5]) / 2, 2);
+        draw_text(lv->card_lines[5], tx + 30, ty);
+        ty += text_h(lv->card_lines[5]) + 4;
+    }
+    if (lv->card_lines[6]) {
+        icon_draw(ICON_STAR, tx, ty + text_h(lv->card_lines[6]) / 2, 2);
+        draw_text(lv->card_lines[6], tx + 30, ty);
+    }
+
+    /* how to play it, bottom right */
+    Text *play = text_render("Play", FONT_SMALL, CREAM);
+    int bw = text_w(play), by = y + CARD_H - 20;
+    int bx = CARD_X + CARD_W - 16 - bw;
+    draw_text(play, bx, by - text_h(play) / 2 + 2);
+    bx -= 6;
+    bx -= button_icon("X", 0, -1000); /* width only */
+    button_icon("X", bx, by);
+    text_free(play);
 }
 
 /* ---- drawing: the HUD ------------------------------------------------------ */
@@ -1662,6 +1845,7 @@ void level_draw(Level *lv)
     }
 
     if (!exiting) ribbon_draw();
+    draw_card(lv);
 
     draw_top_left(lv);
     draw_hints(lv);

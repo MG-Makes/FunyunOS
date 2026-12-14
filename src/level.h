@@ -94,6 +94,13 @@ typedef struct {
      * animation first. */
     float exit_t;      /* 0..1 while it plays, otherwise -1 */
     float still_t;     /* seconds the player has stood still, for the button bar */
+
+    /* Stopped at a game: a big panel over the top half of the screen with
+     * its box art and details. Stepping off closes it. */
+    int card_spot;     /* the game it shows, or -1 */
+    float card_t;      /* 0..1 while it opens */
+    Image *card_art;
+    Text *card_lines[8];
     int exit_spot;
     ActionKind exit_act;
     float exit_x0, exit_y0;

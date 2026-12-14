@@ -1,3 +1,5 @@
+#define _DEFAULT_SOURCE /* d_type in directory listings */
+#define _DARWIN_C_SOURCE
 #include "library.h"
 
 #include <ctype.h>
@@ -249,7 +251,9 @@ static void scan_dir(const Console *c, const Aliases *al, const char *dir, const
         char full[PATH_MAX_LEN];
         snprintf(full, sizeof full, "%s/%s", dir, file);
 
-        if (is_dir(full)) {
+        /* the listing says what it is; asking the card per file is slow */
+        bool dir_entry = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && is_dir(full));
+        if (dir_entry) {
             if (!*sub && (!strcmp(file, img_folder) || !strcmp(file, "Imgs"))) continue;
             char subpath[PATH_MAX_LEN];
             snprintf(subpath, sizeof subpath, "%s%s%s", sub, *sub ? "/" : "", file);
