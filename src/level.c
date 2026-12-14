@@ -988,7 +988,15 @@ static bool is_favorites(const Level *lv, const Spot *s)
 
 static DoorStyle style_of(const Level *lv, const Spot *s)
 {
-    if (s->kind == SPOT_HUB) return home_style();
+    if (s->kind == SPOT_HUB) {
+        /* the way back out is the same door you came in by */
+        if (lv->kind == LEVEL_FAVORITES) return favorites_style();
+        if (lv->console >= 0) {
+            const char *id = lv->lib->consoles[lv->console].id;
+            return door_style(id, theme_for(id).accent);
+        }
+        return home_style();
+    }
     if (is_favorites(lv, s)) return favorites_style();
     if (lv->kind == LEVEL_HUB) {
         const char *id = lv->lib->consoles[s->console].id;
