@@ -112,12 +112,13 @@ int button_icon(const char *name, int x, int cy)
     int dir = !strcmp(name, "UP") ? 0 : !strcmp(name, "DOWN") ? 1 : !strcmp(name, "LEFT") ? 2
             : !strcmp(name, "RIGHT") ? 3 : -1;
     if (dir >= 0) {
-        /* a d-pad with one arm lit */
+        /* a d-pad with one arm lit: light grey on a dark outline, so it
+         * stands out on the plum panels */
         int c = x + 10;
         draw_rect(c - 10, cy - 4, 21, 9, OUTLINE);
         draw_rect(c - 4, cy - 10, 9, 21, OUTLINE);
-        draw_rect(c - 8, cy - 2, 17, 5, PANEL_LIGHT);
-        draw_rect(c - 2, cy - 8, 5, 17, PANEL_LIGHT);
+        draw_rect(c - 8, cy - 2, 17, 5, 0xB8AECB);
+        draw_rect(c - 2, cy - 8, 5, 17, 0xB8AECB);
         if (dir == 0) { draw_rect(c - 2, cy - 8, 5, 6, GOLD); }
         if (dir == 1) { draw_rect(c - 2, cy + 3, 5, 6, GOLD); }
         if (dir == 2) { draw_rect(c - 8, cy - 2, 6, 5, GOLD); }
@@ -128,12 +129,15 @@ int button_icon(const char *name, int x, int cy)
     int tw = text_w(t), th = text_h(t);
     bool round = strlen(name) == 1;
     int w = round ? 22 : tw + 10, h = 22;
+    /* a light ring, like the d-pad, so buttons stand out on plum panels */
     if (round) {
         fill_ellipse(x + 11, cy, 12, 12, OUTLINE);
-        fill_ellipse(x + 11, cy, 10, 10, PANEL_LIGHT);
+        fill_ellipse(x + 11, cy, 10, 10, 0xB8AECB);
+        fill_ellipse(x + 11, cy, 8, 8, PANEL_LIGHT);
     } else {
         fill_round_rect(x - 1, cy - h / 2 - 1, w + 2, h + 2, 8, OUTLINE);
-        fill_round_rect(x + 1, cy - h / 2 + 1, w - 2, h - 2, 7, PANEL_LIGHT);
+        fill_round_rect(x + 1, cy - h / 2 + 1, w - 2, h - 2, 7, 0xB8AECB);
+        fill_round_rect(x + 3, cy - h / 2 + 3, w - 6, h - 6, 5, PANEL_LIGHT);
     }
     draw_text(t, x + w / 2 - tw / 2, cy - th / 2 + 2);
     text_free(t);

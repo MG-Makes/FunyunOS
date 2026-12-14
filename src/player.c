@@ -379,14 +379,14 @@ void player_draw(const Player *p, const char *head_id, Color trail_color, int mo
         fill_ellipse((int)f->x - cam, (int)f->y, (int)f->r, (int)(f->r * 0.8f), mix(trail_color, 0xFFFFFF, 0.7f));
     }
 
-    /* Speed trail: five see-through copies, purple right behind, then
+    /* Speed trail: four see-through copies, close together, purple right behind, then
      * pinker and fainter further back */
     if (speed > RUN_TOP * 0.97f && p->warp == WARP_NONE) {
-        static const Color tint[] = {0x8A4AE8, 0xA650E2, 0xC458D8, 0xE268CC, 0xFF78C0};
-        static const int alpha[] = {180, 140, 100, 65, 35};
+        static const Color tint[] = {0x8A4AE8, 0xB054DE, 0xD660D2, 0xFF78C0};
+        static const int alpha[] = {180, 130, 85, 45};
         draw_blend_begin();
-        for (int k = 5; k >= 1; k--) {
-            int idx = (p->trail_head - k * 3 + TRAIL_LEN * 2) % TRAIL_LEN;
+        for (int k = 4; k >= 1; k--) {
+            int idx = (p->trail_head - k + TRAIL_LEN) % TRAIL_LEN;
             Pose ghost = pose;
             ghost.blink = false;
             ghost.mood = MOOD_NORMAL;
