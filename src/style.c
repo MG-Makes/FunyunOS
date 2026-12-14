@@ -40,13 +40,22 @@ void panel(int x, int y, int w, int h, bool lit)
     if (w > 12) draw_rect(x + 5, y + 2, w - 10, 2, PANEL_LIGHT);
 }
 
+/* A small wooden board: the one style for labels on things in the world
+ * (doors, pipes, search, the die), matching the wooden signs. Lit (you're
+ * at it): a gold edge. */
+static void board(int x, int y, int w, int h, bool lit)
+{
+    if (lit) fill_round_rect(x - 4, y - 4, w + 8, h + 8, 7, GOLD);
+    box(x, y, w, h, 4, WOOD);
+}
+
 int plate(const char *s, FontSize size, int cx, int y, bool lit)
 {
     Text *t = text_render(s, size, lit ? GOLD_LIGHT : CREAM);
     if (!t) return 0;
     int w = text_w(t), h = text_h(t);
-    panel(cx - w / 2 - 6, y, w + 12, h + 4, lit);
-    draw_text(t, cx - w / 2, y + 2);
+    board(cx - w / 2 - 8, y, w + 16, h + 4, lit);
+    draw_text(t, cx - w / 2, y + 1);
     text_free(t);
     return h + 8;
 }
@@ -99,7 +108,7 @@ int plate_fit(const char *s, FontSize size, int cx, int y, int max_w, bool lit)
     int w = text_w(t1) > text_w(t2) ? text_w(t1) : text_w(t2), lh = text_h(t1) - 4;
     int h = lh * 2 + 4;
     y -= lh; /* grows upward, so it stays clear of what's on top of the door */
-    panel(cx - w / 2 - 6, y, w + 12, h + 4, lit);
+    board(cx - w / 2 - 8, y, w + 16, h + 4, lit);
     draw_text(t1, cx - text_w(t1) / 2, y + 2);
     draw_text(t2, cx - text_w(t2) / 2, y + 2 + lh);
     text_free(t1);

@@ -11,8 +11,8 @@
 #include "sound.h"
 #include "tuning.h"
 
-#define PIPE_W 62
-#define PIPE_H 56
+#define PIPE_W 72
+#define PIPE_H 70
 #define PIPE_TOP (GROUND_Y - PIPE_H)
 #define STAND_H 56   /* post under each game's box art */
 /* the big game panel opens once you're slower than this (px/s), and grows
@@ -253,11 +253,11 @@ void level_build_hub(Level *lv, const Library *lib)
         Spot *t = add_spot(lv, SPOT_DOOR, x);
         snprintf(t->label, sizeof t->label, "Favorites");
         t->count = favs;
-        x += 180;
+        x += STEP_AFTER_DOOR;
     }
     if (shown > 0) {
         add_small_sign(lv, x, 210, GROUND_Y, "Recent games");
-        x += 260;
+        x += 210 + STEP_AFTER_SIGN;
         /* Each recent game on its own floating island, climbing like stairs */
         int floor_y = GROUND_Y;
         for (int i = 0; i < lib->recent_count; i++) {
@@ -269,19 +269,19 @@ void level_build_hub(Level *lv, const Library *lib)
             s->game = r->game;
             s->y = floor_y;
             add_island(lv, x - 50, x + 50, floor_y);
-            x += 130;
+            x += STEP_ISLAND;
         }
-        x += 100;
+        x += STEP_AFTER_DOOR - STEP_ISLAND;
     }
 
     add_small_sign(lv, x, 170, GROUND_Y, "Consoles");
-    x += 300;
+    x += 170 + STEP_AFTER_SIGN;
     for (int c = 0; c < lib->count; c++) {
         Spot *d = add_spot(lv, SPOT_DOOR, x);
         d->console = c;
         snprintf(d->label, sizeof d->label, "%s", lib->consoles[c].label);
         d->count = lib->consoles[c].count;
-        x += 170;
+        x += STEP_DOOR;
     }
     lv->width = x + 120;
     finish(lv);
@@ -403,17 +403,17 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         Spot *p = add_pipe(lv, x);
         snprintf(p->label, sizeof p->label, "%s", labels[s]);
         entrance_pipe[s] = lv->spot_count - 1;
-        x += 110;
+        x += STEP_PIPE;
     }
-    if (folder_count) x += 80;
+    if (folder_count) x += STEP_DOOR - STEP_PIPE;
     for (int k = 0; k < folder_count; k++) {
         Spot *d = add_spot(lv, SPOT_DOOR, x);
         d->folder = dup(folders[k]);
         folder_label(folders[k], d->label, sizeof d->label);
         d->count = folder_counts[k];
-        x += 190;
+        x += STEP_DOOR;
     }
-    x += 160;
+    x += STEP_AFTER_DOOR;
 
     /* A small level: the games, straight after the entrance */
     if (sections == 0) {
@@ -923,30 +923,44 @@ static void draw_sign(const Sign *s, int sx)
 
 /* ---- drawing: pipes, the tube, the magnifier ----------------------------- */
 
-#define PIPE_COLOR 0x4F8FBF
+#define PIPE_COLOR 0x5B8EB4
+
+/* A rounded metal tube: shaded across its width so it reads as round. */
+static void cylinder(int x, int y, int w, int h, Color c)
+{
+    draw_rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
+    draw_rect(x, y, w, h, c);
+    draw_rect(x, y, w / 10 + 2, h, darker(c, 0.18f));          /* far left edge */
+    draw_rect(x + w / 8, y, w / 6, h, lighter(c, 0.30f));       /* broad sheen */
+    draw_rect(x + w / 8 + 4, y, 4, h, lighter(c, 0.60f));       /* bright line */
+    draw_rect(x + w * 2 / 3, y, w / 3, h, darker(c, 0.16f));    /* shade */
+    draw_rect(x + w - w / 8, y, w / 8, h, darker(c, 0.32f));    /* far right edge */
+}
 
 static void draw_pipe_body(int sx)
 {
-    int top = PIPE_TOP;
-    box(sx - PIPE_W / 2, top + 12, PIPE_W, PIPE_H - 12, 0, PIPE_COLOR);
-    draw_rect(sx - PIPE_W / 2 + 6, top + 14, 6, PIPE_H - 16, lighter(PIPE_COLOR, 0.4f));
-    draw_rect(sx + PIPE_W / 2 - 10, top + 14, 4, PIPE_H - 16, darker(PIPE_COLOR, 0.2f));
-    box(sx - PIPE_W / 2 - 6, top, PIPE_W + 12, 14, 3, PIPE_COLOR);
-    draw_rect(sx - PIPE_W / 2 - 1, top + 3, 6, 8, lighter(PIPE_COLOR, 0.45f));
+    int top = PIPE_TOP, x = sx - PIPE_W / 2;
+    cylinder(x, top + 14, PIPE_W, GROUND_Y - top - 14, PIPE_COLOR);
+    /* a riveted band near the ground */
+    int by = GROUND_Y - 16;
+    cylinder(x - 2, by, PIPE_W + 4, 8, darker(PIPE_COLOR, 0.1f));
+    for (int k = 0; k < 4; k++) draw_rect(x + 6 + k * (PIPE_W - 14) / 3, by + 3, 2, 2, lighter(PIPE_COLOR, 0.7f));
+    /* the lip, wider than the tube */
+    cylinder(x - 6, top, PIPE_W + 12, 14, PIPE_COLOR);
+    draw_rect(x - 6, top + 12, PIPE_W + 12, 2, darker(PIPE_COLOR, 0.4f));
 }
 
 static void draw_pipe(int sx)
 {
     draw_pipe_body(sx);
     /* the dark opening, seen from above */
-    draw_rect(sx - PIPE_W / 2, PIPE_TOP + 1, PIPE_W, 3, darker(PIPE_COLOR, 0.6f));
+    draw_rect(sx - PIPE_W / 2 + 2, PIPE_TOP + 2, PIPE_W - 4, 4, darker(PIPE_COLOR, 0.7f));
 }
 
-/* The label as a plaque on the pipe's front. Drawn after the player, so
- * standing on the pipe or in front of it never hides it. */
+/* The label as a plaque on the pipe's front, behind the player. */
 static void draw_pipe_plaque(const Spot *s, int sx, bool lit)
 {
-    plate(s->label, FONT_SMALL, sx, PIPE_TOP + 20, lit);
+    plate(s->label, FONT_SMALL, sx, PIPE_TOP + 24, lit);
 }
 
 static void draw_magnifier(const Level *lv, int sx, bool lit)
@@ -1854,6 +1868,24 @@ static void draw_ask(const Level *lv)
 
 /* Top left: the world and section you're in. The thing you're at has its
  * own ribbon, so this never repeats it. */
+/* The place name: shows for a few seconds when you arrive somewhere (a
+ * level or a section), and whenever you stand still; slides up out of the
+ * way while you run. */
+static float top_left_shown(const Level *lv, const char *line)
+{
+    static char last[160];
+    static double since;
+    double now = platform_time();
+    if (strcmp(last, line)) {
+        snprintf(last, sizeof last, "%s", line);
+        since = now;
+    }
+    float arrive = (float)(now - since) < 2.5f ? 1.0f : 1.0f - ((float)(now - since) - 2.5f) / 0.25f;
+    float still = (lv->still_t - 0.6f) / 0.2f;
+    float k = arrive > still ? arrive : still;
+    return k < 0 ? 0 : k > 1 ? 1 : k;
+}
+
 static void draw_top_left(const Level *lv)
 {
     char line[160];
@@ -1862,9 +1894,12 @@ static void draw_top_left(const Level *lv)
     else if (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES || !lv->section_count)
         snprintf(line, sizeof line, "%s", lv->title);
     else snprintf(line, sizeof line, "%s / Entrance", lv->title);
-    Text *t = fit_text(line, FONT_MEDIUM, CREAM, SCREEN_W - 170);
-    panel(8, 8, text_w(t) + 16, 30, false);
-    draw_text(t, 16, 23 - text_h(t) / 2 + 1);
+    float k = top_left_shown(lv, line);
+    if (k <= 0) return;
+    int y = 8 - (int)((1 - k) * (1 - k) * 44);
+    Text *t = fit_text(line, FONT_MEDIUM, CREAM, SCREEN_W - 200);
+    panel(8, y, text_w(t) + 16, 30, false);
+    draw_text(t, 16, y + 15 - text_h(t) / 2 + 1);
     text_free(t);
 }
 
@@ -1914,7 +1949,7 @@ void level_draw(Level *lv)
         bool mine = exiting && i == lv->exit_spot;
         switch (s->kind) {
         case SPOT_GAME: draw_game(lv, s, sx, focused, mine && lv->exit_act == ACT_PLAY); break;
-        case SPOT_PIPE: draw_pipe(sx); break;
+        case SPOT_PIPE: draw_pipe(sx); draw_pipe_plaque(s, sx, i == lv->focus); break;
         case SPOT_HUB:
         case SPOT_DOOR:
             /* the door you're at stands slightly open */
@@ -1946,13 +1981,6 @@ void level_draw(Level *lv)
             draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }
-    for (int i = 0; i < lv->spot_count; i++) {
-        const Spot *s = &lv->spots[i];
-        int sx = s->x - cam;
-        if (sx < -100 || sx > SCREEN_W + 100) continue;
-        if (s->kind == SPOT_PIPE) draw_pipe_plaque(s, sx, i == lv->focus);
-    }
-
     draw_card(lv);
 
     draw_top_left(lv);

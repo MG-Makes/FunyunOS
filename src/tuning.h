@@ -31,6 +31,12 @@
 /* Level layout */
 #define GROUND_Y          404   /* top of the ground */
 #define GAME_SPACING      120   /* distance between games */
+/* Gaps in a level, from a short fixed list so the rhythm stays even */
+#define STEP_DOOR         192   /* between doors */
+#define STEP_PIPE         112   /* between pipes */
+#define STEP_ISLAND       128   /* between recent games' islands */
+#define STEP_AFTER_DOOR   160   /* from a door (or row) to the next group */
+#define STEP_AFTER_SIGN   128   /* from a small sign's right edge to what it names */
 #define SECTION_GAP       300   /* room for the sign and pipe at the start of a section */
 #define TARGET_SECTIONS     6   /* letter sections per world, roughly */
 #define ART_W              64   /* box art is shrunk to fit this box */

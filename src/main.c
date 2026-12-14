@@ -27,6 +27,7 @@
 /* Where FunyunOS remembers the last game, so it comes back to it after
  * you quit the game. Device only. */
 #define STATE_FILE SDCARD "/App/FunyunOS/state.txt"
+#define BEST_FILE SDCARD "/App/FunyunOS/best.txt"
 
 #define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
 #define TOAST_TIME 1.6f /* browser: how long "Starting ..." shows */
@@ -173,10 +174,39 @@ static void restore_state(void)
 
 /* ---- picking and launching ---------------------------------------------- */
 
+/* Your fastest time from opening to picking a game, kept on the card. */
+static double best_time = -1;
+static bool new_best;
+
+static void load_best(void)
+{
+#ifndef __EMSCRIPTEN__
+    FILE *f = fopen(BEST_FILE, "r");
+    if (!f) return;
+    if (fscanf(f, "%lf", &best_time) != 1) best_time = -1;
+    fclose(f);
+#endif
+}
+
+static void save_best(void)
+{
+#ifndef __EMSCRIPTEN__
+    FILE *f = fopen(BEST_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%.2f\n", best_time);
+    fclose(f);
+#endif
+}
+
 static void pick(int console, int game)
 {
     sound_play(SND_PICK);
     picked_time = clock_now - timer_start;
+    new_best = best_time < 0 || picked_time < best_time;
+    if (new_best) {
+        best_time = picked_time;
+        save_best();
+    }
     picked_console = console;
     picked_game = game;
     flash = FLASH_TIME;
@@ -210,16 +240,25 @@ static bool launch_picked(void)
 
 /* ---- drawing on top of everything ----------------------------------------- */
 
+/* Top right: how long you've taken so far, with a clock, and your best
+ * time under it. A game is never more than a few seconds away. */
 static void draw_timer(void)
 {
-    char t[32];
+    char t[32], b[32] = "";
     double shown = flash > 0 ? picked_time : clock_now - timer_start;
     snprintf(t, sizeof t, "%.1fs", shown);
+    if (best_time >= 0) snprintf(b, sizeof b, "Best %.1fs", best_time);
     Text *tx = text_render(t, FONT_MEDIUM, CREAM);
-    int w = 92;
-    panel(SCREEN_W - w - 8, 8, w, 34, false);
-    draw_text(tx, SCREEN_W - 8 - w / 2 - text_w(tx) / 2, 25 - text_h(tx) / 2 + 1);
+    Text *bx = b[0] ? text_render(b, FONT_SMALL, GOLD_LIGHT) : NULL;
+    int w = 30 + 86, h = bx ? 52 : 32;
+    if (bx && text_w(bx) + 16 > w) w = text_w(bx) + 16;
+    int x = SCREEN_W - w - 8, y = 8;
+    panel(x, y, w, h, false);
+    icon_draw(ICON_TIME, x + 8, y + 16, 2);
+    draw_text(tx, x + w - 8 - text_w(tx), y + 16 - text_h(tx) / 2 + 1);
+    if (bx) draw_text(bx, x + w - 8 - text_w(bx), y + 36 - text_h(bx) / 2 + 1);
     text_free(tx);
+    text_free(bx);
 }
 
 static void draw_flash(void)
@@ -228,16 +267,29 @@ static void draw_flash(void)
     char t[32];
     snprintf(t, sizeof t, "%.1f seconds!", picked_time);
     bool on = ((int)(flash * 8)) % 2 == 0;
+    char sub[48];
+    if (new_best) snprintf(sub, sizeof sub, "New best!");
+    else snprintf(sub, sizeof sub, "Best %.1f seconds", best_time);
     Text *top_line = text_render("You chose a game in", FONT_MEDIUM, CREAM);
     Text *time = text_render(t, FONT_LARGE, on ? GOLD_LIGHT : CREAM);
-    int w = (text_w(top_line) > text_w(time) ? text_w(top_line) : text_w(time)) + 48;
-    int h = text_h(top_line) + text_h(time) + 34;
-    int x = SCREEN_W / 2 - w / 2, y = 104;
-    panel(x, y, w, h, on);
-    draw_text(top_line, SCREEN_W / 2 - text_w(top_line) / 2, y + 12);
-    draw_text(time, SCREEN_W / 2 - text_w(time) / 2, y + 20 + text_h(top_line));
+    Text *best = text_render(sub, FONT_MEDIUM, new_best ? GOLD_LIGHT : 0xC8BEDA);
+    int w = text_w(top_line);
+    if (text_w(time) > w) w = text_w(time);
+    if (text_w(best) > w) w = text_w(best);
+    w += 48;
+    int h = text_h(top_line) + text_h(time) + text_h(best) + 30;
+    int x = SCREEN_W / 2 - w / 2, y = 96;
+    panel(x, y, w, h, on || new_best);
+    draw_rect(x + 6, y, w - 12, 4, GOLD);
+    int ty = y + 12;
+    draw_text(top_line, SCREEN_W / 2 - text_w(top_line) / 2, ty);
+    ty += text_h(top_line) + 2;
+    draw_text(time, SCREEN_W / 2 - text_w(time) / 2, ty);
+    ty += text_h(time) - 2;
+    draw_text(best, SCREEN_W / 2 - text_w(best) / 2, ty);
     text_free(top_line);
     text_free(time);
+    text_free(best);
 }
 
 static void draw_toast(void)
@@ -546,6 +598,7 @@ int main(int argc, char **argv)
         level_build_hub(&levels[0], &lib);
         depth = 1;
         if (back) restore_state();
+        load_best();
     }
 
     platform_run(frame);
