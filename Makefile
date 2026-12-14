@@ -1,6 +1,8 @@
 # FunyunOS build
 #
 #   make web      build the browser version into build/web/ (uses the fake SD card)
+#   make device   build the Miyoo app into build/device/ (inside the Miyoo
+#                 toolchain container; GitHub Actions does this on each push)
 #   make serve    build it, then serve it at http://localhost:8000
 #   make sdcard   rebuild the fake SD card in test/sdcard/
 #   make clean    delete build/
@@ -25,7 +27,7 @@ WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	--embed-file test/sdcard@/mnt/SDCARD \
 	--shell-file web/shell.html
 
-.PHONY: web serve sdcard dump clean
+.PHONY: web device serve sdcard dump clean
 
 web: build/web/index.html
 
@@ -39,6 +41,26 @@ SQLITE_FLAGS := -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT
 build/web/sqlite3.o: third-party/sqlite3/sqlite3.c
 	@mkdir -p build/web
 	"$(CURDIR)/$(EMCC)" -O2 -w $(SQLITE_FLAGS) -c $< -o $@
+
+# ---- the Miyoo build ----
+# CROSS_COMPILE and the SDL 1.2 libraries come from the toolchain container
+# Onion uses (aemiii91/miyoomini-toolchain). The CPU flags are Onion's.
+DEVICE := build/device
+DEVICE_FLAGS := -O2 -std=gnu99 -Wall -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 \
+	-mfloat-abi=hard -march=armv7ve -Wl,-rpath=/mnt/SDCARD/.tmp_update/lib
+DEVICE_LIBS := -lSDL -lSDL_image -lm -lpthread -ldl
+
+device: $(SRC) $(HEADERS) third-party/sqlite3/sqlite3.c
+	@mkdir -p $(DEVICE)/obj $(DEVICE)/App/FunyunOS $(DEVICE)/.tmp_update/startup
+	$(CROSS_COMPILE)gcc -O2 -w $(SQLITE_FLAGS) -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 \
+		-mfloat-abi=hard -march=armv7ve -c third-party/sqlite3/sqlite3.c -o $(DEVICE)/obj/sqlite3.o
+	$(CROSS_COMPILE)gcc $(DEVICE_FLAGS) $(SRC) $(DEVICE)/obj/sqlite3.o $(DEVICE_LIBS) \
+		-o $(DEVICE)/App/FunyunOS/funyunos
+	$(CROSS_COMPILE)strip $(DEVICE)/App/FunyunOS/funyunos
+	cp device/App/FunyunOS/* $(DEVICE)/App/FunyunOS/
+	cp device/.tmp_update/startup/funyunos.sh $(DEVICE)/.tmp_update/startup/
+	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
+	rm -rf $(DEVICE)/obj
 
 test/sdcard/Roms/recentlist.json: tools/make_fake_sdcard.py
 	python3 tools/make_fake_sdcard.py

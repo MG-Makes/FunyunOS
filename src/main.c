@@ -392,6 +392,11 @@ static bool step(const Input *in, float dt)
         return true;
     }
 
+#ifndef __EMSCRIPTEN__
+    /* Menu leaves FunyunOS for Onion's own menu (search uses it to close) */
+    if (!searching && in->pressed[BTN_MENU]) return false;
+#endif
+
     if (searching) {
         int c, g;
         SearchOutcome out = search_update(&search, in, &c, &g);

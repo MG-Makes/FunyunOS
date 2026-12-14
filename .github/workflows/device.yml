@@ -1,0 +1,28 @@
+# Builds the Miyoo version on every push, in the same toolchain container
+# Onion builds in. The result is a downloadable artifact holding the two
+# folders to copy onto the SD card: App/FunyunOS and .tmp_update/startup.
+name: Device build
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: aemiii91/miyoomini-toolchain:latest
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          source /root/.bashrc
+          echo "CROSS_COMPILE=$CROSS_COMPILE"
+          make device
+          file build/device/App/FunyunOS/funyunos || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FunyunOS-miyoo
+          path: build/device/
+          include-hidden-files: true
