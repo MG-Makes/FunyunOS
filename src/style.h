@@ -51,10 +51,8 @@ int button_icon(const char *name, int x, int cy);
 typedef enum { ICON_GAMES, ICON_CONSOLES, ICON_PLAYED, ICON_TIME, ICON_TROPHY, ICON_STAR, ICON_HOUSE } IconId;
 int icon_draw(IconId icon, int x, int cy, int scale);
 
-/* Finer drawings at full resolution, shaded, to sit next to the consoles:
- * a five-point star centred on (cx, cy), and a house standing on bottom. */
-void draw_star(int cx, int cy, int r);
-void draw_house(int cx, int bottom);
+/* The favorites marker: a gold cartridge with a star label, 36 x 44. */
+void draw_star_cart(int cx, int bottom);
 
 /* The bottom bar: pairs of button name and what it does, NULL-terminated. */
 /* How far (0..1) the next hint_bar is slid down off the screen. */

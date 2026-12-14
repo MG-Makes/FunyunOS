@@ -346,7 +346,29 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
     int ex = sx + sw / 2 + p->facing * 2;
     int ey = sy + sh / 2 - 2;
     Color eye = face_on_screen ? 0xFFFFFF : OUTLINE;
-    if (p->blink) {
+    if (face_on_screen && p->mood != MOOD_NORMAL) {
+        /* The screen acts: ^ ^ at something you can pick, >> when going
+         * fast, hearts at a favorite. Each eye is a 6 x 6 drawing. */
+        for (int k = 0; k < 2; k++) {
+            int x = k ? ex + 2 : ex - 8, y = ey;
+            if (p->mood == MOOD_HAPPY) {
+                draw_rect(x, y + 3, 2, 2, eye);
+                draw_rect(x + 2, y + 1, 2, 2, eye);
+                draw_rect(x + 4, y + 3, 2, 2, eye);
+            } else if (p->mood == MOOD_SPEED) {
+                int a = p->facing > 0 ? 0 : 2, b = p->facing > 0 ? 2 : 0;
+                draw_rect(x + a, y, 2, 2, eye);
+                draw_rect(x + b, y + 2, 2, 2, eye);
+                draw_rect(x + a, y + 4, 2, 2, eye);
+            } else {
+                Color pink = 0xFF6A9A;
+                draw_rect(x, y, 2, 2, pink);
+                draw_rect(x + 4, y, 2, 2, pink);
+                draw_rect(x, y + 2, 6, 2, pink);
+                draw_rect(x + 2, y + 4, 2, 2, pink);
+            }
+        }
+    } else if (p->blink) {
         draw_rect(ex - 7, ey + 2, 5, 2, eye);
         draw_rect(ex + 2, ey + 2, 5, 2, eye);
     } else if (face_on_screen) {

@@ -337,7 +337,7 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
     update_camera(p, dt);
 }
 
-void player_draw(const Player *p, const char *head_id, Color trail_color)
+void player_draw(const Player *p, const char *head_id, Color trail_color, int mood)
 {
     int cam = (int)p->camera;
     float speed = fabsf(p->vx);
@@ -350,6 +350,7 @@ void player_draw(const Player *p, const char *head_id, Color trail_color)
         .blink = p->blink_timer < 0,
         .speed = speed / BOOST_TOP,
         .spin = p->spin,
+        .mood = speed > RUN_TOP * 0.97f ? MOOD_SPEED : mood,
     };
     /* Standing still: breathe, and after a while look around */
     if (p->idle > 0.4f) {
@@ -388,6 +389,7 @@ void player_draw(const Player *p, const char *head_id, Color trail_color)
             int idx = (p->trail_head - k * 3 + TRAIL_LEN * 2) % TRAIL_LEN;
             Pose ghost = pose;
             ghost.blink = false;
+            ghost.mood = MOOD_NORMAL;
             draw_blend_layer(alpha[k - 1]);
             character_draw(head_id, (int)p->trail_x[idx] - cam, (int)p->trail_y[idx], &ghost, tint[k - 1]);
         }

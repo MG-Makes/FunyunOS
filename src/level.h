@@ -86,6 +86,9 @@ typedef struct {
     bool to_hub;         /* going down the hub pipe */
     float die_t;         /* 0..1 while the die rolls, otherwise -1 */
     int die_spot;
+    bool asking;         /* the die has rolled: asking whether to go to a random game */
+    float ask_t;         /* seconds the question has been showing */
+    int rand_console, rand_game; /* the die's pick, asked about */
 
     /* Going into something (a door, a cartridge, the hub tube) plays a short
      * animation first. */

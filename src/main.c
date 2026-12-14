@@ -1,7 +1,7 @@
 /* FunyunOS: pick a game by running through a platformer.
  *
  * Levels stack up as you go in: the hub, then a console's world, then a
- * subfolder's cave. B at an entrance goes back out one level; the house door at
+ * subfolder's cave. B at an entrance goes back out one level; the door home at
  * an entrance goes straight back to the overworld. */
 #include <math.h>
 #include <stdio.h>
@@ -49,7 +49,7 @@ static float toast;       /* browser: counts down while "Starting ..." shows */
 
 static float wipe;        /* 1 = screen covered, counts down to 0 */
 /* The shape the new level opens out of: it says where you've arrived. */
-typedef enum { WIPE_CIRCLE, WIPE_HOUSE, WIPE_STAR, WIPE_DIE, WIPE_LENS } WipeShape;
+typedef enum { WIPE_CIRCLE, WIPE_HOME, WIPE_STAR, WIPE_DIE, WIPE_LENS } WipeShape;
 static WipeShape wipe_shape;
 static bool launched;     /* a game was handed to Onion: exit with 0 */
 
@@ -68,7 +68,7 @@ static void pop_level(void)
     int door = level_find_door(top(), console, folder[0] ? folder : NULL);
     level_stand_at(top(), door);
     wipe = 1;
-    wipe_shape = depth == 1 ? WIPE_HOUSE : WIPE_CIRCLE;
+    wipe_shape = depth == 1 ? WIPE_HOME : WIPE_CIRCLE;
 }
 
 /* Straight back to the hub, in front of this console's way in. */
@@ -78,7 +78,7 @@ static void go_to_hub(void)
     while (depth > 1) { level_free(top()); depth--; }
     level_stand_at(top(), level_find_door(top(), console, NULL));
     wipe = 1;
-    wipe_shape = WIPE_HOUSE;
+    wipe_shape = WIPE_HOME;
 }
 
 static void push_world(int console, const char *folder)
@@ -117,34 +117,12 @@ static void go_to_game(int console, int game, bool drop)
     if (drop) player_drop(&top()->player, (float)top()->spots[spot].x);
 }
 
-/* The die block: a random game from everything (hub), this console
- * (world) or this subfolder (cave). Then drop in front of it, as after a
- * search. */
+/* The die block: drop in front of the game the level picked and asked
+ * about, as after a search. */
 static void random_game(void)
 {
-    const Level *lv = top();
-    int console = -1, game = -1;
-    if (lv->kind == LEVEL_HUB) {
-        int r = rand() % lib.games;
-        for (int c = 0; c < lib.count && console < 0; c++) {
-            if (r < lib.consoles[c].count) { console = c; game = r; }
-            else r -= lib.consoles[c].count;
-        }
-    } else {
-        const Console *c = &lib.consoles[lv->console];
-        console = lv->console;
-        if (lv->kind == LEVEL_WORLD) {
-            game = rand() % c->count;
-        } else {
-            int n = 0;
-            size_t len = strlen(lv->folder);
-            for (int g = 0; g < c->count; g++) {
-                const char *f = c->games[g].folder;
-                if (!f || strncmp(f, lv->folder, len) || (f[len] && f[len] != '/')) continue;
-                if (rand() % ++n == 0) game = g; /* each one equally likely */
-            }
-        }
-    }
+    /* the level picked it when the die stopped, and asked */
+    int console = top()->rand_console, game = top()->rand_game;
     if (console >= 0 && game >= 0) {
         go_to_game(console, game, true);
         wipe_shape = WIPE_DIE;
@@ -283,7 +261,7 @@ static void draw_empty(void)
 
 /* Moving between levels: the new level opens out of a shape around the
  * player that says where you've arrived. A circle for a world or cave, the
- * house for the overworld, a star for favorites, a spinning die for a random
+ * white handheld for the overworld, a star for favorites, a spinning die for a random
  * game and a magnifying glass after a search. */
 
 #define WIPE_MAX_PTS 24
@@ -329,11 +307,13 @@ static void draw_wipe(void)
     int np = 1;
     Poly *p = &polys[0];
     switch (wipe_shape) {
-    case WIPE_HOUSE: {
-        static const float hx[] = {-0.9f, 0.9f, 0.9f, 1.1f, 0, -1.1f, -0.9f};
-        static const float hy[] = {1, 1, -0.15f, -0.15f, -1.15f, -0.15f, -0.15f};
-        p->n = 7;
-        for (int i = 0; i < 7; i++) { p->x[i] = cx + hx[i] * r; p->y[i] = cy + hy[i] * r; }
+    case WIPE_HOME: {
+        /* the white handheld on the door home: an upright block with small
+         * rounded corners and a bigger round one bottom right */
+        static const float hx[] = {-0.72f, -0.62f, 0.62f, 0.72f, 0.72f, 0.42f, -0.62f, -0.72f};
+        static const float hy[] = {-0.9f, -1.0f, -1.0f, -0.9f, 0.7f, 1.0f, 1.0f, 0.9f};
+        p->n = 8;
+        for (int i = 0; i < 8; i++) { p->x[i] = cx + hx[i] * r * 1.1f; p->y[i] = cy + hy[i] * r * 1.1f; }
         break;
     }
     case WIPE_STAR:

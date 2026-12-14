@@ -41,6 +41,9 @@ void console_icon_draw(const char *console_id, int cx, int bottom, float scale);
 /* Height of that drawing at scale 1. */
 int console_icon_h(const char *console_id);
 
+/* What the face on the screen shows. */
+enum { MOOD_NORMAL, MOOD_HAPPY, MOOD_SPEED, MOOD_LOVE };
+
 typedef struct {
     float run_phase; /* 0..1 through the running cycle */
     int facing;      /* +1 right, -1 left */
@@ -50,6 +53,7 @@ typedef struct {
     bool blink;
     float speed;     /* 0..1 of top speed, leans the body forward */
     float spin;      /* 1..0 during the double-jump flip */
+    int mood;        /* the face on the screen: one of the MOOD_ values */
 } Pose;
 
 #define CHARACTER_HEIGHT 60

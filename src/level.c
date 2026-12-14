@@ -22,7 +22,8 @@
 #define EXIT_DOOR 0.36f
 
 #define DIE_SIZE 40
-#define DIE_BOTTOM (GROUND_Y - 122) /* a jump from under it hits it with the head */
+#define DIE_ABOVE 122 /* the die's bottom, above its floor: a jump from under it hits it with the head */
+#define DIE_ISLAND 150 /* the die's island, above the ground: needs a double jump to reach */
 #define DIE_ROLL 0.6f
 #define HEAD_TOP 64                 /* from the feet to the top of the head */
 #define DOOR_ICON 1.4f              /* size of the console on top of a door */
@@ -59,7 +60,23 @@ static void add_platform(Level *lv, int x0, int x1, int y)
         lv->plat_cap = lv->plat_cap ? lv->plat_cap * 2 : 16;
         lv->plats = realloc(lv->plats, sizeof(Platform) * (size_t)lv->plat_cap);
     }
-    lv->plats[lv->plat_count++] = (Platform){x0, x1, y};
+    lv->plats[lv->plat_count++] = (Platform){x0, x1, y, false};
+}
+
+static void add_island(Level *lv, int x0, int x1, int y)
+{
+    add_platform(lv, x0, x1, y);
+    lv->plats[lv->plat_count - 1].island = true;
+}
+
+/* The die floats over a small island you have to double-jump onto, so a
+ * random game takes a little effort. */
+static void add_die(Level *lv, int x)
+{
+    int floor_y = GROUND_Y - DIE_ISLAND;
+    add_island(lv, x - 55, x + 55, floor_y);
+    Spot *d = add_spot(lv, SPOT_DIE, x);
+    d->y = floor_y;
 }
 
 /* The door back to the overworld, at the start of every world, cave and
@@ -161,6 +178,7 @@ static void finish(Level *lv)
     lv->focus = -1;
     lv->exit_t = -1;
     lv->die_t = -1;
+    lv->asking = false;
 }
 
 /* The first part of a folder path: "TinyBest/Action" -> "TinyBest". */
@@ -194,13 +212,13 @@ void level_build_hub(Level *lv, const Library *lib)
     snprintf(lv->title, sizeof lv->title, "The RetrOverworld");
 
     lv->start_x = 110;
-    add_spot(lv, SPOT_DIE, 210);
+    add_spot(lv, SPOT_SEARCH, 210);
     Sign *sign = new_sign(lv, 290, 350, "The RetrOverworld");
     if (sign) {
         const char *most = lib->most_console >= 0 ? lib->consoles[lib->most_console].games[lib->most_game].name : NULL;
         fill_stats(sign, lib, lib->games, lib->count, lib->played, lib->play_time, most);
     }
-    add_spot(lv, SPOT_SEARCH, 730);
+    add_die(lv, 740);
 
     int x = 900;
     int shown = 0, favs = 0;
@@ -230,7 +248,7 @@ void level_build_hub(Level *lv, const Library *lib)
             s->console = r->console;
             s->game = r->game;
             s->y = floor_y;
-            add_platform(lv, x - 50, x + 50, floor_y);
+            add_island(lv, x - 50, x + 50, floor_y);
             x += 130;
         }
         x += 100;
@@ -328,7 +346,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     /* Entrance: the door to the overworld, start, the die, the world's sign, search */
     add_hub_door(lv, 100);
     lv->start_x = 210;
-    add_spot(lv, SPOT_DIE, 300);
+    add_spot(lv, SPOT_SEARCH, 300);
     Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->name);
     if (sign) {
         snprintf(sign->console_id, sizeof sign->console_id, "%s", c->id);
@@ -348,7 +366,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
             fill_stats(sign, lib, n, 0, played, secs, best >= 0 ? c->games[best].name : NULL);
         }
     }
-    add_spot(lv, SPOT_SEARCH, 780);
+    add_die(lv, 790);
 
     int starts[LEVEL_MAX_SECTIONS];
     char labels[LEVEL_MAX_SECTIONS][8];
@@ -581,12 +599,65 @@ static void animate_exit(Level *lv)
     if (p->x < lv->exit_x0 - 1) p->facing = -1;
 }
 
+/* One of the recent games? */
+static bool is_recent(const Library *lib, int console, int game)
+{
+    for (int i = 0; i < lib->recent_count; i++)
+        if (lib->recents[i].console == console && lib->recents[i].game == game) return true;
+    return false;
+}
+
+/* The die's pick: any game from everything (hub), this console (world) or
+ * this subfolder (cave). Sets rand_console and rand_game, or -1. */
+static void pick_random(Level *lv)
+{
+    const Library *lib = lv->lib;
+    lv->rand_console = lv->rand_game = -1;
+    if (lv->kind == LEVEL_HUB) {
+        if (lib->games <= 0) return;
+        int r = rand() % lib->games;
+        for (int c = 0; c < lib->count && lv->rand_console < 0; c++) {
+            if (r < lib->consoles[c].count) { lv->rand_console = c; lv->rand_game = r; }
+            else r -= lib->consoles[c].count;
+        }
+        return;
+    }
+    const Console *c = &lib->consoles[lv->console];
+    lv->rand_console = lv->console;
+    if (lv->kind != LEVEL_CAVE) {
+        lv->rand_game = c->count > 0 ? rand() % c->count : -1;
+        return;
+    }
+    int n = 0;
+    size_t len = strlen(lv->folder);
+    for (int g = 0; g < c->count; g++) {
+        const char *f = c->games[g].folder;
+        if (!f || strncmp(f, lv->folder, len) || (f[len] && f[len] != '/')) continue;
+        if (rand() % ++n == 0) lv->rand_game = g; /* each one equally likely */
+    }
+}
+
 Action level_update(Level *lv, const Input *in, float dt)
 {
     if (fabsf(lv->player.vx) > 1 || !lv->player.on_ground) lv->still_t = 0;
     else if (lv->still_t < 100) lv->still_t += dt;
     Action act = {ACT_NONE, -1};
     Player *p = &lv->player;
+
+    /* After the die: A (or Up or X) goes to a random game, B stays here.
+     * The player still falls back onto the island meanwhile. */
+    if (lv->asking) {
+        lv->ask_t += dt;
+        Input none;
+        memset(&none, 0, sizeof none);
+        player_update(p, &none, dt, lv->stops, lv->stop_count, lv->plats, lv->plat_count);
+        if (lv->ask_t > 0.15f && (in->pressed[BTN_A] || in->pressed[BTN_UP] || in->pressed[BTN_X])) {
+            lv->asking = false;
+            return (Action){ACT_RANDOM, lv->die_spot};
+        }
+        if (in->pressed[BTN_B]) lv->asking = false;
+        return act;
+    }
 
     if (lv->exit_t >= 0) {
         lv->exit_t += dt / exit_time(lv);
@@ -650,13 +721,17 @@ Action level_update(Level *lv, const Input *in, float dt)
         lv->die_t += dt / DIE_ROLL;
         if (lv->die_t >= 1) {
             lv->die_t = -1;
-            return (Action){ACT_RANDOM, lv->die_spot};
+            pick_random(lv);
+            lv->asking = lv->rand_game >= 0; /* make sure before going anywhere */
+            lv->ask_t = 0;
+            sound_play(SND_OPEN);
         }
     } else if (!p->on_ground && p->vy < 0 && !player_busy(p)) {
         float head = p->y - HEAD_TOP;
         for (int i = 0; i < lv->spot_count; i++) {
             const Spot *s = &lv->spots[i];
-            if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= DIE_BOTTOM && head > DIE_BOTTOM - 28) {
+            int bottom = s->y - DIE_ABOVE;
+            if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= bottom && head > bottom - 28) {
                 p->vy = 120; /* bonk */
                 lv->die_t = 0;
                 sound_play(SND_DIE);
@@ -823,7 +898,7 @@ static void draw_sign(const Sign *s, int sx)
     nail(sx + s->w - 8, top + 6);
     nail(sx + 6, top + h - 10);
     nail(sx + s->w - 8, top + h - 10);
-    if (!strcmp(s->console_id, "*")) draw_star(sx + s->w / 2, top - 18, 17);
+    if (!strcmp(s->console_id, "*")) draw_star_cart(sx + s->w / 2, top + 2);
     else if (s->console_id[0]) console_icon_draw(s->console_id, sx + s->w / 2, top + 2, SIGN_ICON);
 
     int y = top + 10;
@@ -941,8 +1016,9 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
     bool rolling = lv->die_t >= 0 && lv->die_spot == index;
     int bump = rolling ? (int)(-12 * sinf(fminf(1, lv->die_t * 4) * 3.14159f)) : 0;
     int face = rolling ? 1 + (int)(platform_time() * 16) % 6 : 1 + (int)(platform_time() / 1.4) % 6;
-    int x = sx - DIE_SIZE / 2, y = DIE_BOTTOM - DIE_SIZE + bump;
-    fill_ellipse(sx, GROUND_Y + 2, 16, 3, darker(scenery_tint(lv->theme.ground), 0.3f));
+    int floor_y = lv->spots[index].y;
+    int x = sx - DIE_SIZE / 2, y = floor_y - DIE_ABOVE - DIE_SIZE + bump;
+    fill_ellipse(sx, floor_y + 2, 16, 3, darker(scenery_tint(0x6CC04A), 0.3f));
     if (lit) fill_round_rect(x - 5, y - 5, DIE_SIZE + 10, DIE_SIZE + 10, 12, GOLD);
     box(x, y, DIE_SIZE, DIE_SIZE, 9, CREAM);
     /* pips on a 3x3 grid: bit k = cell k, row by row */
@@ -957,17 +1033,6 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
 }
 
 /* ---- drawing: doors --------------------------------------------------------- */
-
-static void mini_world(int x, int y, int w, int h, const char *id)
-{
-    Theme t = theme_for(id);
-    if (!strcmp(id, "FAV")) t = (Theme){0x1A1220, 0x3E2A2E, 0x5A4430, 0x7A5A34, 0x5E4428, GOLD, SCENE_PLAIN};
-    draw_rect(x, y, w, h, t.sky_top);
-    draw_rect(x, y + h / 3, w, h / 3, t.sky_bottom);
-    fill_ellipse(x + w / 3, y + h - h / 4, w / 3, h / 4, t.hills);
-    draw_rect(x, y + h - h / 4, w, h / 4, t.ground);
-    draw_rect(x, y + h - h / 4, w, 2, lighter(t.ground, 0.35f));
-}
 
 /* ---- door styles ----
  * Every door is a cartoon wooden door, never quite straight. Its shape,
@@ -1152,12 +1217,15 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
             draw_rect(l, y + 3, w, 1, groove);
         }
     }
-    if (open > 0.15f) return; /* the hardware only while it's shut, to keep it simple */
+    /* The hardware sits on the leaf as it is now, so it swings with the door
+     * (narrows) instead of staying the width of a shut door. */
+    if (open > 0.6f) return;
 
     /* a little round window */
+    int window_y = door_top + d->arch + 10;
     if (d->boards == BOARDS_WINDOW) {
-        int wy = door_top + d->arch + 10, l, w;
-        if (leaf_span(d, sx, wy, 0, &l, &w)) {
+        int wy = window_y, l, w;
+        if (leaf_span(d, sx, wy, open, &l, &w) && w >= 24) {
             int wx = l + w / 2;
             fill_ellipse(wx, wy, 9, 9, OUTLINE);
             fill_ellipse(wx, wy, 7, 7, 0x8AD0FF);
@@ -1170,9 +1238,10 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
     /* hinges */
     int hy[2] = {door_top + d->arch + 8, GROUND_Y - 24};
     if (d->boards == BOARDS_BRACE) { hy[0] = band1 - 3; hy[1] = band2 - 3; }
+    if (d->boards == BOARDS_WINDOW) hy[0] = window_y + 14; /* below the window, never over it */
     for (int k = 0; k < 2; k++) {
         int l, w;
-        if (!leaf_span(d, sx, hy[k], 0, &l, &w)) continue;
+        if (!leaf_span(d, sx, hy[k], open, &l, &w) || w < 12) continue;
         switch (d->hinge) {
         case HINGE_SHORT:
             draw_rect(l - 2, hy[k], 18, 7, OUTLINE);
@@ -1186,9 +1255,9 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
             fill_ellipse(l + len - 2, hy[k] + 3, 3, 3, 0x5A5468);
             break;
         }
-        case HINGE_BANDS: /* iron bands right across, with rivets */
-            draw_rect(l, hy[k], w, 6, OUTLINE);
-            for (int x = l + 4; x < l + w - 3; x += 9) draw_rect(x, hy[k] + 2, 2, 2, 0x8A8494);
+        case HINGE_BANDS: /* iron bands most of the way across, with rivets */
+            draw_rect(l, hy[k], w - 10, 6, OUTLINE);
+            for (int x = l + 4; x < l + w - 13; x += 9) draw_rect(x, hy[k] + 2, 2, 2, 0x8A8494);
             break;
         case HINGE_ROUND:
             fill_ellipse(l + 2, hy[k] + 3, 6, 6, OUTLINE);
@@ -1200,7 +1269,7 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
 
     /* knob */
     int ky = door_top + d->h * 3 / 5, l, w;
-    if (!leaf_span(d, sx, ky, 0, &l, &w)) return;
+    if (!leaf_span(d, sx, ky, open, &l, &w) || w < 16) return;
     int kx = l + w - 11;
     switch (d->knob) {
     case KNOB_ROUND:
@@ -1231,9 +1300,11 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
 }
 
 /* A cartoon wooden door in a thick wooden frame. In the overworld it leads
- * to a console's world, which shows inside as it opens, and the console sits
- * on top. The favorites door has a star on top, the door back to the
- * overworld a little house. leaf_only: just the door (closing over the player). */
+ * to a console's world, glows warm inside, and the console sits
+ * on top. The favorites door has the gold cartridge on top, the door back to the
+ * overworld the white handheld. leaf_only: just the door (closing over the player). */
+#define DOOR_GLOW 0xFFD27A /* inside every door: warm light */
+
 static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
 {
     bool hub = lv->kind == LEVEL_HUB;
@@ -1244,7 +1315,6 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
         door_leaf(&d, sx, open);
         return;
     }
-    int door_top = GROUND_Y - d.h;
     if (lit) { /* warm light spilling out onto the ground */
         draw_blend_begin();
         for (int i = 0; i < 6; i++) {
@@ -1262,22 +1332,22 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
     door_fill(&d, sx, 2, OUTLINE);
     /* standing at it: warm light through the gap; going in: the world behind */
     bool peeking = lit && open <= 0.15f;
-    door_fill(&d, sx, 0, peeking ? 0xFFD27A : 0x14101A);
+    door_fill(&d, sx, 0, DOOR_GLOW);
     if (peeking) open = 0.15f;
-    if (peeking) {} else if (id && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, id);
-    if (!peeking && fav && open > 0) mini_world(sx - d.w + 6, door_top + d.arch, 2 * d.w - 12, d.h - d.arch - 4, "FAV");
     door_leaf(&d, sx, open);
 
     int top = spot_top(lv, s), cx = sx + d.lean / 2, label_y = top - 40;
     if (home) {
-        draw_house(cx, top + 3);
-        if (lit) ribbon_set(cx, top - 30 - 30 + 26, s->label, NULL);
-        else plate(s->label, FONT_MEDIUM, cx, top - 30 - 30, false);
+        /* your own handheld: home */
+        console_icon_draw(PLAYER_HEAD, cx, top + 2, DOOR_ICON);
+        int y = top - (int)(DOOR_ICON * console_icon_h(PLAYER_HEAD)) - 34;
+        if (lit) ribbon_set(cx, y - 30, s->label, NULL);
+        else plate(s->label, FONT_MEDIUM, cx, y, false);
         return;
     }
     if (fav) {
-        draw_star(cx, top - 14, 17);
-        label_y = top - 36 - 34;
+        draw_star_cart(cx, top + 2);
+        label_y = top - 44 - 34;
     } else if (id) {
         console_icon_draw(id, cx, top + 2, DOOR_ICON);
         label_y = top - (int)(DOOR_ICON * console_icon_h(id)) - 34;
@@ -1436,6 +1506,37 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
 
 /* ---- drawing: the HUD ------------------------------------------------------ */
 
+/* "Go to <game>?" with A and B, after the die has rolled. */
+static void draw_ask(const Level *lv)
+{
+    if (!lv->asking) return;
+    const Console *con = &lv->lib->consoles[lv->rand_console];
+    char q[200];
+    snprintf(q, sizeof q, "Go to %s?", con->games[lv->rand_game].name);
+    Text *t = fit_text(q, FONT_LARGE, CREAM, SCREEN_W - 80);
+    Text *sub = text_render(con->name, FONT_SMALL, GOLD_LIGHT);
+    Text *yes = text_render("Yes", FONT_SMALL, CREAM), *no = text_render("No", FONT_SMALL, CREAM);
+    int w = text_w(t) + 40, h = text_h(t) + text_h(sub) + 56;
+    if (w < 300) w = 300;
+    int rise = lv->ask_t < 0.12f ? (int)(12 * (1 - lv->ask_t / 0.12f)) : 0;
+    int x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 30 - h - 24 + rise; /* low, clear of the die */
+    draw_rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
+    draw_rect(x, y, w, h, PANEL_LIGHT);
+    draw_rect(x, y, w, 2, GOLD);
+    draw_text(sub, SCREEN_W / 2 - text_w(sub) / 2, y + 10);
+    draw_text(t, SCREEN_W / 2 - text_w(t) / 2, y + 16 + text_h(sub));
+    int by = y + h - 20, bx = SCREEN_W / 2 - 80;
+    bx += button_icon("A", bx, by) + 6;
+    draw_text(yes, bx, by - text_h(yes) / 2 + 2);
+    bx = SCREEN_W / 2 + 20;
+    bx += button_icon("B", bx, by) + 6;
+    draw_text(no, bx, by - text_h(no) / 2 + 2);
+    text_free(t);
+    text_free(sub);
+    text_free(yes);
+    text_free(no);
+}
+
 /* Top left: the world and section you're in. The thing you're at has its
  * own ribbon, so this never repeats it. */
 static void draw_top_left(const Level *lv)
@@ -1490,8 +1591,8 @@ void level_draw(Level *lv)
         int sx = lv->signs[i].x - cam;
         if (sx > -lv->signs[i].w - 40 && sx < SCREEN_W + 20) draw_sign(&lv->signs[i], sx);
     }
-    if (lv->kind == LEVEL_HUB) {
-        for (int i = 0; i < lv->plat_count; i++) draw_ledge(lv, &lv->plats[i], cam);
+    for (int i = 0; i < lv->plat_count; i++) {
+        if (lv->plats[i].island) draw_ledge(lv, &lv->plats[i], cam);
     }
 
     bool exiting = lv->exit_t >= 0;
@@ -1514,7 +1615,14 @@ void level_draw(Level *lv)
         }
     }
 
-    player_draw(&lv->player, lv->head_id, lv->theme.sky_bottom);
+    /* happy at something you can pick, hearts at a favorite game */
+    int mood = MOOD_NORMAL;
+    if (lv->focus >= 0 && !exiting) {
+        const Spot *f = &lv->spots[lv->focus];
+        mood = f->kind == SPOT_GAME && (spot_game(lv, f)->favorite || is_recent(lv->lib, f->console, f->game))
+            ? MOOD_LOVE : MOOD_HAPPY;
+    }
+    player_draw(&lv->player, lv->head_id, lv->theme.sky_bottom, mood);
 
     /* Things drawn in front of the player while they go into them */
     int px = (int)lv->player.x - cam;
@@ -1539,4 +1647,5 @@ void level_draw(Level *lv)
 
     draw_top_left(lv);
     draw_hints(lv);
+    draw_ask(lv);
 }

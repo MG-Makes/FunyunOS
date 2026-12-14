@@ -20,7 +20,12 @@ typedef struct {
     const Library *lib;
     char query[32];
     int len;
-    int row, col;  /* cursor on the on-screen keyboard: row, and key in that row */
+    int cur;       /* text cursor: where the next letter goes */
+    int row, col;  /* on the on-screen keyboard: row 0-4, column 0-9 */
+    int layer;     /* 0 lower case, 1 upper case, 2 symbols */
+    int shift;     /* 0 off, 1 next letter only, 2 caps lock */
+    double shift_at; /* when Shift was last pressed, for a double tap */
+    bool in_results; /* Up from the top row moved into the results */
     int selected;  /* highlighted result */
     SearchHit hits[SEARCH_MAX_RESULTS];
     int hit_count;

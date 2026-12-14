@@ -19,7 +19,9 @@ typedef enum { WARP_NONE, WARP_SINK, WARP_RISE, WARP_DROP } WarpPhase;
 typedef struct { int x, y; } Stop;
 
 /* A floating platform you can jump up through and land on. */
-typedef struct { int x0, x1, y; } Platform;
+/* island: drawn as a floating rock island (otherwise something else, such
+ * as a pipe, draws it). */
+typedef struct { int x0, x1, y; bool island; } Platform;
 
 typedef struct {
     float x, y, vx, vy;
@@ -65,7 +67,9 @@ bool player_busy(const Player *p); /* warping or dropping */
 /* The x the player would glide to from here, or -1. */
 int player_nearest_stop(const Player *p, const Stop *stops, int stop_count);
 
-void player_draw(const Player *p, const char *head_id, Color trail_color);
+/* mood: the face on the screen (MOOD_ in character.h); going fast shows
+ * the speed face whatever is passed. */
+void player_draw(const Player *p, const char *head_id, Color trail_color, int mood);
 
 /* For drawing the pipe front over a sinking player. */
 float player_sink(const Player *p);
