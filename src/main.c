@@ -27,7 +27,7 @@
 /* Where FunyunOS remembers the last game, so it comes back to it after
  * you quit the game. Device only. */
 #define STATE_FILE SDCARD "/App/FunyunOS/state.txt"
-#define BEST_FILE SDCARD "/App/FunyunOS/best.txt"
+#define LAST_FILE SDCARD "/App/FunyunOS/last_time.txt"
 
 #define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
 #define TOAST_TIME 1.6f /* browser: how long "Starting ..." shows */
@@ -174,26 +174,27 @@ static void restore_state(void)
 
 /* ---- picking and launching ---------------------------------------------- */
 
-/* Your fastest time from opening to picking a game, kept on the card. */
-static double best_time = -1;
-static bool new_best;
+/* How long you took last time, kept on the card. (A best time could be
+ * set once by luck and then never move; the last time always does.) */
+static double last_time = -1;  /* shown under the timer */
+static double prev_time = -1;  /* the one before this pick, for the comparison */
 
-static void load_best(void)
+static void load_last(void)
 {
 #ifndef __EMSCRIPTEN__
-    FILE *f = fopen(BEST_FILE, "r");
+    FILE *f = fopen(LAST_FILE, "r");
     if (!f) return;
-    if (fscanf(f, "%lf", &best_time) != 1) best_time = -1;
+    if (fscanf(f, "%lf", &last_time) != 1) last_time = -1;
     fclose(f);
 #endif
 }
 
-static void save_best(void)
+static void save_last(void)
 {
 #ifndef __EMSCRIPTEN__
-    FILE *f = fopen(BEST_FILE, "w");
+    FILE *f = fopen(LAST_FILE, "w");
     if (!f) return;
-    fprintf(f, "%.2f\n", best_time);
+    fprintf(f, "%.2f\n", last_time);
     fclose(f);
 #endif
 }
@@ -202,11 +203,9 @@ static void pick(int console, int game)
 {
     sound_play(SND_PICK);
     picked_time = clock_now - timer_start;
-    new_best = best_time < 0 || picked_time < best_time;
-    if (new_best) {
-        best_time = picked_time;
-        save_best();
-    }
+    prev_time = last_time;
+    last_time = picked_time;
+    save_last();
     picked_console = console;
     picked_game = game;
     flash = FLASH_TIME;
@@ -246,8 +245,9 @@ static void draw_timer(void)
 {
     char t[32], b[32] = "";
     double shown = flash > 0 ? picked_time : clock_now - timer_start;
+    double last = flash > 0 ? prev_time : last_time;
     snprintf(t, sizeof t, "%.1fs", shown);
-    if (best_time >= 0) snprintf(b, sizeof b, "Best %.1fs", best_time);
+    if (last >= 0) snprintf(b, sizeof b, "Last %.1fs", last);
     Text *tx = text_render(t, FONT_MEDIUM, CREAM);
     Text *bx = b[0] ? text_render(b, FONT_SMALL, GOLD_LIGHT) : NULL;
     int w = 30 + 86, h = bx ? 52 : 32;
@@ -268,18 +268,21 @@ static void draw_flash(void)
     snprintf(t, sizeof t, "%.1f seconds!", picked_time);
     bool on = ((int)(flash * 8)) % 2 == 0;
     char sub[48];
-    if (new_best) snprintf(sub, sizeof sub, "New best!");
-    else snprintf(sub, sizeof sub, "Best %.1f seconds", best_time);
+    bool faster = prev_time >= 0 && picked_time < prev_time - 0.05;
+    if (prev_time < 0) snprintf(sub, sizeof sub, "Your first time");
+    else if (faster) snprintf(sub, sizeof sub, "%.1fs faster than last time", prev_time - picked_time);
+    else if (picked_time > prev_time + 0.05) snprintf(sub, sizeof sub, "%.1fs slower than last time", picked_time - prev_time);
+    else snprintf(sub, sizeof sub, "Same as last time");
     Text *top_line = text_render("You chose a game in", FONT_MEDIUM, CREAM);
     Text *time = text_render(t, FONT_LARGE, on ? GOLD_LIGHT : CREAM);
-    Text *best = text_render(sub, FONT_MEDIUM, new_best ? GOLD_LIGHT : 0xC8BEDA);
+    Text *best = text_render(sub, FONT_MEDIUM, faster ? GOLD_LIGHT : 0xC8BEDA);
     int w = text_w(top_line);
     if (text_w(time) > w) w = text_w(time);
     if (text_w(best) > w) w = text_w(best);
     w += 48;
     int h = text_h(top_line) + text_h(time) + text_h(best) + 30;
     int x = SCREEN_W / 2 - w / 2, y = 96;
-    panel(x, y, w, h, on || new_best);
+    panel(x, y, w, h, on);
     draw_rect(x + 6, y, w - 12, 4, GOLD);
     int ty = y + 12;
     draw_text(top_line, SCREEN_W / 2 - text_w(top_line) / 2, ty);
@@ -598,7 +601,7 @@ int main(int argc, char **argv)
         level_build_hub(&levels[0], &lib);
         depth = 1;
         if (back) restore_state();
-        load_best();
+        load_last();
     }
 
     platform_run(frame);
