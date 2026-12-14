@@ -28,8 +28,18 @@ if [ -f /tmp/funyunos_played ]; then
     rm -f /tmp/funyunos_played
 fi
 
+# Sound: start Onion's audio server and use its sound helper, the way
+# Onion starts its own menu (launch_main_ui in runtime.sh). Without them
+# FunyunOS can't open the sound device.
+miyoodir=/mnt/SDCARD/miyoo
+if ! pgrep audioserver > /dev/null; then
+    defvol=$(echo $(/customer/app/jsonval vol) | awk '{ printf "%.0f\n", 48 * (log(1 + $1) / log(10)) - 60 }')
+    $miyoodir/app/audioserver $defvol &
+    sleep 0.5
+fi
+
 cd "$appdir"
-./funyunos $back > "$appdir/log.txt" 2>&1
+LD_PRELOAD="$miyoodir/lib/libpadsp.so" ./funyunos $back > "$appdir/log.txt" 2>&1
 picked=$?
 
 if [ $picked -eq 0 ] && [ -f "$sysdir/cmd_to_run.sh" ]; then
