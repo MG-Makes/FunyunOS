@@ -81,6 +81,13 @@ static void push_world(int console, const char *folder)
     wipe = 1;
 }
 
+static void push_favorites(void)
+{
+    if (depth >= MAX_DEPTH) return;
+    level_build_favorites(&levels[depth++], &lib);
+    wipe = 1;
+}
+
 /* Builds hub -> world -> cave for a game and puts the player in front of it.
  * drop: fall from the sky (search), or just stand there (coming back). */
 static void go_to_game(int console, int game, bool drop)
@@ -302,7 +309,7 @@ static bool step(const Input *in, float dt)
     /* L2/R2: straight to the previous or next console's world. */
     if ((in->pressed[BTN_L2] || in->pressed[BTN_R2]) && !player_busy(&top()->player) && top()->exit_t < 0) {
         int dir = in->pressed[BTN_R2] ? 1 : -1;
-        int c = top()->kind == LEVEL_HUB ? (dir > 0 ? -1 : 0) : top()->console;
+        int c = top()->console < 0 ? (dir > 0 ? -1 : 0) : top()->console;
         c = (c + dir + lib.count) % lib.count;
         while (depth > 1) { level_free(top()); depth--; }
         push_world(c, NULL);
@@ -318,7 +325,8 @@ static bool step(const Input *in, float dt)
     }
     case ACT_DOOR: {
         const Spot *s = &top()->spots[act.spot];
-        if (top()->kind == LEVEL_HUB) push_world(s->console, NULL);
+        if (top()->kind == LEVEL_HUB && s->console < 0) push_favorites();
+        else if (top()->kind == LEVEL_HUB) push_world(s->console, NULL);
         else push_world(top()->console, s->folder);
         break;
     }

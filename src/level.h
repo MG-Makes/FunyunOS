@@ -1,9 +1,10 @@
 /* A level: a strip of ground with things along it that the player can use.
  *
  * The hub:           a die block for a random game, the welcome sign with
- *                    stats, the search magnifier, recent games on rising
- *                    ledges, favorites on ledges coming back down, and a
- *                    door into each console's world.
+ *                    stats, the search magnifier, a tunnel to the
+ *                    favorites room, recent games on floating islands,
+ *                    and a door into each console's world.
+ * The favorites room: every favorite game in a row.
  * A console's world: a lobby (pipe back to the hub, die block, the
  *                    console's sign, search, a pipe per letter section, a
  *                    door per subfolder), then the letter sections of games.
@@ -18,7 +19,7 @@
 #include "platform.h"
 #include "player.h"
 
-typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE } LevelKind;
+typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE, LEVEL_FAVORITES } LevelKind;
 typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB, SPOT_DIE } SpotKind;
 typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
 
@@ -98,6 +99,8 @@ typedef struct { ActionKind kind; int spot; } Action;
 
 void level_build_hub(Level *lv, const Library *lib);
 void level_build_world(Level *lv, const Library *lib, int console, const char *folder);
+/* The favorites room, behind the tunnel in the hub. */
+void level_build_favorites(Level *lv, const Library *lib);
 void level_free(Level *lv);
 
 Action level_update(Level *lv, const Input *in, float dt);

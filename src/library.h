@@ -43,7 +43,7 @@ typedef struct {
 } Recent;
 
 #define MAX_RECENTS 5
-#define MAX_FAVORITES 12  /* shown in the hub; every favorite still gets a gold frame */
+#define MAX_FAVORITES 200
 
 typedef struct {
     Console *consoles;

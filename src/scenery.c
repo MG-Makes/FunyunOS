@@ -115,7 +115,7 @@ static unsigned hash(int n)
 
 static void sky_bands(Color top, Color low)
 {
-    for (int i = 0; i < 12; i++) draw_rect(0, i * 34, SCREEN_W, 34, mix(top, low, i / 11.0f));
+    for (int i = 0; i < 24; i++) draw_rect(0, i * 17, SCREEN_W, 17, mix(top, low, i / 23.0f));
 }
 
 static void stars(float camera, float strength, Color sky)
@@ -236,13 +236,147 @@ static void palm(int x, int base, Color trunk, Color leaf)
     fill_ellipse(top_x, top_y + 2, 5, 4, darker(trunk, 0.3f));
 }
 
-/* ---- backgrounds per era -------------------------------------------------- */
+/* A far mountain range, one colour, 8-pixel columns. */
+static void range(float camera, float factor, int every, int lo, int spread, Color c)
+{
+    low_poly(camera, factor, every, lo, spread, c, c);
+}
+
+/* Clumps of three round bumps sitting on base_y. dots: little flowers or
+ * berries (0 for none). */
+static void bushes(float camera, float factor, int every, int base_y, int r, Color c, Color edge, Color dots)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int cx = k * every - cam + (int)(hash(k * 13 + every) % (unsigned)(every / 2));
+        int rr = r - (int)(hash(k * 3 + r) % (unsigned)(r / 3 + 1));
+        int ox[3] = {-rr, 0, rr}, ry[3] = {rr * 3 / 4, rr, rr * 3 / 4};
+        for (int b = 0; b < 3; b++) fill_ellipse(cx + ox[b], base_y, rr * 4 / 5 + 2, ry[b] + 2, edge);
+        for (int b = 0; b < 3; b++) fill_ellipse(cx + ox[b], base_y, rr * 4 / 5, ry[b], c);
+        fill_ellipse(cx - rr / 3, base_y - rr * 2 / 3, rr / 3, rr / 6 + 1, lighter(c, 0.25f));
+        if (dots) {
+            for (int d = 0; d < 4; d++) {
+                unsigned h = hash(k * 7 + d);
+                draw_rect(cx - rr + (int)(h % (unsigned)(rr * 2)), base_y - 4 - (int)((h >> 8) % (unsigned)(rr / 2 + 1)),
+                          3, 3, dots);
+            }
+        }
+    }
+}
+
+/* Round-topped trees on trunks standing on base_y. */
+static void round_trees(float camera, float factor, int every, int base_y, int trunk_h, int r, Color leaf,
+                        Color trunk, Color edge)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int cx = k * every - cam + (int)(hash(k * 17 + every) % (unsigned)(every / 3));
+        int th = trunk_h + (int)(hash(k * 5) % 14u), rr = r - (int)(hash(k * 11) % (unsigned)(r / 4 + 1));
+        draw_rect(cx - 5, base_y - th, 10, th, edge);
+        draw_rect(cx - 3, base_y - th, 6, th, trunk);
+        int cy = base_y - th - rr + 6;
+        fill_ellipse(cx, cy, rr + 2, rr + 2, edge);
+        fill_ellipse(cx, cy, rr, rr, leaf);
+        fill_ellipse(cx + rr / 4, cy + rr / 3, rr * 2 / 3, rr / 2, darker(leaf, 0.12f));
+        fill_ellipse(cx - rr / 3, cy - rr / 3, rr / 3, rr / 4, lighter(leaf, 0.22f));
+    }
+}
+
+/* Pine trees in three tiers. */
+static void pines(float camera, float factor, int every, int base_y, int h, Color c, Color edge)
+{
+    int cam = (int)(camera * factor);
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        int cx = k * every - cam + (int)(hash(k * 19 + every) % (unsigned)(every / 2));
+        int hh = h - (int)(hash(k * 7 + h) % (unsigned)(h / 3));
+        draw_rect(cx - 3, base_y - 12, 6, 12, edge);
+        for (int t = 0; t < 3; t++) {
+            int ty = base_y - hh + t * hh / 4, th = hh * 2 / 5;
+            for (int dy = 0; dy < th; dy += 2) {
+                int half = 3 + dy * (6 + t * 2) / 10;
+                draw_rect(cx - half - 2, ty + dy, 2 * half + 4, 2, edge);
+            }
+        }
+        for (int t = 0; t < 3; t++) {
+            int ty = base_y - hh + t * hh / 4, th = hh * 2 / 5;
+            for (int dy = 2; dy < th - 2; dy += 2) {
+                int half = 3 + dy * (6 + t * 2) / 10;
+                draw_rect(cx - half, ty + dy, 2 * half, 2, c);
+                draw_rect(cx, ty + dy, half, 2, darker(c, 0.15f));
+            }
+        }
+    }
+}
+
+/* Flat-topped cliffs of checkered earth with grass on top; some have a
+ * waterfall. */
+static void cliffs(float camera, float factor, Color earth, Color earth_dark, Color grass, Color water)
+{
+    int cam = (int)(camera * factor);
+    int every = 330;
+    float tm = (float)platform_time();
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        unsigned h = hash(k * 23 + 1);
+        int w = 150 + (int)(h % 90u), top = GROUND_Y - 100 - (int)((h >> 8) % 50u);
+        int x = k * every - cam + (int)((h >> 16) % 60u);
+        draw_rect(x - 2, top - 2, w + 4, GROUND_Y - top + 2, OUTLINE);
+        for (int y = top + 10, row = 0; y < GROUND_Y; y += 14, row++) {
+            for (int cx = 0; cx < w; cx += 14) {
+                int cw = cx + 14 > w ? w - cx : 14, ch = y + 14 > GROUND_Y ? GROUND_Y - y : 14;
+                draw_rect(x + cx, y, cw, ch, (cx / 14 + row) % 2 ? earth : earth_dark);
+            }
+        }
+        draw_rect(x - 2, top, w + 4, 10, grass);
+        draw_rect(x - 2, top, w + 4, 2, lighter(grass, 0.35f));
+        for (int z = 0; z < w; z += 14) draw_rect(x + z + 2, top + 10, 10, 3, grass);
+        if (h % 2) { /* a waterfall over the front */
+            int wx = x + w / 3, ww = 22;
+            draw_rect(wx - 2, top + 4, ww + 4, GROUND_Y - top - 4, OUTLINE);
+            draw_rect(wx, top + 4, ww, GROUND_Y - top - 4, water);
+            for (int j = 0; j < 6; j++) {
+                int sy = top + 6 + ((int)(tm * 90) + j * 23) % (GROUND_Y - top - 14);
+                draw_rect(wx + 3 + (j * 7) % (ww - 6), sy, 2, 8, lighter(water, 0.6f));
+            }
+            fill_ellipse(wx + ww / 2, GROUND_Y - 2, ww / 2 + 8, 5, lighter(water, 0.7f));
+        }
+    }
+}
+
+/* A city skyline with lit windows. */
+static void skyline(float camera, float factor, Color c, Color edge, Color lit)
+{
+    int cam = (int)(camera * factor);
+    int every = 56;
+    for (int i = -1; i < SCREEN_W / every + 3; i++) {
+        int k = cam / every + i;
+        unsigned h = hash(k * 29 + 3);
+        int w = 34 + (int)(h % 20u), bh = 36 + (int)((h >> 6) % 64u);
+        int x = k * every - cam, top = GROUND_Y - bh;
+        draw_rect(x, top, w, bh, c);
+        draw_rect(x, top, w, 2, edge);
+        if ((h >> 4) % 3 == 0) draw_rect(x + w / 2 - 1, top - 14, 2, 14, edge); /* antenna */
+        for (int wy = top + 8; wy < GROUND_Y - 6; wy += 12) {
+            for (int wx = x + 5; wx < x + w - 6; wx += 8) {
+                if (hash(wx * 31 + wy) % 5 == 0) draw_rect(wx, wy, 3, 4, lit);
+            }
+        }
+    }
+}
+
+/* ---- backgrounds per era --------------------------------------------------
+ * Each has three or four layers moving at different speeds, the far ones
+ * faded toward the sky. */
 
 void scenery_back(const Theme *t, bool cave, float camera)
 {
     Color top = sky_top(t), low = sky_low(t);
     Color hills = scenery_tint(t->hills);
     float night_stars = (dark - 0.35f) / 0.45f;
+#define FAR(c, k) mix(scenery_tint(c), low, (k))
 
     if (cave) {
         sky_bands(t->sky_top, t->sky_bottom);
@@ -263,122 +397,152 @@ void scenery_back(const Theme *t, bool cave, float camera)
 
     switch (t->scene) {
     case SCENE_GB: {
-        /* Four shades of green and nothing else */
-        draw_rect(0, 0, SCREEN_W, GROUND_Y, t->sky_top);
-        clouds(camera, lighter(t->sky_top, 0.4f), t->hills);
-        stepped_hills(camera, 0.35f, 80, 40, t->hills, t->ground, mix(t->hills, t->ground, 0.5f));
+        /* Four greens only: distant peaks, dithered hills, lollipop trees */
+        Color L = t->sky_top, ML = t->hills, MD = t->ground, D = t->ground_dark;
+        draw_rect(0, 0, SCREEN_W, GROUND_Y, L);
+        clouds(camera, lighter(L, 0.4f), ML);
+        range(camera, 0.08f, 150, 120, 60, mix(L, ML, 0.5f));
+        stepped_hills(camera, 0.25f, 70, 34, ML, MD, mix(ML, MD, 0.5f));
+        round_trees(camera, 0.5f, 210, GROUND_Y, 26, 26, MD, D, D);
         break;
     }
     case SCENE_GBC: {
-        /* Soft pastels: lilac hills far off, mint ones near */
+        /* Pastels: lilac mountains, mint hills in soft rings, flower bushes */
         sky_bands(top, low);
         stars(camera, night_stars, top);
-        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.15f));
-        round_bumps(camera, 0.18f, 230, 150, 120, GROUND_Y, scenery_tint(0xC9B6F2), scenery_tint(0xA48ED6), false);
-        round_bumps(camera, 0.35f, 170, 100, 70, GROUND_Y, hills, scenery_tint(darker(t->hills, 0.25f)), true);
+        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, 0xE070A0, 0.25f));
+        range(camera, 0.08f, 190, 150, 60, FAR(0xC9B6F2, 0.3f));
+        int cam = (int)(camera * 0.3f);
+        for (int i = -1; i < SCREEN_W / 170 + 3; i++) {
+            int k = cam / 170 + i;
+            int cx = k * 170 - cam + (int)(hash(k + 170) % 40u);
+            int r = 100 - (int)(hash(k * 7) % 30u), q = 70 - (int)(hash(k * 5) % 20u);
+            fill_ellipse(cx, GROUND_Y, r + 2, q + 2, scenery_tint(darker(t->hills, 0.25f)));
+            fill_ellipse(cx, GROUND_Y, r, q, hills);
+            fill_ellipse(cx, GROUND_Y, r - 14, q - 14, lighter(hills, 0.12f));
+            fill_ellipse(cx, GROUND_Y, r - 28, q - 28, hills);
+        }
+        bushes(camera, 0.55f, 190, GROUND_Y, 16, scenery_tint(0x7ACCA8), scenery_tint(0x4E9A7E), scenery_tint(0xFF8AB8));
         break;
     }
     case SCENE_GBA: {
-        /* Bright and busy: two rows of round trees */
+        /* Bright forest: blue mountains, a far tree line, trees, bushes */
         sky_bands(top, low);
         stars(camera, night_stars, top);
-        clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.3f));
+        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.25f));
+        range(camera, 0.06f, 200, 170, 60, FAR(0x6A8AD8, 0.45f));
         Color far = mix(hills, low, 0.45f);
-        round_bumps(camera, 0.12f, 60, 40, 40, GROUND_Y - 120, far, mix(far, OUTLINE, 0.2f), false);
-        draw_rect(0, GROUND_Y - 120, SCREEN_W, 120, far);
-        round_bumps(camera, 0.3f, 56, 38, 36, GROUND_Y - 80, hills, mix(hills, OUTLINE, 0.4f), true);
-        draw_rect(0, GROUND_Y - 80, SCREEN_W, 80, darker(hills, 0.15f));
+        round_bumps(camera, 0.16f, 60, 40, 40, GROUND_Y - 110, far, mix(far, OUTLINE, 0.15f), false);
+        draw_rect(0, GROUND_Y - 110, SCREEN_W, 110, far);
+        round_trees(camera, 0.35f, 150, GROUND_Y, 40, 34, hills, scenery_tint(0x7A4A2A), mix(hills, OUTLINE, 0.5f));
+        bushes(camera, 0.6f, 230, GROUND_Y, 15, scenery_tint(0x4FB85E), mix(hills, OUTLINE, 0.4f), scenery_tint(0xFFF07A));
         break;
     }
     case SCENE_NES: {
-        /* One flat sky colour, outlined clouds, round hills */
+        /* One flat sky colour, black-edged clouds, round hills, bushes */
         draw_rect(0, 0, SCREEN_W, GROUND_Y, mix(top, low, 0.3f));
         stars(camera, night_stars, top);
-        clouds(camera, scenery_tint(0xFFFFFF), OUTLINE);
+        clouds(camera, 0xFFFFFF, OUTLINE);
+        round_bumps(camera, 0.18f, 220, 80, 60, GROUND_Y, FAR(0x58B868, 0.25f), OUTLINE, false);
         round_bumps(camera, 0.35f, 300, 130, 90, GROUND_Y, hills, OUTLINE, false);
-        /* a few darker spots on the hills */
         int cam = (int)(camera * 0.35f);
         for (int i = -1; i < SCREEN_W / 300 + 3; i++) {
             int k = cam / 300 + i;
             int cx = k * 300 - cam + (int)(hash(k + 300) % 40u);
             draw_rect(cx - 30, GROUND_Y - 50, 6, 10, darker(hills, 0.3f));
             draw_rect(cx + 18, GROUND_Y - 34, 6, 10, darker(hills, 0.3f));
+            draw_rect(cx - 6, GROUND_Y - 70, 6, 10, darker(hills, 0.3f));
         }
+        bushes(camera, 0.6f, 260, GROUND_Y, 18, scenery_tint(0x48C058), OUTLINE, 0);
         break;
     }
     case SCENE_SNES: {
-        /* Layers: snowy mountains far back, green hills in front */
+        /* Layers: snowy mountains, a pine forest, green hills */
         sky_bands(top, low);
         stars(camera, night_stars, top);
-        clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.25f));
-        snowy_mountains(camera, scenery_tint(0x8C9CD8), scenery_tint(0xF0F4FF));
-        stepped_hills(camera, 0.35f, 55, 30, hills, mix(hills, OUTLINE, 0.35f), 0);
+        clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.2f));
+        snowy_mountains(camera, FAR(0x8C9CD8, 0.2f), scenery_tint(0xF0F4FF));
+        pines(camera, 0.26f, 46, GROUND_Y - 40, 70, FAR(0x2E7A6A, 0.2f), FAR(0x1C4E48, 0.2f));
+        draw_rect(0, GROUND_Y - 42, SCREEN_W, 42, FAR(0x2E7A6A, 0.2f));
+        stepped_hills(camera, 0.45f, 34, 16, hills, mix(hills, OUTLINE, 0.35f), 0);
         break;
     }
     case SCENE_MD: {
-        /* Bright blue sky, the sea on the horizon, palm trees on the hills */
+        /* Bright blue sky, sea on the horizon with islands, checkered
+         * cliffs with waterfalls, palm trees */
         sky_bands(top, low);
         stars(camera, night_stars, top);
         clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, OUTLINE, 0.2f));
         Color sea = scenery_tint(0x2456C8);
-        int sea_y = GROUND_Y - 130;
+        int sea_y = GROUND_Y - 150;
         draw_rect(0, sea_y, SCREEN_W, GROUND_Y - sea_y, sea);
+        round_bumps(camera, 0.05f, 260, 60, 14, sea_y, FAR(0x3A8A6A, 0.3f), FAR(0x2A6A52, 0.3f), false);
         draw_rect(0, sea_y, SCREEN_W, 2, lighter(sea, 0.5f));
         float tm = (float)platform_time();
-        for (int r = 0; r < 12; r++) {
-            int y = sea_y + 8 + r * 10;
+        for (int r = 0; r < 14; r++) {
+            int y = sea_y + 6 + r * 10;
             for (int i = 0; i < 9; i++) {
                 int x = (int)((hash(r * 31 + i) % 700u) + (unsigned)(tm * (8 + r))) % (SCREEN_W + 60) - 30;
                 draw_rect(x, y, 10 + (int)(hash(i + r) % 14u), 2, lighter(sea, 0.3f));
             }
         }
-        stepped_hills(camera, 0.35f, 42, 20, hills, mix(hills, OUTLINE, 0.4f), 0);
-        int cam = (int)(camera * 0.35f);
-        for (int i = -1; i < SCREEN_W / 240 + 3; i++) {
-            int k = cam / 240 + i;
-            int x = k * 240 - cam + (int)(hash(k) % 80u);
-            palm(x, GROUND_Y - 40, scenery_tint(0x9A6430), scenery_tint(0x2E9A3A));
+        cliffs(camera, 0.3f, scenery_tint(0xC07A3A), scenery_tint(0x9A5A26), scenery_tint(0x4CBA3A),
+               scenery_tint(0x5AA8F0));
+        int cam = (int)(camera * 0.5f);
+        for (int i = -1; i < SCREEN_W / 260 + 3; i++) {
+            int k = cam / 260 + i;
+            int x = k * 260 - cam + (int)(hash(k) % 80u);
+            palm(x, GROUND_Y, scenery_tint(0x9A6430), scenery_tint(0x2E9A3A));
         }
         break;
     }
     case SCENE_PS: {
-        /* Dusk light on flat-shaded polygon mountains */
+        /* Dusk: a low sun behind three layers of flat-shaded polygon hills */
         sky_bands(top, low);
         stars(camera, night_stars > 0.2f ? night_stars : 0.2f, top);
-        Color far_lit = mix(hills, low, 0.35f), far_shade = mix(darker(hills, 0.25f), low, 0.2f);
-        low_poly(camera, 0.12f, 240, 170, 70, far_lit, far_shade);
-        low_poly(camera, 0.3f, 170, 100, 50, mix(hills, 0xE08A70, 0.18f), darker(hills, 0.35f));
+        int sun_x = 500 - (int)(camera * 0.03f) % 80;
+        fill_ellipse(sun_x, GROUND_Y - 196, 46, 46, mix(low, 0xFFD890, 0.35f));
+        fill_ellipse(sun_x, GROUND_Y - 196, 36, 36, scenery_tint(0xFFC070));
+        Color far_lit = mix(hills, low, 0.55f), far_shade = mix(darker(hills, 0.2f), low, 0.45f);
+        low_poly(camera, 0.08f, 260, 190, 60, far_lit, far_shade);
+        low_poly(camera, 0.2f, 180, 120, 50, mix(hills, low, 0.25f), mix(darker(hills, 0.3f), low, 0.2f));
+        low_poly(camera, 0.4f, 140, 70, 40, mix(hills, 0xE08A70, 0.15f), darker(hills, 0.45f));
         break;
     }
     case SCENE_ARCADE: {
-        /* Neon: a striped sunset sun, dark mountains with a glowing edge */
+        /* Neon: a striped sun, dark mountains, a city with lit windows */
         sky_bands(t->sky_top, t->sky_bottom);
         stars(camera, 0.8f, t->sky_top);
-        int cx = 430 - (int)(camera * 0.02f) % 60, cy = GROUND_Y - 96, r = 82;
+        int cx = 430 - (int)(camera * 0.02f) % 60, cy = GROUND_Y - 110, r = 86;
         for (int dy = -r; dy <= r; dy++) {
             if (dy > 0 && dy % 14 < 3 + dy / 14) continue;
             float u = (float)dy / (float)r;
             int half = (int)(r * sqrtf(1.0f - u * u));
             draw_rect(cx - half, cy + dy, half * 2, 1, mix(GOLD_LIGHT, t->accent, (u + 1) / 2));
         }
-        int cam = (int)(camera * 0.25f);
+        int cam = (int)(camera * 0.18f);
         for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
             int wx = cam / 8 + col;
-            int h = 40 + (int)(46 * fabsf(sinf(wx * 0.11f)) + 22 * fabsf(sinf(wx * 0.37f)));
+            int h = 60 + (int)(50 * fabsf(sinf(wx * 0.09f)) + 26 * fabsf(sinf(wx * 0.31f)));
             int x = col * 8 - cam % 8;
-            draw_rect(x, GROUND_Y - h, 8, h, t->hills);
-            draw_rect(x, GROUND_Y - h, 8, 2, t->accent);
+            draw_rect(x, GROUND_Y - h, 8, h, mix(t->hills, t->sky_bottom, 0.3f));
+            draw_rect(x, GROUND_Y - h, 8, 2, mix(t->accent, t->sky_bottom, 0.3f));
         }
+        skyline(camera, 0.4f, t->hills, mix(0x40D8FF, t->hills, 0.4f), mix(0xFFD24A, t->hills, 0.35f));
         break;
     }
     default: {
+        /* The hub: blue mountains, green hills, bushes */
         sky_bands(top, low);
         stars(camera, night_stars, top);
         clouds(camera, mix(low, 0xFFFFFF, 0.8f), mix(top, OUTLINE, 0.3f));
-        stepped_hills(camera, 0.35f, 70, 40, hills, mix(hills, OUTLINE, 0.35f), 0);
+        range(camera, 0.07f, 210, 150, 60, FAR(0x7A9AD8, 0.45f));
+        stepped_hills(camera, 0.25f, 70, 40, mix(hills, low, 0.2f), mix(hills, OUTLINE, 0.25f), 0);
+        bushes(camera, 0.5f, 240, GROUND_Y, 17, scenery_tint(0x4FA84A), mix(hills, OUTLINE, 0.45f), 0);
         break;
     }
     }
+#undef FAR
 }
 
 /* ---- ground per era -------------------------------------------------------- */

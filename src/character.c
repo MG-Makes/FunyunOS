@@ -43,9 +43,9 @@ static const Head HEADS[] = {
 static const Head DEFAULT_HEAD = {"", 36, 30, 0xE07A30, 0x2A2A2A, 6, 6, 24, 14, DETAIL_NONE, 0,
                                   {0x80C0E8, 0xE0F0FF, 0x6AA8D0, 0x6A9A4A, 0x557C3A, 0xF2C230, SCENE_PLAIN}};
 
-/* The character's head everywhere: a generic portrait handheld with its
- * face on the screen. */
-static const Head PLAYER_HEAD = {"MMP", 32, 38, 0x9A98B0, 0x24243A, 4, 4, 24, 17, DETAIL_NONE, 0,
+/* The character's head everywhere: a squat white handheld with its face
+ * on a wide screen (the hub head from the second version). */
+static const Head PLAYER_HEAD = {"MMP", 34, 30, 0xF2F2F2, 0x2A2A36, 5, 5, 24, 14, DETAIL_NONE, 0,
                                  {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0x3FB0E8, SCENE_PLAIN}};
 
 /* The hub's world colours. */
