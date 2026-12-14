@@ -419,6 +419,18 @@ void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Co
     }
     int bcx = bx + bw / 2, bcy = by + bh / 2, bry = bh / 2;
 
+    /* Stubby arms that swing opposite the legs, and go up in the air */
+    for (int k = 0; k < 2; k++) {
+        int side = k ? 1 : -1;
+        int swing_y = p->in_air ? -7 : (int)((k ? -swing : swing) * 3);
+        int ax = side < 0 ? bx - 6 : bx + bw - 2, ay = by + 5 + swing_y;
+        fill_round_rect(ax - 1, ay - 1, 10, 11, 4, outline);
+        if (!flat) {
+            fill_round_rect(ax + 1, ay + 1, 6, 7, 3, BODY);
+            draw_rect(ax + 2, ay + 2, 2, 2, lighter(BODY, 0.45f));
+        }
+    }
+
     /* Head sits on top, squashing with the body. */
     int hw = (int)(h->w * (1.0f - p->stretch * 0.4f) * squeeze);
     int hh = (int)(h->h * (1.0f + p->stretch * 0.5f));

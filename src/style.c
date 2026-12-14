@@ -1,5 +1,7 @@
 #include "style.h"
 
+#include <math.h>
+
 #include <string.h>
 
 #include "character.h"
@@ -198,4 +200,75 @@ int icon_draw(IconId id, int x, int cy, int scale)
         }
     }
     return w * scale;
+}
+
+/* ---- finer star and house ---------------------------------------------- */
+
+static bool in_star(float x, float y, float r)
+{
+    /* a point is inside if it's inside the polygon of 10 corners */
+    float px[10], py[10];
+    for (int i = 0; i < 10; i++) {
+        float a = -1.5707963f + (float)i * 0.6283185f, rr = i % 2 ? r * 0.45f : r;
+        px[i] = cosf(a) * rr;
+        py[i] = sinf(a) * rr;
+    }
+    bool in = false;
+    for (int i = 0, j = 9; i < 10; j = i++) {
+        if ((py[i] > y) != (py[j] > y) && x < (px[j] - px[i]) * (y - py[i]) / (py[j] - py[i]) + px[i]) in = !in;
+    }
+    return in;
+}
+
+void draw_star(int cx, int cy, int r)
+{
+    int R = r + 3;
+    for (int y = -R; y <= R; y++) {
+        for (int x = -R; x <= R; x++) {
+            float fx = (float)x + 0.5f, fy = (float)y + 0.5f;
+            Color c;
+            if (in_star(fx, fy, (float)r)) {
+                /* lit from the top left, shaded bottom right, a glint */
+                if (x + y > r / 3) c = 0xD9901C;
+                else if (x + y < -r / 2) c = GOLD_LIGHT;
+                else c = GOLD;
+                if (x >= -r / 3 - 1 && x <= -r / 3 + 1 && y >= -r / 4 - 2 && y <= -r / 4 + 1) c = 0xFFFFFF;
+            } else if (in_star(fx, fy, (float)r + 2.6f)) {
+                c = OUTLINE;
+            } else {
+                continue;
+            }
+            draw_rect(cx + x, cy + y, 1, 1, c);
+        }
+    }
+}
+
+void draw_house(int cx, int bottom)
+{
+    int w = 30, wall_h = 15, roof_h = 15;
+    int x0 = cx - w / 2, wall_top = bottom - wall_h;
+    /* chimney */
+    draw_rect(cx + 6, wall_top - roof_h + 1, 7, 10, OUTLINE);
+    draw_rect(cx + 8, wall_top - roof_h + 3, 3, 8, 0xB0503A);
+    /* walls */
+    draw_rect(x0 + 1, wall_top - 1, w - 2, wall_h + 1, OUTLINE);
+    draw_rect(x0 + 3, wall_top, w - 6, wall_h - 2, CREAM);
+    draw_rect(x0 + w - 9, wall_top, 6, wall_h - 2, 0xE6D4B0);
+    /* door and window */
+    draw_rect(cx - 7, bottom - 10, 7, 9, OUTLINE);
+    draw_rect(cx - 6, bottom - 9, 5, 8, 0x9A6430);
+    draw_rect(cx - 2, bottom - 6, 1, 1, GOLD);
+    draw_rect(cx + 3, wall_top + 3, 7, 6, OUTLINE);
+    draw_rect(cx + 4, wall_top + 4, 5, 4, 0x8AD0FF);
+    draw_rect(cx + 4, wall_top + 4, 2, 2, 0xFFFFFF);
+    /* roof: a triangle with a dark outline, lit left side, shingle lines */
+    for (int i = 0; i <= roof_h; i++) {
+        int half = 3 + (w / 2 + 2) * i / roof_h;
+        int y = wall_top - roof_h + i;
+        draw_rect(cx - half - 2, y, 2 * half + 4, 1, OUTLINE);
+        if (i < 2) continue;
+        Color c = i % 4 == 0 ? 0xA83A2C : 0xE0523E;
+        draw_rect(cx - half, y, half, 1, i % 4 == 0 ? 0xC2463A : 0xF06A54);
+        draw_rect(cx, y, half, 1, c);
+    }
 }

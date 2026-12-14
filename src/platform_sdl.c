@@ -178,10 +178,74 @@ static Uint32 map(Color c)
     return SDL_MapRGB(screen->format, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
 }
 
+/* ---- see-through drawing ---- */
+
+static bool blending;
+static int blend_alpha = 255;
+static Uint8 *stencil; /* which layer last touched each pixel */
+static Uint8 stamp;
+
+void draw_blend_begin(void)
+{
+    if (!stencil) stencil = calloc((size_t)SCREEN_W * SCREEN_H, 1);
+    if (!stencil || SDL_LockSurface(screen) != 0) return;
+    blending = true;
+}
+
+void draw_blend_layer(int alpha)
+{
+    blend_alpha = alpha < 0 ? 0 : alpha > 255 ? 255 : alpha;
+    if (++stamp == 0) {
+        memset(stencil, 0, (size_t)SCREEN_W * SCREEN_H);
+        stamp = 1;
+    }
+}
+
+void draw_blend_end(void)
+{
+    if (!blending) return;
+    blending = false;
+    SDL_UnlockSurface(screen);
+}
+
+static void blend_rect(int x, int y, int w, int h, Color c)
+{
+    int x1 = x + w > SCREEN_W ? SCREEN_W : x + w, y1 = y + h > SCREEN_H ? SCREEN_H : y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    int a = blend_alpha, cr = (c >> 16) & 0xff, cg = (c >> 8) & 0xff, cb = c & 0xff;
+    for (int yy = y; yy < y1; yy++) {
+        Uint8 *row = (Uint8 *)screen->pixels + yy * screen->pitch;
+        Uint8 *st = stencil + yy * SCREEN_W;
+        for (int xx = x; xx < x1; xx++) {
+            if (st[xx] == stamp) continue;
+            st[xx] = stamp;
+#ifdef __EMSCRIPTEN__
+            /* the browser's surface is bytes in R, G, B, A order */
+            Uint8 *px = row + xx * 4;
+            px[0] = (Uint8)(px[0] + ((cr - px[0]) * a >> 8));
+            px[1] = (Uint8)(px[1] + ((cg - px[1]) * a >> 8));
+            px[2] = (Uint8)(px[2] + ((cb - px[2]) * a >> 8));
+#else
+            Uint32 *px = (Uint32 *)row + xx;
+            const SDL_PixelFormat *f = screen->format;
+            int r = (int)((*px & f->Rmask) >> f->Rshift), g = (int)((*px & f->Gmask) >> f->Gshift),
+                b = (int)((*px & f->Bmask) >> f->Bshift);
+            r += (cr - r) * a >> 8;
+            g += (cg - g) * a >> 8;
+            b += (cb - b) * a >> 8;
+            *px = (*px & ~(f->Rmask | f->Gmask | f->Bmask)) | ((Uint32)r << f->Rshift) | ((Uint32)g << f->Gshift) |
+                  ((Uint32)b << f->Bshift);
+#endif
+        }
+    }
+}
+
 void draw_rect(int x, int y, int w, int h, Color c)
 {
     if (w <= 0 || h <= 0) return;
     if (x + w <= 0 || y + h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+    if (blending) { blend_rect(x, y, w, h, c); return; }
     SDL_Rect r = {(Sint16)x, (Sint16)y, (Uint16)w, (Uint16)h};
     /* SDL 1.2 rects use 16-bit numbers: clip big ones to the screen first. */
     if (x < 0) { r.x = 0; r.w = (Uint16)(w + x); }

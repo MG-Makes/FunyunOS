@@ -55,6 +55,15 @@ void platform_text_mode(bool on);
 void draw_rect(int x, int y, int w, int h, Color c);
 void draw_frame(int x, int y, int w, int h, int thickness, Color c);
 
+/* See-through drawing. Between begin and end, draw_rect blends with what's
+ * already on screen at the given opacity (0..255) instead of covering it.
+ * Each draw_blend_layer starts a new shape: pixels it covers twice are only
+ * blended once, so overlapping parts of one shape don't get darker. Draw
+ * nothing else between begin and end. */
+void draw_blend_begin(void);
+void draw_blend_layer(int alpha);
+void draw_blend_end(void);
+
 /* NULL if the file is missing or can't be read. */
 Image *image_load(const char *path);
 /* Loads and shrinks the picture to fit inside max_w x max_h, keeping its shape.
