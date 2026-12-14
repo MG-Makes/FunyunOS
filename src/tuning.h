@@ -21,6 +21,7 @@
 #define JUMP_SPEED        700.0f
 #define JUMP_CUT            0.45f /* letting go of jump early keeps this much of the upward speed */
 #define MAX_FALL         1100.0f
+#define DOUBLE_JUMP         0.85f /* the second jump's speed, compared with the first */
 
 /* Camera */
 #define CAMERA_FOLLOW       9.0f /* higher follows more tightly */
@@ -37,6 +38,6 @@
 #define FOCUS_RANGE        48   /* how close you must be to something to use it */
 
 /* Warping */
-#define WARP_TIME           0.16f /* sinking in, and again rising out */
+#define WARP_TIME           0.2f  /* sinking in, and again rising out */
 
 #endif

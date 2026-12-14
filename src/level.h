@@ -1,8 +1,10 @@
 /* A level: a strip of ground with things along it that the player can use.
  *
- * The hub:           search tube, recent games, a door for each console.
- * A console's world: a lobby (search tube, a pipe per letter section, a
- *                    door per subfolder), then the letter sections of games.
+ * The hub:           the search magnifier, recent games on rising
+ *                    platforms, and a way into each console's world.
+ * A console's world: a lobby (tube back to the hub, search, a pipe per
+ *                    letter section, a door per subfolder), then the
+ *                    letter sections of games.
  * A cave:            the same as a world, for the games in one subfolder. */
 #ifndef FUNYUN_LEVEL_H
 #define FUNYUN_LEVEL_H
@@ -15,11 +17,12 @@
 #include "player.h"
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE } LevelKind;
-typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_TUBE } SpotKind;
+typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB } SpotKind;
+typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB } ActionKind;
 
 typedef struct {
     SpotKind kind;
-    int x;
+    int x, y;          /* y: the floor it stands on (the ground or a platform) */
     int console, game; /* SPOT_GAME: which game. SPOT_DOOR in the hub: which console */
     int dest_x;        /* SPOT_PIPE: where it leads */
     char *folder;      /* SPOT_DOOR in a world: the subfolder it leads to */
@@ -28,13 +31,14 @@ typedef struct {
     bool is_return;    /* a section's pipe back to the lobby */
     Image *art;
     bool art_missing;
-    Text *title;
+    Text *title, *title2; /* the game's name, on up to two lines */
 } Spot;
 
 typedef struct { int x; char label[8]; } Section;
 
 typedef struct {
     int x, w;
+    bool arrow; /* a pointing signpost rather than a board */
     char title[64], line1[64], line2[64];
 } Sign;
 
@@ -56,15 +60,24 @@ typedef struct {
     int sign_count;
     Section sections[LEVEL_MAX_SECTIONS];
     int section_count;
-    int *stops;
+    Platform *plats; /* recent-game ledges and pipe tops */
+    int plat_count, plat_cap;
+    Stop *stops;
     int stop_count;
 
-    int width, start_x, open_until;
+    int width, start_x;
     Player player;
     int focus; /* spot in front of the player, or -1 */
+    bool search_touched; /* jumped into the magnifier: not again until landing */
+
+    /* Going into something (a door, a cartridge, the hub tube) plays a short
+     * animation first. */
+    float exit_t;      /* 0..1 while it plays, otherwise -1 */
+    int exit_spot;
+    ActionKind exit_act;
+    float exit_x0, exit_y0;
 } Level;
 
-typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK } ActionKind;
 typedef struct { ActionKind kind; int spot; } Action;
 
 void level_build_hub(Level *lv, const Library *lib);

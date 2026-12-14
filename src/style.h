@@ -1,0 +1,52 @@
+/* The look of FunyunOS in one place.
+ *
+ * The rules, taken from chunky pixel-art games:
+ *  - Everything has the same dark 2-pixel outline (OUTLINE).
+ *  - Flat colours with one lighter strip on top and one darker strip
+ *    underneath. No gradients on objects.
+ *  - Text is the pixel font: cream with a dark outline, or dark brown
+ *    when carved into wood.
+ *  - UI panels are dark plum with a gold edge when something is chosen.
+ *  - Wood for anything in the world that holds words (signs, plaques). */
+#ifndef FUNYUN_STYLE_H
+#define FUNYUN_STYLE_H
+
+#include "platform.h"
+
+#define OUTLINE 0x1E1620
+#define CREAM 0xFFF4E0
+#define INK 0x3A2418       /* text carved into wood */
+#define PANEL 0x2A2238
+#define PANEL_LIGHT 0x3E3452
+#define GOLD 0xF2C230
+#define GOLD_LIGHT 0xFFE58A
+#define ORANGE 0xF07A2A
+#define WOOD 0xC27C44
+#define WOOD_LIGHT 0xE3A566
+#define WOOD_DARK 0x8C5228
+#define GLASS 0x9FE3F7
+#define GLASS_LIGHT 0xE6FBFF
+#define BLUSH 0xFF7A9A
+
+Color mix(Color a, Color b, float t);
+Color lighter(Color c, float k);
+Color darker(Color c, float k);
+
+/* A rounded box with the outline, a fill, a light strip on top and a dark
+ * strip at the bottom. */
+void box(int x, int y, int w, int h, int r, Color fill);
+
+/* A dark panel for UI. lit: gold edge. */
+void panel(int x, int y, int w, int h, bool lit);
+
+/* Text on a small panel, centred on cx. Returns the panel's height. */
+int plate(const char *s, FontSize size, int cx, int y, bool lit);
+
+/* A Miyoo button drawn as an icon ("A", "B", "L1", "SELECT", "UP", ...),
+ * vertically centred on cy. Returns its width. */
+int button_icon(const char *name, int x, int cy);
+
+/* The bottom bar: pairs of button name and what it does, NULL-terminated. */
+void hint_bar(const char *const *pairs);
+
+#endif

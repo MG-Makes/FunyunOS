@@ -3,21 +3,20 @@
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
-#include <SDL/SDL_ttf.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "font.h"
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-/* In the browser, Emscripten draws text with the browser's own fonts,
- * so the "file" is a CSS font family. */
-#define FONT_FILE "Arial"
-#else
-/* Onion ships this font with its menu. */
-#define FONT_FILE "/customer/app/Exo-2-Bold-Italic.ttf"
 #endif
 
-static const int FONT_PX[FONT_COUNT] = {14, 18, 28};
+/* Pixel font sizes: how big each font pixel is on screen, and how thick
+ * the dark outline around light text is. */
+static const int FONT_SCALE[FONT_COUNT] = {2, 3, 4};
+static const int FONT_OUTLINE[FONT_COUNT] = {1, 2, 2};
+#define TEXT_OUTLINE 0x1E1620
 
 struct Image { SDL_Surface *s; };
 struct Text { SDL_Surface *s; };
@@ -26,7 +25,6 @@ static SDL_Surface *screen; /* everything draws here */
 #ifndef __EMSCRIPTEN__
 static SDL_Surface *video;  /* the real screen; screen is copied to it each frame, as Onion's apps do */
 #endif
-static TTF_Font *fonts[FONT_COUNT];
 static Uint32 start_ticks;
 
 bool platform_init(const char *title)
@@ -42,20 +40,12 @@ bool platform_init(const char *title)
 #endif
     if (!screen) return false;
     SDL_WM_SetCaption(title, title);
-    if (TTF_Init() != 0) return false;
-    for (int i = 0; i < FONT_COUNT; i++) {
-        fonts[i] = TTF_OpenFont(FONT_FILE, FONT_PX[i]);
-    }
     start_ticks = SDL_GetTicks();
     return true;
 }
 
 void platform_quit(void)
 {
-    for (int i = 0; i < FONT_COUNT; i++) {
-        if (fonts[i]) TTF_CloseFont(fonts[i]);
-    }
-    TTF_Quit();
     SDL_Quit();
 }
 
@@ -303,17 +293,62 @@ int image_w(const Image *img) { return img ? img->s->w : 0; }
 int image_h(const Image *img) { return img ? img->s->h : 0; }
 void draw_image(const Image *img, int x, int y) { if (img) blit(img->s, x, y); }
 
+/* Light text gets a dark outline so it reads on any background.
+ * Dark text (on signs) gets none. */
+static bool is_light(Color c)
+{
+    int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
+    return r * 3 + g * 6 + b > 1100;
+}
+
+static void put_block(SDL_Surface *s, int x, int y, int n, Uint32 px)
+{
+    for (int yy = y; yy < y + n; yy++) {
+        if (yy < 0 || yy >= s->h) continue;
+        Uint32 *row = (Uint32 *)((Uint8 *)s->pixels + yy * s->pitch);
+        for (int xx = x; xx < x + n; xx++) {
+            if (xx >= 0 && xx < s->w) row[xx] = px;
+        }
+    }
+}
+
 Text *text_render(const char *s, FontSize size, Color c)
 {
-    if (!s || !*s || !fonts[size]) return NULL;
-    SDL_Color col = {(Uint8)((c >> 16) & 0xff), (Uint8)((c >> 8) & 0xff), (Uint8)(c & 0xff), 0};
-#ifdef __EMSCRIPTEN__
-    /* The browser draws the text itself, and handles UTF-8 through this one. */
-    SDL_Surface *surf = TTF_RenderText_Blended(fonts[size], s, col);
-#else
-    SDL_Surface *surf = TTF_RenderUTF8_Blended(fonts[size], s, col);
-#endif
+    if (!s || !*s) return NULL;
+    int k = FONT_SCALE[size], o = FONT_OUTLINE[size];
+    int w = font_width(s) * k + 2 * o, h = FONT_ROWS * k + 2 * o;
+    SDL_Surface *surf = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, 0x00FF0000, 0x0000FF00,
+                                             0x000000FF, 0xFF000000);
     if (!surf) return NULL;
+    SDL_LockSurface(surf);
+    memset(surf->pixels, 0, (size_t)surf->pitch * (size_t)h);
+    Uint32 fill = 0xFF000000u | (c & 0xFFFFFF);
+    Uint32 edge = 0xFF000000u | TEXT_OUTLINE;
+    bool outline = is_light(c);
+    for (int pass = outline ? 0 : 1; pass < 2; pass++) {
+        int x = o;
+        const char *p = s;
+        while (*p) {
+            unsigned char ch;
+            p = font_next(p, &ch);
+            const Glyph *g = font_glyph(ch);
+            for (int row = 0; row < FONT_ROWS; row++) {
+                for (int col = 0; col < g->w; col++) {
+                    if (!(g->rows[row] >> col & 1)) continue;
+                    int px = x + col * k, py = o + row * k;
+                    if (pass == 0) put_block(surf, px - o, py - o, k + 2 * o, edge);
+                    else put_block(surf, px, py, k, fill);
+                }
+            }
+            x += (g->w + 1) * k;
+        }
+    }
+    SDL_UnlockSurface(surf);
+#ifndef __EMSCRIPTEN__
+    SDL_SetAlpha(surf, SDL_SRCALPHA, 255);
+    SDL_Surface *fast = SDL_DisplayFormatAlpha(surf);
+    if (fast) { SDL_FreeSurface(surf); surf = fast; }
+#endif
     Text *t = malloc(sizeof *t);
     t->s = surf;
     return t;

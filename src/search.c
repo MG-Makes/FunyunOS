@@ -6,17 +6,52 @@
 #include <strings.h>
 
 #include "character.h"
+#include "style.h"
 
-#define COLS 10
-#define ROWS 4
-#define KEY_SPACE 6
-#define KEY_DEL 7
-#define KEY_GO 8 /* and 9 */
+/* A QWERTY keyboard. Widths are in key units; offset shifts a row right. */
+typedef struct { const char *label; char ch; float w; } Key;
+typedef struct { float offset; int count; Key keys[11]; } KeyRow;
 
-static const char *KEYS[ROWS] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789"};
+#define DEL '\b'
+#define GO '\n'
 
-#define PLATE 0x1A1A24
-#define ACCENT 0xF2C230
+static const KeyRow ROWS[] = {
+    {0, 10, {{"1", '1', 1}, {"2", '2', 1}, {"3", '3', 1}, {"4", '4', 1}, {"5", '5', 1},
+             {"6", '6', 1}, {"7", '7', 1}, {"8", '8', 1}, {"9", '9', 1}, {"0", '0', 1}}},
+    {0, 10, {{"Q", 'q', 1}, {"W", 'w', 1}, {"E", 'e', 1}, {"R", 'r', 1}, {"T", 't', 1},
+             {"Y", 'y', 1}, {"U", 'u', 1}, {"I", 'i', 1}, {"O", 'o', 1}, {"P", 'p', 1}}},
+    {0.5f, 9, {{"A", 'a', 1}, {"S", 's', 1}, {"D", 'd', 1}, {"F", 'f', 1}, {"G", 'g', 1},
+               {"H", 'h', 1}, {"J", 'j', 1}, {"K", 'k', 1}, {"L", 'l', 1}}},
+    {0.5f, 8, {{"Z", 'z', 1}, {"X", 'x', 1}, {"C", 'c', 1}, {"V", 'v', 1}, {"B", 'b', 1},
+               {"N", 'n', 1}, {"M", 'm', 1}, {"Del", DEL, 2}}},
+    {0, 2, {{"Space", ' ', 6}, {"Go", GO, 4}}},
+};
+#define ROW_COUNT 5
+#define UNIT 60
+#define KEY_H 30
+#define KB_X ((SCREEN_W - 10 * UNIT) / 2 + 3)
+#define KB_Y 278
+
+static float key_left(int row, int k)
+{
+    float x = ROWS[row].offset;
+    for (int i = 0; i < k; i++) x += ROWS[row].keys[i].w;
+    return x;
+}
+
+/* The key in another row closest to the middle of the current key. */
+static int key_nearest(int from_row, int k, int to_row)
+{
+    float mid = key_left(from_row, k) + ROWS[from_row].keys[k].w / 2;
+    int best = 0;
+    float best_d = 1e9f;
+    for (int i = 0; i < ROWS[to_row].count; i++) {
+        float m = key_left(to_row, i) + ROWS[to_row].keys[i].w / 2;
+        float d = m > mid ? m - mid : mid - m;
+        if (d < best_d) { best_d = d; best = i; }
+    }
+    return best;
+}
 
 /* Lower case letters and digits only: "Kinetic Knight: The 2nd" -> "kinetic knight the 2nd" */
 static void normalize(const char *in, char *out, size_t size)
@@ -44,8 +79,7 @@ static int score(const char *name, const char *query)
     normalize(name, n, sizeof n);
     size_t q = strlen(query);
     if (!strncmp(n, query, q)) return 0;
-    const char *hit = strstr(n, query);
-    if (!hit) return -1;
+    if (!strstr(n, query)) return -1;
     for (const char *p = n; (p = strstr(p, query)); p++) {
         if (p > n && p[-1] == ' ') return 1;
     }
@@ -98,7 +132,7 @@ static void run_query(Search *s)
     }
     for (int i = 0; i < s->hit_count; i++) {
         const Game *g = &s->lib->consoles[s->hits[i].console].games[s->hits[i].game];
-        s->hits[i].thumb = image_load_fit(g->img, 26, 36);
+        s->hits[i].thumb = image_load_fit(g->img, 22, 28);
     }
 }
 
@@ -107,6 +141,7 @@ void search_open(Search *s, const Library *lib, int prefer_console)
     memset(s, 0, sizeof *s);
     s->lib = lib;
     s->prefer_console = prefer_console;
+    s->row = 1; /* start on Q */
     platform_text_mode(true);
 }
 
@@ -126,7 +161,7 @@ void search_set_query(Search *s, const char *q)
 
 static void type_char(Search *s, char c)
 {
-    if (c == '\b') {
+    if (c == DEL) {
         if (s->len > 0) s->query[--s->len] = 0;
     } else if (s->len < (int)sizeof s->query - 1) {
         s->query[s->len++] = c;
@@ -134,8 +169,6 @@ static void type_char(Search *s, char c)
     }
     run_query(s);
 }
-
-static int row_len(int row) { return row == ROWS - 1 ? COLS : (int)strlen(KEYS[row]); }
 
 SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
 {
@@ -154,25 +187,24 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
         if (s->selected > 0) s->selected--;
     } else if (!s->typed) {
         /* Moving around the on-screen keyboard, wrapping at the edges */
-        if (in->pressed[BTN_UP]) s->row = (s->row + ROWS - 1) % ROWS;
-        if (in->pressed[BTN_DOWN]) s->row = (s->row + 1) % ROWS;
-        if (in->pressed[BTN_LEFT]) s->col = (s->col + COLS - 1) % COLS;
-        if (in->pressed[BTN_RIGHT]) s->col = (s->col + 1) % COLS;
-        if (s->col >= row_len(s->row)) s->col = row_len(s->row) - 1;
+        if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) {
+            int to = (s->row + (in->pressed[BTN_UP] ? ROW_COUNT - 1 : 1)) % ROW_COUNT;
+            s->col = key_nearest(s->row, s->col, to);
+            s->row = to;
+        }
+        int n = ROWS[s->row].count;
+        if (in->pressed[BTN_LEFT]) s->col = (s->col + n - 1) % n;
+        if (in->pressed[BTN_RIGHT]) s->col = (s->col + 1) % n;
     }
 
     if (in->pressed[BTN_A] && !s->typed) {
-        if (s->row == ROWS - 1 && s->col >= KEY_SPACE) {
-            if (s->col == KEY_SPACE) type_char(s, ' ');
-            else if (s->col == KEY_DEL) type_char(s, '\b');
-            else go = true;
-        } else {
-            type_char(s, (char)tolower((unsigned char)KEYS[s->row][s->col]));
-        }
+        char ch = ROWS[s->row].keys[s->col].ch;
+        if (ch == GO) go = true;
+        else type_char(s, ch);
     }
     if (in->pressed[BTN_B]) {
         if (s->len == 0) return SEARCH_CANCEL;
-        type_char(s, '\b');
+        type_char(s, DEL);
     }
 
     if (go && s->hit_count > 0) {
@@ -185,70 +217,70 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
 
 static void key_cell(int x, int y, int w, int h, const char *label, bool on)
 {
-    fill_round_rect(x, y, w, h, 6, on ? ACCENT : 0x34344A);
-    Text *t = text_render(label, FONT_MEDIUM, on ? PLATE : 0xFFFFFF);
-    draw_text(t, x + w / 2 - text_w(t) / 2, y + h / 2 - text_h(t) / 2);
+    fill_round_rect(x - 2, y - 2, w + 4, h + 4, 7, on ? GOLD : OUTLINE);
+    fill_round_rect(x, y, w, h, 5, on ? GOLD_LIGHT : PANEL_LIGHT);
+    draw_rect(x + 4, y + h - 3, w - 8, 2, on ? GOLD : PANEL);
+    Text *t = text_render(label, FONT_SMALL, on ? INK : CREAM);
+    draw_text(t, x + w / 2 - text_w(t) / 2, y + h / 2 - text_h(t) / 2 + 2);
     text_free(t);
 }
 
 void search_draw(Search *s)
 {
-    draw_rect(0, 0, SCREEN_W, SCREEN_H, 0x14141C);
-    draw_rect(0, 0, SCREEN_W, 4, 0xF07A2A);
+    draw_rect(0, 0, SCREEN_W, SCREEN_H, 0x1C1828);
 
-    /* Query box */
-    fill_round_rect(20, 16, SCREEN_W - 40, 44, 8, 0x8FD8F2);
-    fill_round_rect(23, 19, SCREEN_W - 46, 38, 6, PLATE);
-    fill_ellipse(46, 37, 9, 9, 0xF07A2A);
-    fill_ellipse(46, 37, 5, 5, PLATE);
-    for (int i = 0; i < 5; i++) draw_rect(52 + i, 43 + i, 3, 3, 0xF07A2A);
+    /* Query box with a magnifier */
+    panel(16, 12, SCREEN_W - 32, 38, true);
+    fill_ellipse(38, 29, 10, 10, OUTLINE);
+    fill_ellipse(38, 29, 8, 8, ORANGE);
+    fill_ellipse(38, 29, 5, 5, GLASS);
+    for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
     char line[80];
     bool caret = ((int)(platform_time() * 2)) % 2 == 0;
-    snprintf(line, sizeof line, "%s%s", s->query, caret ? "_" : " ");
-    if (s->len == 0) draw_text_now("Type part of a name", FONT_MEDIUM, 0x777788, 70, 27);
-    else draw_text_now(line, FONT_MEDIUM, 0xFFFFFF, 70, 27);
+    if (s->len == 0) {
+        draw_text_now("Type part of a name", FONT_MEDIUM, 0x8A86A0, 62, 16);
+    } else {
+        snprintf(line, sizeof line, "%s%s", s->query, caret ? "_" : " ");
+        draw_text_now(line, FONT_MEDIUM, CREAM, 62, 16);
+    }
 
     /* Results */
-    int y = 72;
-    if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_MEDIUM, 0x999999, 30, y + 10);
+    int y = 64;
+    if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_SMALL, 0x9A96B0, 28, y + 8);
     for (int i = 0; i < s->hit_count; i++) {
         const SearchHit *h = &s->hits[i];
         const Console *c = &s->lib->consoles[h->console];
         const Game *g = &c->games[h->game];
         bool sel = i == s->selected;
-        fill_round_rect(20, y, SCREEN_W - 40, 34, 6, sel ? ACCENT : 0x22222E);
-        if (h->thumb) draw_image(h->thumb, 30, y + 17 - image_h(h->thumb) / 2);
-        else console_icon_draw(c->id, 44, y + 29, 1);
-        Text *name = text_render(g->name, FONT_MEDIUM, sel ? PLATE : 0xFFFFFF);
-        draw_text(name, 74, y + 17 - text_h(name) / 2);
-        text_free(name);
-        Text *lab = text_render(c->label, FONT_SMALL, sel ? PLATE : 0xAAAAAA);
-        draw_text(lab, SCREEN_W - 32 - text_w(lab), y + 17 - text_h(lab) / 2);
+        panel(18, y, SCREEN_W - 36, 32, sel);
+        if (h->thumb) draw_image(h->thumb, 30, y + 16 - image_h(h->thumb) / 2);
+        else console_icon_draw(c->id, 42, y + 30, 1);
+        Text *lab = text_render(c->label, FONT_SMALL, sel ? GOLD_LIGHT : 0xB0ACC8);
+        int lw = text_w(lab);
+        draw_text(lab, SCREEN_W - 28 - lw, y + 16 - text_h(lab) / 2 + 2);
         text_free(lab);
+        Text *name = text_render(g->name, FONT_SMALL, sel ? GOLD_LIGHT : CREAM);
+        draw_text(name, 66, y + 16 - text_h(name) / 2 + 2);
+        text_free(name);
         y += 38;
     }
     if (s->total > s->hit_count) {
         snprintf(line, sizeof line, "%d more. Keep typing to narrow it down.", s->total - s->hit_count);
-        draw_text_now(line, FONT_SMALL, 0x888899, 24, 72 + 38 * SEARCH_MAX_RESULTS - 2);
+        draw_text_now(line, FONT_SMALL, 0x8A86A0, 24, 64 + 38 * SEARCH_MAX_RESULTS + 1);
     }
 
     /* On-screen keyboard */
-    int ky = 318, kw = 56, kh = 30, gap = 4;
-    int kx = (SCREEN_W - (COLS * kw + (COLS - 1) * gap)) / 2;
-    for (int r = 0; r < ROWS; r++) {
-        for (int c = 0; c < (int)strlen(KEYS[r]); c++) {
-            char lab[2] = {KEYS[r][c], 0};
-            key_cell(kx + c * (kw + gap), ky + r * (kh + gap), kw, kh, lab, !s->typed && s->row == r && s->col == c);
+    for (int r = 0; r < ROW_COUNT; r++) {
+        for (int k = 0; k < ROWS[r].count; k++) {
+            const Key *key = &ROWS[r].keys[k];
+            int x = KB_X + (int)(key_left(r, k) * UNIT);
+            int w = (int)(key->w * UNIT) - 6;
+            key_cell(x, KB_Y + r * (KEY_H + 4), w, KEY_H, key->label,
+                     !s->typed && s->row == r && s->col == k);
         }
     }
-    int r = ROWS - 1, x0 = kx + KEY_SPACE * (kw + gap), yy = ky + r * (kh + gap);
-    bool on = !s->typed && s->row == r;
-    key_cell(x0, yy, kw, kh, "Space", on && s->col == KEY_SPACE);
-    key_cell(x0 + (kw + gap), yy, kw, kh, "Del", on && s->col == KEY_DEL);
-    key_cell(x0 + 2 * (kw + gap), yy, kw * 2 + gap, kh, "Go", on && s->col >= KEY_GO);
 
-    draw_rect(0, SCREEN_H - 24, SCREEN_W, 24, PLATE);
-    draw_text_now(s->typed ? "Type  Up/Down: pick  Enter: go  Esc: close"
-                           : "A: type  B: delete  L1/R1: pick  Start: go  Select: close",
-                  FONT_SMALL, 0xAAAAAA, 12, SCREEN_H - 20);
+    const char *pad[] = {"A", "Type", "B", "Delete", "L1/R1", "Pick", "START", "Go", "SELECT", "Close", NULL};
+    const char *keys[] = {"UP", "Pick", "DOWN", "Pick", "ENTER", "Go", "ESC", "Close", NULL};
+    hint_bar(s->typed ? keys : pad);
 }

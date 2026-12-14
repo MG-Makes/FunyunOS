@@ -36,7 +36,7 @@ typedef struct {
     int game;      /* index into that console's games, or -1 */
 } Recent;
 
-#define MAX_RECENTS 12
+#define MAX_RECENTS 5
 
 typedef struct {
     Console *consoles;

@@ -15,9 +15,18 @@ typedef struct { float x, y, r, life, vx; } Puff;
 
 typedef enum { WARP_NONE, WARP_SINK, WARP_RISE, WARP_DROP } WarpPhase;
 
+/* A place to glide to a stop: x on the floor at height y. */
+typedef struct { int x, y; } Stop;
+
+/* A floating platform you can jump up through and land on. */
+typedef struct { int x0, x1, y; } Platform;
+
 typedef struct {
     float x, y, vx, vy;
-    bool on_ground;
+    bool on_ground;   /* standing on the ground or a platform */
+    float through;    /* seconds left dropping through platforms */
+    int air_jumps;    /* jumps left before landing (the double jump) */
+    float spin;       /* 0..1 while doing the double-jump flip */
     int facing;
     float boost_time;
     float run_phase;
@@ -32,19 +41,20 @@ typedef struct {
 
     WarpPhase warp;
     float warp_t;
-    float warp_to_x;
+    float warp_to_x, warp_to_y;
 } Player;
 
-void player_place(Player *p, float x, int level_width);
+/* Stands the player at x on the floor at height y. */
+void player_place(Player *p, float x, float y, int level_width);
 
-/* Moves the player. stops: sorted x positions to glide to a stop at.
- * no_snap_before: no gliding to stops left of this x (the open start area). */
-void player_update(Player *p, const Input *in, float dt, const int *stops, int stop_count,
-                   int no_snap_before);
+/* Moves the player. When the player lets go, they glide to the nearest
+ * stop on the floor they're standing on. */
+void player_update(Player *p, const Input *in, float dt, const Stop *stops, int stop_count,
+                   const Platform *plats, int plat_count);
 
-/* Starts a pipe warp. sink_first: sink here, then rise at to_x.
- * Otherwise rise straight out at to_x. */
-void player_warp(Player *p, float to_x, bool sink_first);
+/* Starts a pipe warp. sink_first: sink into the pipe here, then rise out
+ * of the pipe whose top is at (to_x, to_y). Otherwise rise straight out. */
+void player_warp(Player *p, float to_x, float to_y, bool sink_first);
 
 /* Drops the player from the sky at x (search results arrive this way). */
 void player_drop(Player *p, float x);
@@ -52,7 +62,7 @@ void player_drop(Player *p, float x);
 bool player_busy(const Player *p); /* warping or dropping */
 
 /* The x the player would glide to from here, or -1. */
-int player_nearest_stop(const Player *p, const int *stops, int stop_count);
+int player_nearest_stop(const Player *p, const Stop *stops, int stop_count);
 
 void player_draw(const Player *p, const char *head_id, Color trail_color);
 

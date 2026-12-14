@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "style.h"
+
 /* A head is a rounded box with a screen (or panel) on it, plus one detail. */
 typedef enum { DETAIL_NONE, DETAIL_SLOT, DETAIL_LID, DETAIL_MARQUEE, DETAIL_GRIPS, DETAIL_DPAD } Detail;
 
@@ -41,13 +43,19 @@ static const Head HEADS[] = {
 static const Head DEFAULT_HEAD = {"", 36, 30, 0xE07A30, 0x2A2A2A, 6, 6, 24, 14, DETAIL_NONE, 0,
                                   {0x80C0E8, 0xE0F0FF, 0x6AA8D0, 0x6A9A4A, 0x557C3A, 0xF2C230}};
 
-/* The hub's own head: a plain round handheld. */
+/* The character's head everywhere: a generic portrait handheld, screen on
+ * top, controls below. Its cheeks sit where the d-pad and buttons go. */
+static const Head PLAYER_HEAD = {"MMP", 32, 38, 0x9A98B0, 0x24243A, 4, 4, 24, 17, DETAIL_NONE, 0,
+                                 {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0x3FB0E8}};
+
+/* The hub's world colours. */
 static const Head HUB_HEAD = {"HUB", 34, 30, 0xF2F2F2, 0x2A2A36, 5, 5, 24, 14, DETAIL_NONE, 0,
                               {0x6EC6FF, 0xFFF1D6, 0x58A8E0, 0x5DAA56, 0x4A8E44, 0xF07A2A}};
 
 static const Head *head_for(const char *id)
 {
     if (!strcmp(id, "HUB")) return &HUB_HEAD;
+    if (!strcmp(id, "MMP")) return &PLAYER_HEAD;
     for (size_t i = 0; i < sizeof HEADS / sizeof HEADS[0]; i++) {
         if (!strcmp(HEADS[i].id, id)) return &HEADS[i];
     }
@@ -85,23 +93,10 @@ void fill_round_rect(int x, int y, int w, int h, int r, Color c)
     }
 }
 
-static Color darker(Color c, float k)
-{
-    int r = (int)(((c >> 16) & 0xff) * k), g = (int)(((c >> 8) & 0xff) * k), b = (int)((c & 0xff) * k);
-    return (Color)((r << 16) | (g << 8) | b);
-}
-
-static Color lighter(Color c, float k)
-{
-    int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
-    r += (int)((255 - r) * k); g += (int)((255 - g) * k); b += (int)((255 - b) * k);
-    return (Color)((r << 16) | (g << 8) | b);
-}
-
-#define OUTLINE 0x1E1620
 #define BODY 0xF4822E   /* orange, like the snack */
-#define BELLY 0xFFB66E
-#define BLUSH 0xFF7A9A
+#define BODY_SHADE 0xD0611E
+#define BELLY 0xFFC27E
+#define FOOT 0x6A3A2A
 
 /* Draws a head with its top-left at (x, y), w and h already scaled. */
 static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p, bool flat, Color tint)
@@ -127,13 +122,6 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
         fill_ellipse(cx, cy, (int)(9 * kx), (int)(8 * ky), darker(h->body, 0.85f));
         fill_ellipse(cx, cy, (int)(3 * kx), (int)(3 * ky), lighter(h->body, 0.3f));
     }
-    if (h->detail == DETAIL_DPAD) {
-        int cx = x + (int)(9 * kx), cy = y + hh - (int)(8 * ky);
-        draw_rect(cx - 4, cy - 1, 9, 3, h->detail_color);
-        draw_rect(cx - 1, cy - 4, 3, 9, h->detail_color);
-        fill_ellipse(x + w - (int)(8 * kx), cy - 1, 2, 2, 0xB8344A);
-        fill_ellipse(x + w - (int)(13 * kx), cy + 2, 2, 2, 0xB8344A);
-    }
     if (h->detail == DETAIL_SLOT) {
         fill_ellipse(x + w - (int)(6 * kx), y + (int)(5 * ky), 2, 2, h->detail_color);
     }
@@ -143,6 +131,21 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
     int sw = (int)(h->sw * kx), sh = (int)(h->sh * ky);
     bool face_on_screen = h->sh >= 10;
     fill_round_rect(sx, sy, sw, sh, 2, h->screen);
+
+    /* Cheeks sit where a handheld's d-pad and face buttons would be:
+     * under the screen on tall handhelds, beside it on wide ones, and in
+     * the lower corners on home consoles. */
+    int below = y + hh - (sy + sh), beside = sx - x;
+    int c1x, c2x, cy;
+    if (face_on_screen && h->h > h->w && below >= 7) {
+        c1x = x + w * 27 / 100; c2x = x + w * 73 / 100; cy = sy + sh + below / 2;
+    } else if (face_on_screen && beside >= 8) {
+        c1x = x + beside / 2 + 1; c2x = x + w - beside / 2 - 1; cy = sy + sh * 2 / 3;
+    } else {
+        c1x = x + 7; c2x = x + w - 7; cy = y + hh - 5;
+    }
+    fill_ellipse(c1x, cy, 4, 2, BLUSH);
+    fill_ellipse(c2x, cy, 4, 2, BLUSH);
     if (!face_on_screen) {
         /* thin slot: the face sits above it */
         sh = (int)(10 * ky);
@@ -165,9 +168,6 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
         draw_rect(ex - 6, ey, 3, 5, eye);
         draw_rect(ex + 3, ey, 3, 5, eye);
     }
-    /* blush */
-    draw_rect(ex - 11, ey + 5, 3, 2, BLUSH);
-    draw_rect(ex + 8, ey + 5, 3, 2, BLUSH);
 }
 
 void console_icon_draw(const char *console_id, int cx, int bottom, int scale)
@@ -179,56 +179,89 @@ void console_icon_draw(const char *console_id, int cx, int bottom, int scale)
     draw_head(h, cx - w / 2, bottom - hh, w, hh, &p, false, 0);
 }
 
-void character_draw(const char *console_id, int fx, int fy, const Pose *p, Color tint)
+void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Color tint)
 {
     const Head *h = head_for(console_id);
+    /* The double-jump flip: squeeze sideways like a turning coin and face
+     * the other way for the middle half of it. */
+    Pose flipped = *pose;
+    float turn = pose->spin > 0 ? cosf(pose->spin * 6.2831853f) : 1.0f;
+    if (turn < 0) flipped.facing = -pose->facing;
+    float squeeze = 0.3f + 0.7f * fabsf(turn);
+    const Pose *p = &flipped;
     bool flat = tint != CHARACTER_NORMAL;
     Color outline = flat ? tint : OUTLINE;
 
-    fy += (int)(p->sink * CHARACTER_HEIGHT);
+    fy += (int)(p->sink * (CHARACTER_HEIGHT + 30));
 
     /* Squash and stretch: taller and thinner when jumping, flatter on landing. */
-    float sy = 1.0f + p->stretch, sx = 1.0f - p->stretch * 0.7f;
+    float sy = 1.0f + p->stretch, sx = (1.0f - p->stretch * 0.7f) * squeeze;
     float swing = sinf(p->run_phase * 6.2831853f);
     int bob = p->in_air ? 0 : (int)(fabsf(swing) * 3 * (p->speed > 0.05f ? 1 : 0));
     int lean = (int)(p->speed * 4) * p->facing;
 
-    /* Body: a round blob sitting on stubby feet. */
-    int brx = (int)(17 * sx), bry = (int)(13 * sy);
-    int bcx = fx + lean, bcy = fy - 7 - bry - bob;
+    /* Body: a soft pear, wider at the bottom, on two little feet. */
+    int brx = (int)(14 * sx), bry = (int)(14 * sy);
+    int bcx = fx + lean, bcy = fy - 5 - bry - bob;
 
-    /* Feet: two little ovals that paddle back and forth. */
-    int fa = p->in_air ? 5 : (int)(swing * 7);
-    int fb = p->in_air ? -4 : (int)(-swing * 7);
+    /* Feet: small nubs that paddle under the body. */
+    int fa = p->in_air ? 4 : (int)(swing * 6);
+    int fb = p->in_air ? -3 : (int)(-swing * 6);
     int la = p->in_air ? 3 : (swing > 0 ? (int)(swing * 4) : 0);
     int lb = p->in_air ? 1 : (swing < 0 ? (int)(-swing * 4) : 0);
-    fill_ellipse(fx - 6 + fa * p->facing, fy - 4 - la, 7, 5, outline);
-    fill_ellipse(fx + 6 + fb * p->facing, fy - 4 - lb, 7, 5, outline);
+    fill_ellipse(fx - 6 + fa * p->facing, fy - 3 - la, 6, 4, outline);
+    fill_ellipse(fx + 6 + fb * p->facing, fy - 3 - lb, 6, 4, outline);
     if (!flat) {
-        fill_ellipse(fx - 6 + fa * p->facing, fy - 5 - la, 5, 3, 0x5A3A2A);
-        fill_ellipse(fx + 6 + fb * p->facing, fy - 5 - lb, 5, 3, 0x5A3A2A);
+        fill_ellipse(fx - 6 + fa * p->facing, fy - 4 - la, 4, 2, FOOT);
+        fill_ellipse(fx + 6 + fb * p->facing, fy - 4 - lb, 4, 2, FOOT);
     }
 
-    fill_ellipse(bcx, bcy, brx + 2, bry + 2, outline);
+    /* Scarf tails flapping behind, longer the faster you go */
+    Color scarf = h->theme.accent;
+    int neck_y = bcy - bry + 7;
     if (!flat) {
-        fill_ellipse(bcx, bcy, brx, bry, BODY);
-        fill_ellipse(bcx + p->facing * 3, bcy + 4, brx - 9, bry - 6, BELLY);
-        fill_ellipse(bcx - p->facing * 6, bcy - bry / 2, 3, 2, lighter(BODY, 0.5f)); /* shine */
+        int len = 6 + (int)(p->speed * 14) + (p->in_air ? 4 : 0);
+        float flap = sinf((float)platform_time() * (10 + p->speed * 18));
+        for (int i = 0; i < len; i += 2) {
+            int tx = bcx - p->facing * (brx - 6 + i);
+            int ty = neck_y + 3 + i / 3 + (int)(flap * i / 6);
+            fill_ellipse(tx, ty, 3, 3, OUTLINE);
+        }
+        for (int i = 0; i < len; i += 2) {
+            int tx = bcx - p->facing * (brx - 6 + i);
+            int ty = neck_y + 3 + i / 3 + (int)(flap * i / 6);
+            fill_ellipse(tx, ty, 2, 1, scarf);
+        }
     }
 
-    /* Nub arms that swing opposite the feet */
-    int arm = p->in_air ? -6 : (int)(-swing * 5);
-    fill_ellipse(bcx - brx - 1, bcy + 2 + arm / 2, 4, 5, outline);
-    fill_ellipse(bcx + brx + 1, bcy + 2 - arm / 2, 4, 5, outline);
+    /* The body: outline, a shaded bottom, the main colour, then belly and shine */
+    fill_ellipse(bcx, bcy + 2, brx + 2, bry + 1, outline);
+    fill_ellipse(bcx, bcy - 2, brx - 1, bry - 1, outline);
     if (!flat) {
-        fill_ellipse(bcx - brx - 1, bcy + 2 + arm / 2, 2, 3, BODY);
-        fill_ellipse(bcx + brx + 1, bcy + 2 - arm / 2, 2, 3, BODY);
+        fill_ellipse(bcx, bcy + 2, brx, bry - 1, BODY_SHADE);
+        fill_ellipse(bcx, bcy - 2, brx - 3, bry - 3, BODY);
+        fill_ellipse(bcx, bcy + 1, brx - 1, bry - 3, BODY);
+        fill_ellipse(bcx + p->facing * 2, bcy + 4, brx - 7, bry - 6, BELLY);
+        fill_ellipse(bcx - p->facing * 7, bcy - bry / 2, 3, 2, lighter(BODY, 0.55f));
+        /* the scarf's knot at the neck */
+        fill_round_rect(bcx - brx + 4, neck_y - 2, brx * 2 - 8, 6, 3, OUTLINE);
+        fill_round_rect(bcx - brx + 5, neck_y - 1, brx * 2 - 10, 4, 2, scarf);
+    }
+
+    /* Round little mitts that swing opposite the feet */
+    int arm = p->in_air ? -7 : (int)(-swing * 5);
+    int ay = bcy + 3;
+    fill_ellipse(bcx - brx - 1, ay + arm / 2, 5, 5, outline);
+    fill_ellipse(bcx + brx + 1, ay - arm / 2, 5, 5, outline);
+    if (!flat) {
+        fill_ellipse(bcx - brx - 1, ay + arm / 2, 3, 3, BODY);
+        fill_ellipse(bcx + brx + 1, ay - arm / 2, 3, 3, BODY);
     }
 
     /* Head sits on top, squashing with the body. */
-    int hw = (int)(h->w * (1.0f - p->stretch * 0.4f));
+    int hw = (int)(h->w * (1.0f - p->stretch * 0.4f) * squeeze);
     int hh = (int)(h->h * (1.0f + p->stretch * 0.5f));
     int hx = bcx - hw / 2 + lean / 2;
-    int hy = bcy - bry - hh + 6;
+    int hy = bcy - bry - hh + 4;
     draw_head(h, hx, hy, hw, hh, p, flat, tint);
 }

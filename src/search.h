@@ -8,7 +8,7 @@
 #include "library.h"
 #include "platform.h"
 
-#define SEARCH_MAX_RESULTS 6
+#define SEARCH_MAX_RESULTS 5
 
 typedef struct {
     int console, game;
@@ -20,7 +20,7 @@ typedef struct {
     const Library *lib;
     char query[32];
     int len;
-    int row, col;  /* cursor on the on-screen keyboard */
+    int row, col;  /* cursor on the on-screen keyboard: row, and key in that row */
     int selected;  /* highlighted result */
     SearchHit hits[SEARCH_MAX_RESULTS];
     int hit_count;

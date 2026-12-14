@@ -26,6 +26,7 @@ typedef struct {
     float stretch;   /* 0 normal, >0 tall and thin, <0 squashed flat */
     bool blink;
     float speed;     /* 0..1 of top speed, leans the body forward */
+    float spin;      /* 1..0 during the double-jump flip */
 } Pose;
 
 #define CHARACTER_HEIGHT 60
