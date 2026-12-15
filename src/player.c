@@ -19,6 +19,7 @@ void player_place(Player *p, float x, float y, int level_width)
     p->level_width = level_width;
     p->blink_timer = 2.0f;
     p->force_anim = -1;
+    p->fade = 255;
     p->camera = x - SCREEN_W * 0.5f;
     if (p->camera < 0) p->camera = 0;
     if (p->camera > level_width - SCREEN_W) p->camera = (float)(level_width - SCREEN_W);
@@ -313,6 +314,14 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
                    const Platform *plats, int plat_count)
 {
     if (p->through > 0) p->through -= dt;
+    /* where the shadow falls: the nearest platform under the feet, else the ground */
+    p->shadow_y = GROUND_Y;
+    if (p->through <= 0) {
+        for (int i = 0; i < plat_count; i++) {
+            if (p->x < plats[i].x0 || p->x > plats[i].x1) continue;
+            if (plats[i].y >= p->y - 1 && plats[i].y < p->shadow_y) p->shadow_y = (float)plats[i].y;
+        }
+    }
     if (p->warp == WARP_SINK || p->warp == WARP_RISE) {
         p->warp_t += dt / WARP_TIME;
         if (p->warp_t >= 1.0f) {
@@ -465,7 +474,7 @@ void player_draw(const Player *p, Color trail_color, int mood)
 
     /* A soft shadow on whatever is below, smaller the higher up */
     if (p->warp != WARP_SINK && p->warp != WARP_RISE) {
-        float floor = GROUND_Y;
+        float floor = p->shadow_y > 0 ? p->shadow_y : GROUND_Y;
         float h = floor - p->y;
         if (h < 0) h = 0;
         float k = 1.0f - h / 300.0f;
@@ -499,5 +508,14 @@ void player_draw(const Player *p, Color trail_color, int mood)
         draw_blend_end();
     }
 
+    if (p->fade < 255) {
+        if (p->fade > 0) {
+            draw_blend_begin();
+            draw_blend_layer(p->fade);
+            character_draw((int)p->x - cam, (int)p->y, &pose, CHARACTER_NORMAL);
+            draw_blend_end();
+        }
+        return;
+    }
     character_draw((int)p->x - cam, (int)p->y, &pose, CHARACTER_NORMAL);
 }

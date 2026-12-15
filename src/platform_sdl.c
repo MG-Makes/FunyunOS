@@ -259,9 +259,24 @@ void draw_blend_end(void)
     SDL_UnlockSurface(screen);
 }
 
+static int clip_y = SCREEN_H; /* rows from here down are not drawn */
+
+void draw_clip_bottom(int y)
+{
+    clip_y = y < 0 ? 0 : y > SCREEN_H ? SCREEN_H : y;
+    SDL_Rect r = {0, 0, SCREEN_W, (Uint16)clip_y};
+    SDL_SetClipRect(screen, &r);
+}
+
+void draw_clip_off(void)
+{
+    clip_y = SCREEN_H;
+    SDL_SetClipRect(screen, NULL);
+}
+
 static void blend_rect(int x, int y, int w, int h, Color c)
 {
-    int x1 = x + w > SCREEN_W ? SCREEN_W : x + w, y1 = y + h > SCREEN_H ? SCREEN_H : y + h;
+    int x1 = x + w > SCREEN_W ? SCREEN_W : x + w, y1 = y + h > clip_y ? clip_y : y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
     int a = blend_alpha, cr = (c >> 16) & 0xff, cg = (c >> 8) & 0xff, cb = c & 0xff;

@@ -54,6 +54,9 @@ void platform_text_mode(bool on);
 
 void draw_rect(int x, int y, int w, int h, Color c);
 void draw_frame(int x, int y, int w, int h, int thickness, Color c);
+/* Nothing is drawn at or below screen row y until draw_clip_off. */
+void draw_clip_bottom(int y);
+void draw_clip_off(void);
 
 /* See-through drawing. Between begin and end, draw_rect blends with what's
  * already on screen at the given opacity (0..255) instead of covering it.

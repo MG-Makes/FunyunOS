@@ -15,6 +15,16 @@
 #define PIPE_W 72
 #define PIPE_H 70
 #define PIPE_TOP (GROUND_Y - PIPE_H)
+/* Each section's pair of plugs (the entrance and the way back) share one
+ * cable colour, so the colour tells you where it comes out. 20 colours,
+ * ordered so neighbours differ, then they repeat. */
+static const Color CABLE_COLORS[] = {
+    0xD8504A, 0x4A80DC, 0xE8C23A, 0x8858CC, 0x58B45A, 0xEE8A3A, 0x48C8E8, 0xE466A6, 0xA8D048, 0x5864C8,
+    0xF0A878, 0x38B4AC, 0xD058C8, 0xA8704A, 0x5AA0F0, 0x9C3A4A, 0x5CD0A0, 0xB070E0, 0x8890A0, 0x4A4658,
+};
+#define CABLE_COLOR_COUNT ((int)(sizeof CABLE_COLORS / sizeof CABLE_COLORS[0]))
+static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLOR_COUNT]; }
+
 #define STAND_H 56   /* post under each game's box art */
 /* the big game panel opens once you're slower than this (px/s), and grows
  * out of the game's sign in this many seconds */
@@ -95,10 +105,11 @@ static Spot *add_hub_door(Level *lv, int x)
 }
 
 /* A pipe is something to stand on: jump onto it, then press Down. */
-static Spot *add_pipe(Level *lv, int x)
+static Spot *add_pipe(Level *lv, int x, Color color)
 {
     Spot *p = add_spot(lv, SPOT_PIPE, x);
     p->y = PIPE_TOP;
+    p->color = color;
     add_platform(lv, x - PIPE_W / 2 - 5, x + PIPE_W / 2 + 5, PIPE_TOP);
     return p;
 }
@@ -399,7 +410,7 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     int x = 880;
     int entrance_pipe[LEVEL_MAX_SECTIONS];
     for (int s = 0; s < sections; s++) {
-        Spot *p = add_pipe(lv, x);
+        Spot *p = add_pipe(lv, x, cable_color(s));
         snprintf(p->label, sizeof p->label, "%s", labels[s]);
         entrance_pipe[s] = lv->spot_count - 1;
         x += STEP_PIPE;
@@ -431,9 +442,9 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         snprintf(lv->sections[lv->section_count].label, 8, "%s", labels[s]);
         lv->section_count++;
         /* the pipe back first, well clear of the first game, then the sign */
-        Spot *back = add_pipe(lv, x + 60);
+        Spot *back = add_pipe(lv, x + 60, cable_color(s));
         back->is_return = true;
-        snprintf(back->label, sizeof back->label, "Entrance");
+        snprintf(back->label, sizeof back->label, "HOME");
         back->dest_x = lv->spots[entrance_pipe[s]].x;
         lv->spots[entrance_pipe[s]].dest_x = back->x;
         add_small_sign(lv, x + 120, 110, GROUND_Y, labels[s]);
@@ -627,6 +638,11 @@ static void animate_exit(Level *lv)
             p->force_anim = ANIM_DOORIN;
             p->force_frame = (int)((u - 0.29f) / 0.71f * 8.99f);
         }
+        /* fade out from partway in, so he is gone by the time he reaches the back */
+        {
+            float f = (u - 0.4f) / 0.5f;
+            p->fade = f <= 0 ? 255 : f >= 1 ? 0 : (int)(255 * (1 - f));
+        }
         break;
     }
     if (p->x > lv->exit_x0 + 1) p->facing = 1;
@@ -712,7 +728,9 @@ Action level_update(Level *lv, const Input *in, float dt)
         if (lv->exit_t >= 1) {
             lv->exit_t = 1;
             lv->player.force_anim = -1;
+            lv->player.fade = 255;
             animate_exit(lv);
+            lv->player.fade = 255;
             lv->exit_t = -1;
             return (Action){lv->exit_act, lv->exit_spot};
         }
@@ -932,44 +950,78 @@ static void draw_sign(const Sign *s, int sx)
 
 /* ---- drawing: pipes, the tube, the magnifier ----------------------------- */
 
-#define PIPE_COLOR 0x5B8EB4
+#define USB_SILVER 0xC6CEDC
+#define USB_HOLE   0x2A2838
+#define USB_INK    0x2A2838
+#define USB_PLATE  0xFBECC8
+#define USB_PLATE_SHADE 0xE4C990
 
-/* A rounded metal tube: shaded across its width so it reads as round. */
-static void cylinder(int x, int y, int w, int h, Color c)
+/* A rectangle in plug pixels (2x2 screen pixels) around x = cx, from y0. */
+static void pr(int cx, int y0, int x, int y, int w, int h, Color c)
 {
-    draw_rect(x - 2, y - 2, w + 4, h + 4, OUTLINE);
-    draw_rect(x, y, w, h, c);
-    draw_rect(x, y, w / 10 + 2, h, darker(c, 0.18f));          /* far left edge */
-    draw_rect(x + w / 8, y, w / 6, h, lighter(c, 0.30f));       /* broad sheen */
-    draw_rect(x + w / 8 + 4, y, 4, h, lighter(c, 0.60f));       /* bright line */
-    draw_rect(x + w * 2 / 3, y, w / 3, h, darker(c, 0.16f));    /* shade */
-    draw_rect(x + w - w / 8, y, w / 8, h, darker(c, 0.32f));    /* far right edge */
+    draw_rect(cx + x * 2, y0 + y * 2, w * 2, h * 2, c);
 }
 
-static void draw_pipe_body(int sx)
+/* An outline rectangle with its four corners cut by one plug pixel. */
+static void pr_round(int cx, int y0, int x, int y, int w, int h, Color c)
 {
-    int top = PIPE_TOP, x = sx - PIPE_W / 2;
-    cylinder(x, top + 14, PIPE_W, GROUND_Y - top - 14, PIPE_COLOR);
-    /* a riveted band near the ground */
-    int by = GROUND_Y - 16;
-    cylinder(x - 2, by, PIPE_W + 4, 8, darker(PIPE_COLOR, 0.1f));
-    for (int k = 0; k < 4; k++) draw_rect(x + 6 + k * (PIPE_W - 14) / 3, by + 3, 2, 2, lighter(PIPE_COLOR, 0.7f));
-    /* the lip, wider than the tube */
-    cylinder(x - 6, top, PIPE_W + 12, 14, PIPE_COLOR);
-    draw_rect(x - 6, top + 12, PIPE_W + 12, 2, darker(PIPE_COLOR, 0.4f));
+    pr(cx, y0, x + 1, y, w - 2, h, c);
+    pr(cx, y0, x, y + 1, w, h - 2, c);
 }
 
-static void draw_pipe(int sx)
+/* A USB-A plug standing in the ground, seen face on: silver shell with the
+ * two ports, a plastic body in the cable's colour with the label on it, then
+ * the cable going down. You stand on the top of the shell. */
+static void draw_plug(int sx, Color col, const char *label, bool lit)
 {
-    draw_pipe_body(sx);
-    /* the dark opening, seen from above */
-    draw_rect(sx - PIPE_W / 2 + 2, PIPE_TOP + 2, PIPE_W - 4, 4, darker(PIPE_COLOR, 0.7f));
-}
+    int y0 = PIPE_TOP - 2;                       /* the shell's top outline */
+    Color body = col, body_l = lighter(col, 0.28f), body_d = darker(col, 0.32f), body_h = lighter(col, 0.55f);
+    Color cab = darker(col, 0.12f), cab_l = lighter(col, 0.3f);
 
-/* The label as a plaque on the pipe's front, behind the player. */
-static void draw_pipe_plaque(const Spot *s, int sx, bool lit)
-{
-    plate(s->label, FONT_SMALL, sx, PIPE_TOP + 24, lit);
+    /* shell: 34 wide, 12 tall (outline included) */
+    pr_round(sx, y0, -17, 0, 34, 12, OUTLINE);
+    pr(sx, y0, -16, 1, 32, 10, USB_SILVER);
+    pr(sx, y0, -16, 1, 32, 2, lighter(USB_SILVER, 0.6f));
+    pr(sx, y0, 12, 3, 4, 8, darker(USB_SILVER, 0.25f));
+    pr(sx, y0, -16, 10, 32, 1, darker(USB_SILVER, 0.25f));
+    pr(sx, y0, -11, 4, 5, 4, USB_HOLE);
+    pr(sx, y0, 6, 4, 5, 4, USB_HOLE);
+    pr(sx, y0, -1, 9, 3, 1, USB_HOLE);
+
+    /* plastic body, wider than the shell */
+    int ot = 11;
+    pr_round(sx, y0, -20, ot, 40, 16, OUTLINE);
+    pr(sx, y0, -19, ot + 1, 38, 14, body);
+    pr(sx, y0, -19, ot + 1, 4, 14, body_l);
+    pr(sx, y0, -19, ot + 1, 38, 1, body_h);
+    pr(sx, y0, 12, ot + 2, 7, 13, body_d);
+    pr(sx, y0, -19, ot + 14, 38, 1, body_d);
+
+    /* strain relief, then a short cable into the ground */
+    int cable_top = 36 - 3;                      /* plug pixels below y0 */
+    int relief_h = cable_top - (ot + 16);
+    pr(sx, y0, -8, ot + 15, 16, cable_top - (ot + 15) + 1, OUTLINE);
+    pr(sx, y0, -7, ot + 16, 14, relief_h, body);
+    pr(sx, y0, -7, ot + 16, 3, relief_h, body_l);
+    pr(sx, y0, 3, ot + 16, 4, relief_h, body_d);
+    pr(sx, y0, -4, cable_top, 8, 3, OUTLINE);
+    pr(sx, y0, -3, cable_top, 6, 3, cab);
+    pr(sx, y0, -3, cable_top, 1, 3, cab_l);
+
+    /* the label: a cream plate with dark letters, set into the body */
+    Text *t = text_render(label, FONT_SMALL, USB_INK);
+    if (t) {
+        int tw = text_w(t), th = text_h(t);
+        int fw = tw + 12 < 52 ? 52 : tw + 12;
+        if (fw > 72) fw = 72;
+        int fh = 20, fx = sx - fw / 2, fy = y0 + (ot + 3) * 2;
+        int pad = (th - 9 * 2) / 2;              /* the text picture's own outline margin */
+        draw_rect(fx - 2, fy - 2, fw + 4, fh + 4, OUTLINE);
+        draw_rect(fx, fy, fw, fh, lit ? 0xFFE58A : USB_PLATE);
+        draw_rect(fx, fy + fh - 2, fw, 2, lit ? 0xE8B84A : USB_PLATE_SHADE);
+        draw_text(t, sx - tw / 2, fy + 2 - pad);   /* 2 px above and below the letters */
+        text_free(t);
+    }
 }
 
 static void draw_magnifier(const Level *lv, int sx, bool lit)
@@ -1958,7 +2010,7 @@ void level_draw(Level *lv)
         bool mine = exiting && i == lv->exit_spot;
         switch (s->kind) {
         case SPOT_GAME: draw_game(lv, s, sx, focused, mine && lv->exit_act == ACT_PLAY); break;
-        case SPOT_PIPE: draw_pipe(sx); draw_pipe_plaque(s, sx, i == lv->focus); break;
+        case SPOT_PIPE: draw_plug(sx, s->color, s->label, focused); break;
         case SPOT_HUB:
         case SPOT_DOOR:
             /* the door you're at stands slightly open */
@@ -1976,14 +2028,14 @@ void level_draw(Level *lv)
         mood = f->kind == SPOT_GAME && (spot_game(lv, f)->favorite || is_recent(lv->lib, f->console, f->game))
             ? MOOD_LOVE : MOOD_HAPPY;
     }
+    /* Going into or out of a plug, the player is only drawn above its top,
+     * so they disappear into it and nothing of them shows beside the cable. */
+    bool in_plug = player_sink(&lv->player) > 0;
+    if (in_plug) draw_clip_bottom(PIPE_TOP);
     player_draw(&lv->player, lv->theme.sky_bottom, mood);
+    if (in_plug) draw_clip_off();
 
     /* Things drawn in front of the player while they go into them */
-    int px = (int)lv->player.x - cam;
-    if (player_sink(&lv->player) > 0) {
-        draw_pipe_body(px);
-        draw_ground_span(lv, px - PIPE_W, px + PIPE_W);
-    }
     if (exiting) {
         const Spot *s = &lv->spots[lv->exit_spot];
         if ((s->kind == SPOT_DOOR || s->kind == SPOT_HUB) && lv->exit_t > 0.55f) {

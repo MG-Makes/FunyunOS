@@ -55,7 +55,9 @@ int plate(const char *s, FontSize size, int cx, int y, bool lit)
     if (!t) return 0;
     int w = text_w(t), h = text_h(t);
     board(cx - w / 2 - 8, y, w + 16, h + 4, lit);
-    draw_text(t, cx - w / 2, y + 1);
+    /* the letters (7 rows, then 2 for descenders) sit a little above the middle
+     * of the surface, so start 2 px down to centre them on the board */
+    draw_text(t, cx - w / 2, y + 2);
     text_free(t);
     return h + 8;
 }

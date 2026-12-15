@@ -26,6 +26,8 @@ void platform_text_mode(bool on) { (void)on; }
 
 void draw_rect(int x, int y, int w, int h, Color c) { (void)x; (void)y; (void)w; (void)h; (void)c; stub_rects++; }
 void draw_frame(int x, int y, int w, int h, int t, Color c) { (void)t; draw_rect(x, y, w, h, c); }
+void draw_clip_bottom(int y) { (void)y; }
+void draw_clip_off(void) {}
 void draw_blend_begin(void) {}
 void draw_blend_layer(int alpha) { (void)alpha; }
 void draw_blend_end(void) {}

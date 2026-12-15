@@ -32,6 +32,7 @@ typedef struct {
     char label[64];    /* pipes and doors */
     int count;         /* doors: how many games are behind them */
     bool is_return;    /* a section's pipe back to the lobby */
+    Color color;       /* SPOT_PIPE: cable colour, the same at both ends */
     Image *art;
     bool art_missing;
     Text *title, *title2; /* the game's name, on up to two lines */
