@@ -30,8 +30,11 @@ typedef struct {
     int air_jumps;    /* jumps left before landing (the double jump) */
     float spin;       /* 0..1 while doing the double-jump flip */
     int facing;
-    float boost_time;
     float run_phase;
+    float stride;     /* 0..1 through a walking or running step */
+    float skid_t;     /* seconds spent braking; 0 when not */
+    float rebound_t;  /* seconds left straightening up after a skid */
+    float land_t;     /* seconds left in the landing squash */
     float stretch, stretch_v; /* squash and stretch, with a little spring */
     float blink_timer;
     float idle;       /* seconds standing still, for breathing and looking around */
@@ -69,7 +72,7 @@ int player_nearest_stop(const Player *p, const Stop *stops, int stop_count);
 
 /* mood: the face on the screen (MOOD_ in character.h); going fast shows
  * the speed face whatever is passed. */
-void player_draw(const Player *p, const char *head_id, Color trail_color, int mood);
+void player_draw(const Player *p, Color trail_color, int mood);
 
 /* For drawing the pipe front over a sinking player. */
 float player_sink(const Player *p);

@@ -1,5 +1,5 @@
-/* The default character: a small pudgy body with the current console as its
- * head. Heads are simple shapes with no logos. */
+/* The player's character (a little handheld in a cap), and the consoles:
+ * simple shapes with no logos. */
 #ifndef FUNYUN_CHARACTER_H
 #define FUNYUN_CHARACTER_H
 
@@ -45,13 +45,9 @@ int console_icon_h(const char *console_id);
 enum { MOOD_NORMAL, MOOD_HAPPY, MOOD_SPEED, MOOD_LOVE };
 
 typedef struct {
-    float run_phase; /* 0..1 through the running cycle */
+    int anim, frame; /* which drawing: an ANIM_ value from sprites.h, and the step in it */
     int facing;      /* +1 right, -1 left */
-    bool in_air;
     float sink;      /* 0..1, 1 means fully sunk into a pipe */
-    float stretch;   /* 0 normal, >0 tall and thin, <0 squashed flat */
-    bool blink;
-    float speed;     /* 0..1 of top speed, leans the body forward */
     float spin;      /* 1..0 during the double-jump flip */
     int mood;        /* the face on the screen: one of the MOOD_ values */
 } Pose;
@@ -63,7 +59,7 @@ typedef struct {
 #define CHARACTER_NORMAL 0xFFFFFFFFu
 
 /* Draws the character standing on (feet_x, feet_y). */
-void character_draw(const char *console_id, int feet_x, int feet_y, const Pose *pose, Color tint);
+void character_draw(int feet_x, int feet_y, const Pose *pose, Color tint);
 
 /* Filled shapes made of rows of rectangles. */
 void fill_ellipse(int cx, int cy, int rx, int ry, Color c);

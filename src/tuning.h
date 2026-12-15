@@ -4,11 +4,12 @@
 #define FUNYUN_TUNING_H
 
 /* Running */
-#define RUN_ACCEL        1900.0f /* speed gained per second while holding a direction */
-#define RUN_TOP           900.0f /* normal top speed */
-#define BOOST_DELAY         0.45f /* time at top speed before the boost starts */
-#define BOOST_ACCEL      1300.0f
-#define BOOST_TOP        2300.0f /* top speed while boosting */
+#define RUN_DRAW_SPEED    320.0f /* faster than this is drawn as a run, slower as a walk */
+#define FAST_DRAW_SPEED  1700.0f /* the last stretch, the boost: crescents, >> and the trail */
+#define SKID_DRAW_SPEED   200.0f /* braking above this speed is drawn as a skid */
+#define WALK_ACCEL       1900.0f /* speed gained per second up to a run */
+#define RUN_ACCEL        1082.0f /* and from there, in one straight climb to the top */
+#define BOOST_TOP        2300.0f /* top speed */
 #define SKID_DECEL       6000.0f /* slowing down when pressing the other way */
 #define FRICTION         3000.0f /* slowing down with no direction held */
 

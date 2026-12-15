@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sprites.h"
 #include "style.h"
 
 /* A head is a rounded box with a screen (or panel) on it, plus one detail. */
@@ -249,11 +250,8 @@ void fill_round_rect(int x, int y, int w, int h, int r, Color c)
     }
 }
 
-#define BODY 0xF4822E   /* orange, like the snack */
-#define BODY_SHADE 0xD0611E
-
 /* Draws a head with its top-left at (x, y), w and h already scaled. */
-static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p, bool flat, Color tint, bool face)
+static void draw_head(const Head *h, int x, int y, int w, int hh, bool flat, Color tint)
 {
     float kx = (float)w / h->w, ky = (float)hh / h->h;
     if (flat) {
@@ -330,59 +328,8 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, const Pose *p,
         }
         return;
     }
-    if (!face) {
-        /* just a glint on the screen */
-        if (face_on_screen) draw_rect(sx + 2, sy + 2, sw / 3, 2, lighter(h->screen, 0.35f));
-        return;
-    }
-
-    if (!face_on_screen) {
-        /* thin slot: the face sits above it */
-        sh = (int)(10 * ky);
-        sy = y + 1;
-        sw = w - 8;
-        sx = x + 4;
-    }
-    int ex = sx + sw / 2 + p->facing * 2;
-    int ey = sy + sh / 2 - 2;
-    Color eye = face_on_screen ? 0xFFFFFF : OUTLINE;
-    if (face_on_screen && p->mood != MOOD_NORMAL) {
-        /* The screen acts: ^ ^ at something you can pick, >> when going
-         * fast, hearts at a favorite. Each eye is a 6 x 6 drawing. */
-        for (int k = 0; k < 2; k++) {
-            int x = k ? ex + 2 : ex - 8, y = ey;
-            if (p->mood == MOOD_HAPPY) {
-                draw_rect(x, y + 3, 2, 2, eye);
-                draw_rect(x + 2, y + 1, 2, 2, eye);
-                draw_rect(x + 4, y + 3, 2, 2, eye);
-            } else if (p->mood == MOOD_SPEED) {
-                int a = p->facing > 0 ? 0 : 2, b = p->facing > 0 ? 2 : 0;
-                draw_rect(x + a, y, 2, 2, eye);
-                draw_rect(x + b, y + 2, 2, 2, eye);
-                draw_rect(x + a, y + 4, 2, 2, eye);
-            } else {
-                Color pink = 0xFF6A9A;
-                draw_rect(x, y, 2, 2, pink);
-                draw_rect(x + 4, y, 2, 2, pink);
-                draw_rect(x, y + 2, 6, 2, pink);
-                draw_rect(x + 2, y + 4, 2, 2, pink);
-            }
-        }
-    } else if (p->blink) {
-        draw_rect(ex - 7, ey + 2, 5, 2, eye);
-        draw_rect(ex + 2, ey + 2, 5, 2, eye);
-    } else if (face_on_screen) {
-        fill_round_rect(ex - 7, ey - 1, 5, 7, 2, eye);
-        fill_round_rect(ex + 2, ey - 1, 5, 7, 2, eye);
-        draw_rect(ex - 6 + (p->facing > 0 ? 2 : 0), ey + 1, 2, 3, OUTLINE);
-        draw_rect(ex + 3 + (p->facing > 0 ? 2 : 0), ey + 1, 2, 3, OUTLINE);
-    } else {
-        draw_rect(ex - 6, ey, 3, 5, eye);
-        draw_rect(ex + 3, ey, 3, 5, eye);
-    }
-    /* blush */
-    draw_rect(ex - 11, ey + 5, 3, 2, BLUSH);
-    draw_rect(ex + 8, ey + 5, 3, 2, BLUSH);
+    /* just a glint on the screen */
+    if (face_on_screen) draw_rect(sx + 2, sy + 2, sw / 3, 2, lighter(h->screen, 0.35f));
 }
 
 int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
@@ -390,73 +337,36 @@ int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
 void console_icon_draw(const char *console_id, int cx, int bottom, float scale)
 {
     const Head *h = head_for(console_id);
-    Pose p = {0};
-    p.facing = 1;
     int w = (int)(h->w * scale), hh = (int)(h->h * scale);
-    draw_head(h, cx - w / 2, bottom - hh, w, hh, &p, false, 0, false);
+    draw_head(h, cx - w / 2, bottom - hh, w, hh, false, 0);
 }
 
-void character_draw(const char *console_id, int fx, int fy, const Pose *pose, Color tint)
+/* The player is drawn from sprites (sprites.c, made from the art in
+ * design/character/). Each sprite pixel is one 2x2 block on the screen. */
+void character_draw(int fx, int fy, const Pose *pose, Color tint)
 {
-    const Head *h = head_for(console_id);
     /* The double-jump flip: squeeze sideways like a turning coin and face
      * the other way for the middle half of it. */
-    Pose flipped = *pose;
+    int facing = pose->facing;
     float turn = pose->spin > 0 ? cosf(pose->spin * 6.2831853f) : 1.0f;
-    if (turn < 0) flipped.facing = -pose->facing;
+    if (turn < 0) facing = -facing;
     float squeeze = 0.3f + 0.7f * fabsf(turn);
-    const Pose *p = &flipped;
-    bool flat = tint != CHARACTER_NORMAL;
-    Color outline = flat ? tint : OUTLINE;
+    fy += (int)(pose->sink * (CHARACTER_HEIGHT + 30));
+    fx &= ~1; /* stay on the 2x2 grid, or rows would grow by a block */
+    fy &= ~1;
 
-    fy += (int)(p->sink * (CHARACTER_HEIGHT + 30));
+    const SpriteAnim *a = &sprite_anims[pose->anim];
+    int face = 0;
+    if (a->faces > 1 && pose->mood == MOOD_HAPPY) face = 1;
+    if (a->faces > 1 && pose->mood == MOOD_LOVE) face = 2;
+    const SpriteFrame *f = &sprite_frames[a->first + face * a->frames + pose->frame % a->frames];
 
-    /* Squash and stretch: taller and thinner when jumping, flatter on landing. */
-    float sy = 1.0f + p->stretch, sx = (1.0f - p->stretch * 0.7f) * squeeze;
-    float swing = sinf(p->run_phase * 6.2831853f);
-    int bob = p->in_air ? 0 : (int)(fabsf(swing) * 3 * (p->speed > 0.05f ? 1 : 0));
-    int lean = (int)(p->speed * 4) * p->facing;
-
-    /* Body: a chunky rounded block on two stubby legs, no arms. */
-    int bw = (int)(30 * sx), bh = (int)(18 * sy);
-    int bx = fx + lean - bw / 2, by = fy - 7 - bh - bob;
-
-    /* Legs: short stubs that take turns lifting */
-    float la = p->in_air ? 2 : (swing > 0 ? swing * 4 : 0);
-    float lb = p->in_air ? 2 : (swing < 0 ? -swing * 4 : 0);
-    int step = p->in_air ? 2 : (int)(swing * 3);
-    for (int k = 0; k < 2; k++) {
-        int lx = fx + lean / 2 + (k ? 6 : -6) + (k ? -step : step) * p->facing;
-        int lift = (int)(k ? lb : la);
-        fill_round_rect(lx - 5, fy - 10 - lift, 10, 10, 3, outline);
-        if (!flat) fill_round_rect(lx - 3, fy - 9 - lift, 6, 7, 2, BODY_SHADE);
+    for (uint32_t i = f->first; i < f->first + f->count; i++) {
+        const SpriteRun *r = &sprite_runs[i];
+        int x0 = (int)lroundf(r->x * squeeze), x1 = (int)lroundf((r->x + r->len) * squeeze);
+        if (x1 == x0) continue;
+        int left = facing > 0 ? x0 : -x1;
+        draw_rect(fx + left * 2, fy + r->y * 2, (x1 - x0) * 2, 2,
+                  tint == CHARACTER_NORMAL ? sprite_palette[r->colour] : tint);
     }
-
-    /* The block: outline, a darker bottom, the main colour, a shine */
-    fill_round_rect(bx - 2, by - 2, bw + 4, bh + 4, 8, outline);
-    if (!flat) {
-        fill_round_rect(bx, by, bw, bh, 7, BODY_SHADE);
-        fill_round_rect(bx, by, bw, bh - 4, 7, BODY);
-        draw_rect(bx + (p->facing > 0 ? 4 : bw - 10), by + 3, 6, 3, lighter(BODY, 0.5f));
-    }
-    int bcx = bx + bw / 2, bcy = by + bh / 2, bry = bh / 2;
-
-    /* Stubby arms that swing opposite the legs, and go up in the air */
-    for (int k = 0; k < 2; k++) {
-        int side = k ? 1 : -1;
-        int swing_y = p->in_air ? -7 : (int)((k ? -swing : swing) * 3);
-        int ax = side < 0 ? bx - 6 : bx + bw - 2, ay = by + 5 + swing_y;
-        fill_round_rect(ax - 1, ay - 1, 10, 11, 4, outline);
-        if (!flat) {
-            fill_round_rect(ax + 1, ay + 1, 6, 7, 3, BODY);
-            draw_rect(ax + 2, ay + 2, 2, 2, lighter(BODY, 0.45f));
-        }
-    }
-
-    /* Head sits on top, squashing with the body. */
-    int hw = (int)(h->w * (1.0f - p->stretch * 0.4f) * squeeze);
-    int hh = (int)(h->h * (1.0f + p->stretch * 0.5f));
-    int hx = bcx - hw / 2 + lean / 2;
-    int hy = bcy - bry - hh + 3;
-    draw_head(h, hx, hy, hw, hh, p, flat, tint, true);
 }

@@ -227,7 +227,6 @@ void level_build_hub(Level *lv, const Library *lib)
     lv->kind = LEVEL_HUB;
     lv->lib = lib;
     lv->console = -1;
-    snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     lv->theme = theme_for("HUB");
     snprintf(lv->title, sizeof lv->title, "The RetrOverworld");
 
@@ -334,7 +333,6 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     lv->lib = lib;
     lv->console = console;
     lv->folder = folder ? dup(folder) : NULL;
-    snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     lv->theme = folder ? cave_theme(theme_for(c->id)) : theme_for(c->id);
     if (folder) {
         char name[128];
@@ -458,7 +456,6 @@ void level_build_favorites(Level *lv, const Library *lib)
     lv->kind = LEVEL_FAVORITES;
     lv->lib = lib;
     lv->console = -1;
-    snprintf(lv->head_id, sizeof lv->head_id, "%s", PLAYER_HEAD);
     /* a warm cave, like a treasure room */
     lv->theme = (Theme){0x1A1220, 0x3E2A2E, 0x5A4430, 0x7A5A34, 0x5E4428, GOLD, SCENE_PLAIN};
     snprintf(lv->title, sizeof lv->title, "Favorites");
@@ -1967,7 +1964,7 @@ void level_draw(Level *lv)
         mood = f->kind == SPOT_GAME && (spot_game(lv, f)->favorite || is_recent(lv->lib, f->console, f->game))
             ? MOOD_LOVE : MOOD_HAPPY;
     }
-    player_draw(&lv->player, lv->head_id, lv->theme.sky_bottom, mood);
+    player_draw(&lv->player, lv->theme.sky_bottom, mood);
 
     /* Things drawn in front of the player while they go into them */
     int px = (int)lv->player.x - cam;

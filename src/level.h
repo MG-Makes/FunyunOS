@@ -64,7 +64,6 @@ typedef struct {
     const Library *lib;
     int console;          /* -1 for the hub */
     char *folder;         /* caves: the subfolder */
-    char head_id[32];     /* which head the character wears */
     Theme theme;
     char title[96];
 

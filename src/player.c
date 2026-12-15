@@ -5,6 +5,7 @@
 
 #include "style.h"
 #include "sound.h"
+#include "sprites.h"
 #include "tuning.h"
 
 void player_place(Player *p, float x, float y, int level_width)
@@ -92,7 +93,6 @@ void player_warp(Player *p, float to_x, float to_y, bool sink_first)
     p->warp_to_x = to_x;
     p->warp_to_y = to_y;
     p->vx = p->vy = 0;
-    p->boost_time = 0;
     p->on_ground = true;
     if (sink_first) {
         sound_play(SND_PIPE);
@@ -136,6 +136,7 @@ static void land(Player *p, float impact)
     p->spin = 0;
     p->stretch = -0.12f - impact * 0.25f;
     p->stretch_v = 0;
+    p->land_t = impact > 0.15f ? 0.22f : 0;
     if (impact > 0.15f) sound_play(SND_LAND);
     if (impact > 0.3f) {
         puff(p, p->x - 10, p->y - 4, 6 + impact * 4, -60);
@@ -163,6 +164,8 @@ static void update_effects(Player *p, float dt)
     if (p->on_ground && fabsf(p->vx) < 1 && p->warp == WARP_NONE) p->idle += dt;
     else p->idle = 0;
     p->blink_timer -= dt;
+    if (p->land_t > 0) p->land_t -= dt;
+    if (p->rebound_t > 0) p->rebound_t -= dt;
     if (p->blink_timer < -0.12f) p->blink_timer = 2.2f + fmodf(p->x * 0.013f, 2.5f);
 
     for (int i = 0; i < MAX_PUFFS; i++) {
@@ -177,6 +180,72 @@ static void update_effects(Player *p, float dt)
     p->trail_head = (p->trail_head + 1) % TRAIL_LEN;
     p->trail_x[p->trail_head] = p->x;
     p->trail_y[p->trail_head] = p->y;
+}
+
+/* Keeps track of what the character is doing, for choosing its drawing. */
+static void update_moves(Player *p, int dir, float dt)
+{
+    float speed = fabsf(p->vx);
+    /* The legs never slow down as the body speeds up: the run starts at the
+     * pace the walk ends on. In step cycles a second. */
+    float rate;
+    if (speed <= 5) rate = 0;
+    else if (speed < RUN_DRAW_SPEED) rate = 1.2f + 1.2f * speed / RUN_DRAW_SPEED;
+    else if (speed <= FAST_DRAW_SPEED)
+        rate = 2.4f + 1.2f * (speed - RUN_DRAW_SPEED) / (FAST_DRAW_SPEED - RUN_DRAW_SPEED);
+    else /* the crescents: 6 turns a second, rising to 9 at top speed */
+        rate = 6.0f + 3.0f * fminf(1.0f, (speed - FAST_DRAW_SPEED) / (BOOST_TOP - FAST_DRAW_SPEED));
+    p->stride += rate * dt;
+    p->stride -= floorf(p->stride);
+
+    bool braking = p->on_ground && speed > SKID_DRAW_SPEED && (dir == 0 || p->vx * dir < 0);
+    if (braking) {
+        p->skid_t += dt;
+    } else {
+        if (p->skid_t > 0.05f && speed < SKID_DRAW_SPEED) p->rebound_t = 0.12f;
+        p->skid_t = 0;
+    }
+}
+
+/* The drawing that fits what the player is doing. */
+static void choose_frame(const Player *p, Pose *pose)
+{
+    float speed = fabsf(p->vx);
+    pose->frame = 0;
+    if (p->warp == WARP_SINK || p->warp == WARP_RISE) {
+        pose->anim = ANIM_STAND;
+    } else if (!p->on_ground) {
+        pose->anim = p->vy < -450 ? ANIM_TAKEOFF : p->vy < -150 ? ANIM_RISE : p->vy < 150 ? ANIM_APEX : ANIM_FALL;
+    } else if (p->land_t > 0 && speed < SKID_DRAW_SPEED) {
+        pose->anim = p->land_t > 0.08f ? ANIM_SQUASH : ANIM_SPRING;
+        pose->frame = p->land_t > 0.15f ? 0 : 1;
+    } else if (p->skid_t > 0) {
+        pose->anim = ANIM_SKID;
+        pose->frame = p->skid_t > 0.06f;
+        pose->facing = p->vx > 0 ? 1 : -1; /* feet first, the way it's sliding */
+    } else if (speed > FAST_DRAW_SPEED) {
+        pose->anim = ANIM_FAST;
+        pose->frame = (int)(p->stride * 4); /* one turn of the crescent */
+    } else if (speed > RUN_DRAW_SPEED) {
+        pose->anim = ANIM_RUN;
+        pose->frame = (int)(p->stride * 12);
+    } else if (speed > 5) {
+        pose->anim = ANIM_WALK;
+        pose->frame = (int)(p->stride * 12);
+    } else if (p->rebound_t > 0) {
+        pose->anim = ANIM_REBOUND;
+    } else {
+        float c = fmodf(p->idle, 6.0f);
+        if (p->idle > 3 && c > 4.0f && c < 4.8f) {
+            pose->anim = ANIM_WAVE;
+            pose->frame = (int)((c - 4.0f) * 5) % 2;
+        } else if (p->blink_timer < 0 && pose->mood == MOOD_NORMAL) {
+            pose->anim = ANIM_BLINK;
+        } else {
+            pose->anim = ANIM_STAND;
+            pose->frame = fmodf(p->idle, 1.6f) > 1.1f; /* breathing */
+        }
+    }
 }
 
 static void update_camera(Player *p, float dt)
@@ -241,24 +310,17 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
         p->facing = dir;
         if (p->vx * dir < 0) {
             p->vx += dir * SKID_DECEL * dt; /* turning around */
-            p->boost_time = 0;
             if (p->on_ground && speed > 200 && ((int)(p->run_phase * 20) % 3 == 0)) {
                 puff(p, p->x - dir * 8, p->y - 3, 5, -dir * 40.0f);
             }
-        } else if (speed < RUN_TOP) {
-            p->vx = approach(p->vx, dir * RUN_TOP, RUN_ACCEL * dt);
-            p->boost_time = 0;
         } else {
-            p->boost_time += dt;
-            if (p->boost_time > BOOST_DELAY) {
-                if (p->vx * dir < BOOST_TOP - 1 && p->boost_time - dt <= BOOST_DELAY) {
-                    puff(p, p->x - dir * 14, p->y - 8, 9, -dir * 120.0f); /* boost kick */
-                }
-                p->vx = approach(p->vx, dir * BOOST_TOP, BOOST_ACCEL * dt);
+            float accel = speed < RUN_DRAW_SPEED ? WALK_ACCEL : RUN_ACCEL;
+            p->vx = approach(p->vx, dir * BOOST_TOP, accel * dt);
+            if (p->on_ground && speed < FAST_DRAW_SPEED && fabsf(p->vx) >= FAST_DRAW_SPEED) {
+                puff(p, p->x - dir * 14, p->y - 8, 9, -dir * 120.0f); /* boost kick */
             }
         }
     } else {
-        p->boost_time = 0;
         int stop = player_nearest_stop(p, stops, stop_count);
         if (!p->on_ground || speed > SNAP_BELOW_SPEED || stop < 0) {
             if (p->on_ground && speed > 500 && ((int)(p->run_phase * 20) % 4 == 0)) {
@@ -332,32 +394,23 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
 
     p->run_phase += fabsf(p->vx) * dt / 70.0f;
     p->run_phase -= floorf(p->run_phase);
+    update_moves(p, dir, dt);
 
     update_effects(p, dt);
     update_camera(p, dt);
 }
 
-void player_draw(const Player *p, const char *head_id, Color trail_color, int mood)
+void player_draw(const Player *p, Color trail_color, int mood)
 {
     int cam = (int)p->camera;
     float speed = fabsf(p->vx);
     Pose pose = {
-        .run_phase = p->run_phase,
         .facing = p->facing,
-        .in_air = !p->on_ground,
         .sink = player_sink(p),
-        .stretch = p->stretch,
-        .blink = p->blink_timer < 0,
-        .speed = speed / BOOST_TOP,
         .spin = p->spin,
-        .mood = speed > RUN_TOP * 0.97f ? MOOD_SPEED : mood,
+        .mood = mood,
     };
-    /* Standing still: breathe, and after a while look around */
-    if (p->idle > 0.4f) {
-        pose.stretch += 0.05f * sinf(p->idle * 2.6f);
-        float c = fmodf(p->idle, 7.0f);
-        if (p->idle > 3 && ((c > 4.0f && c < 4.7f) || (c > 5.3f && c < 5.8f))) pose.facing = -pose.facing;
-    }
+    choose_frame(p, &pose);
 
     /* A soft shadow on whatever is below, smaller the higher up */
     if (p->warp != WARP_SINK && p->warp != WARP_RISE) {
@@ -381,20 +434,19 @@ void player_draw(const Player *p, const char *head_id, Color trail_color, int mo
 
     /* Speed trail: four see-through copies, close together, purple right behind, then
      * pinker and fainter further back */
-    if (speed > RUN_TOP * 0.97f && p->warp == WARP_NONE) {
+    if (speed > FAST_DRAW_SPEED && p->warp == WARP_NONE) {
         static const Color tint[] = {0x8A4AE8, 0xB054DE, 0xD660D2, 0xFF78C0};
         static const int alpha[] = {180, 130, 85, 45};
         draw_blend_begin();
         for (int k = 4; k >= 1; k--) {
             int idx = (p->trail_head - k + TRAIL_LEN) % TRAIL_LEN;
             Pose ghost = pose;
-            ghost.blink = false;
             ghost.mood = MOOD_NORMAL;
             draw_blend_layer(alpha[k - 1]);
-            character_draw(head_id, (int)p->trail_x[idx] - cam, (int)p->trail_y[idx], &ghost, tint[k - 1]);
+            character_draw((int)p->trail_x[idx] - cam, (int)p->trail_y[idx], &ghost, tint[k - 1]);
         }
         draw_blend_end();
     }
 
-    character_draw(head_id, (int)p->x - cam, (int)p->y, &pose, CHARACTER_NORMAL);
+    character_draw((int)p->x - cam, (int)p->y, &pose, CHARACTER_NORMAL);
 }
