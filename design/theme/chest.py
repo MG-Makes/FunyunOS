@@ -1,0 +1,145 @@
+"""Favorites treasure chest options, each closed and open, next to the character.
+
+Half-size pixels, about 5 half-px to a centimetre (same scale as pile.py).
+Going in works like the cartridges: Up, he turns, jumps, flips and is pulled in, here through the open lid.
+Run: python3 design/theme/chest.py   (needs Pillow). Writes chest_options.png.
+"""
+import os
+from PIL import Image, ImageDraw
+from crt import HERE, ROOT, GROUND, OUT, text, shade, desk
+from favs import star, label, GOLD
+
+os.chdir(os.path.join(ROOT, "design", "character"))
+import anim as a
+
+GLOW = [(255, 236, 170), (255, 222, 130)]
+INSIDE = (70, 40, 40)
+
+
+def planks(d, x0, y0, x1, y1, wood):
+    d.rectangle([x0, y0, x1, y1], fill=wood, outline=OUT)
+    for y in range(y0 + 7, y1 - 2, 7):
+        d.line([x0 + 1, y, x1 - 1, y], fill=shade(wood, -35))
+    d.line([x0 + 1, y0 + 1, x1 - 1, y0 + 1], fill=shade(wood, 28))
+    d.rectangle([x1 - 3, y0 + 1, x1 - 1, y1 - 1], fill=shade(wood, -40))
+
+
+def bands(d, x0, x1, y0, y1, col):
+    for bx in (x0 + 8, x1 - 13):
+        d.rectangle([bx, y0, bx + 5, y1], fill=col, outline=OUT)
+        d.line([bx + 1, y0 + 1, bx + 1, y1 - 1], fill=shade(col, 40))
+        for ry in range(y0 + 4, y1 - 2, 8):
+            d.point([bx + 3, ry], fill=shade(col, -70))
+
+
+def lock(d, cx, y, col):
+    """Lock plate with the star on it."""
+    d.rounded_rectangle([cx - 9, y - 6, cx + 9, y + 12], 3, fill=col, outline=OUT)
+    star(d, cx, y + 3, 7, (255, 246, 200))
+
+
+def glow_inside(d, x0, x1, y):
+    """Light coming up out of the open chest, in front of the lid's inside."""
+    for i, c in enumerate(GLOW):
+        d.chord([x0 + 5 + i * 6, y - 20 + i * 7, x1 - 5 - i * 6, y + 20 - i * 7], 180, 360, fill=c)
+    for sx, sy in ((x0 + 14, y - 24), (x1 - 16, y - 20), ((x0 + x1) // 2, y - 30)):
+        d.line([sx - 2, sy, sx + 2, sy], fill=(255, 250, 220)); d.line([sx, sy - 2, sx, sy + 2], fill=(255, 250, 220))
+
+
+# ---------- A: classic, rounded lid, wood with gold bands ----------
+def chest_a(im, d, x0, open_):
+    w, body = 72, 30
+    wood = (176, 108, 62)
+    top = GROUND - body
+    if open_:
+        # lid swung back: you see its inside, tipped up behind the body
+        d.polygon([(x0 + 2, top), (x0 + 6, top - 26), (x0 + w - 6, top - 26), (x0 + w - 2, top)], fill=shade(wood, -30), outline=OUT)
+        d.polygon([(x0 + 6, top - 2), (x0 + 9, top - 23), (x0 + w - 9, top - 23), (x0 + w - 6, top - 2)], fill=shade(wood, -55))
+        d.rectangle([x0 + 1, top - 3, x0 + w - 1, top + 2], fill=INSIDE, outline=OUT)
+        glow_inside(d, x0, x0 + w, top - 2)
+    planks(d, x0, top, x0 + w, GROUND, wood)
+    bands(d, x0, x0 + w, top, GROUND, GOLD)
+    if not open_:
+        d.pieslice([x0, top - 22, x0 + w, top + 22], 180, 360, fill=wood, outline=OUT)
+        for k in (8, 15):
+            d.arc([x0 + 1, top - 22 + k, x0 + w - 1, top + 22 - k], 200, 340, fill=shade(wood, -35))
+        d.arc([x0 + 2, top - 20, x0 + w - 2, top + 20], 200, 260, fill=shade(wood, 28))
+        import math
+        for bx in (x0 + 8, x0 + w - 13):
+            u = (bx + 2.5 - (x0 + w / 2)) / (w / 2)
+            hy = round(22 * math.sqrt(max(0, 1 - u * u)))
+            d.rectangle([bx, top - hy + 1, bx + 5, top], fill=GOLD, outline=OUT)
+        d.line([x0, top, x0 + w, top], fill=OUT)
+        lock(d, x0 + w // 2, top, GOLD)
+    else:
+        lock(d, x0 + w // 2, top + 6, GOLD)
+    return x0 + w // 2
+
+
+# ---------- B: flat lid, all gold-trimmed, star big on the front ----------
+def chest_b(im, d, x0, open_):
+    w, body = 66, 30
+    wood = (120, 70, 110)          # painted plum, gold trim
+    top = GROUND - body
+    if open_:
+        d.polygon([(x0, top), (x0 + 4, top - 22), (x0 + w - 4, top - 22), (x0 + w, top)], fill=shade(wood, -20), outline=OUT)
+        d.rectangle([x0 + 1, top - 3, x0 + w - 1, top + 2], fill=INSIDE, outline=OUT)
+        glow_inside(d, x0, x0 + w, top - 2)
+    planks(d, x0, top, x0 + w, GROUND, wood)
+    d.rectangle([x0, top, x0 + w, top + 3], fill=GOLD, outline=OUT)
+    d.rectangle([x0, GROUND - 4, x0 + w, GROUND], fill=GOLD, outline=OUT)
+    for cx in (x0, x0 + w - 6):
+        d.rectangle([cx, top, cx + 6, GROUND], fill=GOLD, outline=OUT)
+    if not open_:
+        d.rectangle([x0 - 2, top - 14, x0 + w + 2, top], fill=wood, outline=OUT)
+        d.rectangle([x0 - 2, top - 14, x0 + w + 2, top - 11], fill=GOLD, outline=OUT)
+        d.line([x0, top - 10, x0 + w, top - 10], fill=shade(wood, 28))
+    star(d, x0 + w // 2, top + 15, 11, GOLD)
+    return x0 + w // 2
+
+
+# ---------- C: small and tall, domed lid with a star stud, iron corners ----------
+def chest_c(im, d, x0, open_):
+    w, body = 58, 32
+    wood = (204, 150, 92)
+    iron = (110, 110, 130)
+    top = GROUND - body
+    if open_:
+        d.polygon([(x0 + 2, top), (x0 + 2, top - 28), (x0 + w - 2, top - 28), (x0 + w - 2, top)], fill=shade(wood, -45), outline=OUT)
+        d.rectangle([x0 + 1, top - 3, x0 + w - 1, top + 2], fill=INSIDE, outline=OUT)
+        glow_inside(d, x0, x0 + w, top - 2)
+    planks(d, x0, top, x0 + w, GROUND, wood)
+    for cx, cy in ((x0, top), (x0 + w - 7, top), (x0, GROUND - 7), (x0 + w - 7, GROUND - 7)):
+        d.rectangle([cx, cy, cx + 7, cy + 7], fill=iron, outline=OUT)
+        d.point([cx + 3, cy + 3], fill=shade(iron, 60))
+    if not open_:
+        d.chord([x0, top - 18, x0 + w, top + 18], 180, 360, fill=wood, outline=OUT)
+        d.line([x0, top, x0 + w, top], fill=OUT)
+        d.arc([x0 + 3, top - 15, x0 + w - 3, top + 15], 200, 250, fill=shade(wood, 30))
+        star(d, x0 + w // 2, top - 8, 7, GOLD)
+    d.rounded_rectangle([x0 + w // 2 - 6, top + 4, x0 + w // 2 + 6, top + 16], 2, fill=iron, outline=OUT)
+    d.rectangle([x0 + w // 2 - 1, top + 9, x0 + w // 2, top + 12], fill=OUT)
+    return x0 + w // 2
+
+
+def main():
+    opts = [("A rounded lid", chest_a), ("B plum and gold", chest_b), ("C domed, star on top", chest_c)]
+    PANEL = 230
+    im = Image.new("RGBA", (PANEL * len(opts), 240))
+    bg = Image.new("RGBA", (320, 240)); desk(ImageDraw.Draw(bg))
+    for x in range(0, im.width, 160): im.paste(bg, (x, 0))
+    d = ImageDraw.Draw(im)
+    hero = a.standing()
+    for i, (lbl, fn) in enumerate(opts):
+        x = i * PANEL
+        im.alpha_composite(hero, (x + 26 - a.CX, GROUND - a.G - 1))
+        fn(im, d, x + 50, False)
+        fn(im, d, x + 140, True)
+        label(im, x + 6, 222, lbl, (255, 240, 220))
+        label(im, x + 52, 212, "closed", (255, 240, 220)); label(im, x + 142, 212, "open", (255, 240, 220))
+    out = im.crop((0, 130, im.width, 240))
+    out.resize((out.width * 2, out.height * 2), Image.NEAREST).save(os.path.join(HERE, "chest_options.png"))
+
+
+if __name__ == "__main__":
+    main()

@@ -33,9 +33,9 @@ The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png
 - **CRT monitor** starts off the left edge, about 2/3 visible. A paper note is taped to its top right with one piece of tape in the middle. It says CHORES, crossed out, then the numbers the old sign showed. It replaces the sign.
 - **Search** is the CRT's power button, low on the bezel. Jump into it. The search screen opens as if the CRT were booting.
 - **PC Cola can** right next to the CRT, with the die block floating above it. It squishes a little when you land.
-- **Favorites** is a small empty glass bug box with a gold lid and a star. The front is the way in.
+- **Favorites** is a treasure chest with a star. It opens and you hop in the same way as a cartridge.
 - **Recent games** is one pile with five standing places, 32 px apart in height: a pickup truck (stand in the bed), a wooden cube with a round hole, a jar of marbles with a metal lid, a slightly crooked stack of books and a cassette, and a robot (stand on its head). Two alphabet blocks behind the right end.
-- **"My collection" sign** (was "Consoles").
+- **"My Consoles / No touching!" note** taped to two blocks (was the "Consoles" sign).
 - **Console doors are cartridges.** Width, height, shell colour, label colour and notch vary by console. The console name is on the label and the console sits on top. The whole front face swings open.
 - **Cartridge holders:** open slotted-wood shelves with a back panel and no front. Dividers come up about 1/3. Three or more holders, at most 6 consoles each. Small toys on the desk between holders.
 - **USB pipes** stay as they are.
@@ -50,6 +50,10 @@ The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png
 - **PC Cola can (Dec 15, signed off):** `can.py`, option B in `can_options.png`. A whole, regular purple can (made-up brand) with a metal lid and base and round shading. A yellow stripe climbs across it at an angle, with "PC" over "COLA" in 2x letters. Letters step up column by column, never turned, and the stripe and letters stay one pixel inside the outline. The pull tab stands up from the lid, leaning up and right, clear of the rim. The die floats above the tab; the gap is still to tune.
 - **Recent games pile (Dec 15, signed off):** `pile.py`, picture `pile.png`. Scale is about 5 half-px to a centimetre, set by the CRT and the can. Standing tops 24, 40, 56, 72, 88 half-px (still 32 px apart): a red flatbed truck (flat wooden deck down to the frame, cab with door, handle, light, bumper), a wooden shape-sorter cube with a round hole you can see the wall through, a glass jar of loosely piled, overlapping marbles with a metal lid, three hardcovers lying flat with spines out (VOL 1, VOL 2, DRACULA in gold, covers past the cream pages), and a wind-up tin robot with two claw arms, a key, and its antenna off to the side so the head is flat. Two alphabet blocks (A, B) in three-quarter view sit partly behind the robot.
 - Rejected for the pile: a cassette on the books, marbles in neat rows, a hole drawn as a dark spot, a one-armed robot.
+- **Favorites chest (Dec 15, signed off as option C):** `chest.py`, `chest_options.png`. Light wood planks, iron corners and lock, a low domed lid sitting right on the box with a gold star on it. Open: the lid tips back and warm flat glow rings with a few sparkles come out. Going in (`chest_in.py`, `chest_in.gif`): he turns, the lid pops open, he jumps, flips and is pulled in, the lid shuts, and the wipe closes on the star. 41 frames at 40 ms.
+- Rejected for favorites: a glass bug box, a bug jar, a display case, a gold cartridge.
+- **Consoles note (Dec 15, signed off as option A):** `collection.py`, `collection_options.png`. Two plain wooden blocks side by side (44x40 and 58x46 half-px) with a lined paper note (88x26) across both, one piece of tape at the top middle, turned 1.5 degrees with straight pixels like the CRT note. "My Consoles" in pencil, "No touching!" in red, underlined.
+- Rejected for the consoles sign: a paper tent card, a wooden plaque on an easel, a brass plaque, blocks stacked or on legs.
 - Rejected for the can spot: a juice box (plain or squeezed and dented), a crushed can, a round logo, anything like RC Cola's look.
 
 ## Rules and open points
