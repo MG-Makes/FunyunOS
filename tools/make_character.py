@@ -13,7 +13,8 @@ os.chdir(ART)
 sys.path.insert(0, ART)
 sys.dont_write_bytecode = True
 
-import anim as a, anim2 as b, anim3 as c
+import anim as a, anim2 as b, anim3 as c, anim4 as m
+from PIL import Image, ImageDraw
 
 # The game draws its own shadow and dust.
 a.puff = lambda *args: None
@@ -49,6 +50,30 @@ a.head, c.head = front, side
 def air(bw, bh, legs, arms, eyes="normal", capdy=0):
     return a.air(0, bw, bh, legs, arms, eyes, capdy)
 
+GLOW = (255, 190, 104, 255)
+
+def bake(sprite, h=0, tint=0, fx=(), fx_y=None):
+    """A move's picture with its height, doorway light and effects built in."""
+    im = a.new()
+    im.alpha_composite(sprite, (0, -h)) if h else im.alpha_composite(sprite)
+    if tint:
+        solid = im.getchannel("A")
+        im = Image.blend(im, Image.new("RGBA", im.size, GLOW), tint)
+        im.putalpha(solid)
+    d = ImageDraw.Draw(im)
+    for f in fx:
+        f(d, a.CX, a.G - h if fx_y is None else fx_y)
+    return im
+
+def pin(cap):
+    return m.front(15, 21, 7, ((-1, -6), (1, -6)), "happy", (0, cap), spread=4, knee=4)
+
+PUMPS = [(0, 9, 20, "happy", (0, 0), (0, 0), m.burst(22, 1)),
+         (0, 6, 18, "happy", (3, 0), (0, -2), m.burst(25, 3)),
+         (0, 6, 18, "happy", (3, 0), (0, -3), m.burst(28, 2)),
+         (0, 8, 19, "happy", (0, 0), (0, -4), m.burst(31, 1)),
+         (0, 3, 15, "blink", (0, 0), (0, 0), ())]
+
 # name, whether it takes the happy and heart faces, the frames
 ANIMS = [
     ("STAND", True, [lambda: a.standing(), lambda: a.standing(bob=1)]),
@@ -65,6 +90,23 @@ ANIMS = [
     ("FALL", True, [lambda: air(16, 19, 8, "up", "normal", -4)]),
     ("SQUASH", False, [lambda: air(21, 14, 3, "out", "blink", 1), lambda: air(19, 16, 5, "out", "blink")]),
     ("SPRING", True, [lambda: air(16, 19, 8, "back", "happy", -2)]),
+    # the moves drawn in anim4.py (see design/CHARACTER_GUIDE.md)
+    ("SPIN", False, [lambda n=n: bake(m.SPIN[n], 6, fx=(m.swoosh(n),), fx_y=40 - 6) for n in range(4)]),
+    ("UNTUCK", False, [lambda: air(18, 17, 5, "out", "happy", 0), lambda: air(17, 18, 4, "out", "happy", -1)]),
+    ("DOORIN", False, [lambda i=i: bake(m.back(st), h, t) for i, (st, h, t) in enumerate(
+        ((0, 0, 0), (0, 0, 0), (0, 0, 0), (1, 1, .04), (2, 2, .08), (1, 3, .12), (2, 4, .17), (1, 5, .22), (2, 6, .28)))]),
+    ("DOOROUT", False, [lambda i=i: bake(m.stepping(st), h, t) for i, (st, h, t) in enumerate(
+        ((0, 6, .8), (1, 5, .55), (2, 3, .3), (1, 1, .1), (0, 0, 0)))]),
+    ("PIPE", False, [lambda cap=cap: pin(cap) for cap in (0, -1, -2, -3, -4, -6, -7)]),
+    ("CELEBRATE", False, [lambda: air(19, 16, 5, "out", "happy")] +
+        [lambda q=q: bake(m.pump(q[0], q[1], q[2], q[3], q[4], q[5]), fx=q[6]) for q in PUMPS]),
+    ("DROPIN", False, [lambda i=i: bake(m.flail(i % 2), fx=(m.lines_up(i),)) for i in range(6)]),
+    ("PUNCH", False, [lambda: m.punch(0),
+                      lambda: bake(m.punch(0, 6, 17, "blink"), fx=(m.star(-18, -38, 3), m.star(12, -36, 2)))]),
+    ("DROPTHRU", False, [lambda: m.front(16, 19, 7, ((-5, -1), (5, -1)), "normal", (0, -3), feet=(2, 2)),
+                         lambda: m.front(15, 20, 9, ((-4, -5), (4, -5)), "normal", (0, -5))]),
+    ("CAPTIP", False, [lambda: m.tip(0), lambda: m.tip(1), lambda: m.tip(2, "happy"),
+                       lambda: m.tip(3, "happy"), lambda: m.tip(3, "happy", 1)]),
 ]
 FACES = [None, "happy", "heart"]
 

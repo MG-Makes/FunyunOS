@@ -9,6 +9,7 @@
 #include "scenery.h"
 #include "style.h"
 #include "sound.h"
+#include "sprites.h"
 #include "tuning.h"
 
 #define PIPE_W 72
@@ -24,7 +25,7 @@
 #define PLAYER_HEAD "MMP"
 
 #define EXIT_PLAY 0.26f
-#define EXIT_DOOR 0.36f
+#define EXIT_DOOR 0.84f /* walk in 0.24 s, then a waddle with his back to you */
 
 #define DIE_SIZE 40
 #define DIE_ABOVE 122 /* the die's bottom, above its floor: a jump from under it hits it with the head */
@@ -609,14 +610,23 @@ static void animate_exit(Level *lv)
     float u = lv->exit_t;
     p->on_ground = false;
     switch (lv->exit_act) {
-    case ACT_PLAY: /* a happy hop on the spot */
+    case ACT_PLAY: /* a happy hop on the spot, with a cheer */
         p->y = lv->exit_y0 - 160 * u * (1 - u);
+        p->force_anim = ANIM_CELEBRATE;
+        p->force_frame = (int)(u * 6.99f);
         break;
     default:
         /* walk into the doorway */
-        p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u * 2);
+        p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u / 0.29f);
         p->y = GROUND_Y;
         p->on_ground = true;
+        if (u < 0.29f) {
+            p->force_anim = ANIM_WALK;
+            p->force_frame = (int)(u * 70) % 12;
+        } else { /* turned away, waddling into the warm light */
+            p->force_anim = ANIM_DOORIN;
+            p->force_frame = (int)((u - 0.29f) / 0.71f * 8.99f);
+        }
         break;
     }
     if (p->x > lv->exit_x0 + 1) p->facing = 1;
@@ -701,6 +711,7 @@ Action level_update(Level *lv, const Input *in, float dt)
         lv->exit_t += dt / exit_time(lv);
         if (lv->exit_t >= 1) {
             lv->exit_t = 1;
+            lv->player.force_anim = -1;
             animate_exit(lv);
             lv->exit_t = -1;
             return (Action){lv->exit_act, lv->exit_spot};
@@ -771,6 +782,7 @@ Action level_update(Level *lv, const Input *in, float dt)
             int bottom = s->y - DIE_ABOVE;
             if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= bottom && head > bottom - 28) {
                 p->vy = 120; /* bonk */
+                p->punch_t = 0.5f;
                 lv->die_t = 0;
                 sound_play(SND_DIE);
                 lv->die_spot = i;

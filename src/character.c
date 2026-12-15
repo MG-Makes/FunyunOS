@@ -345,12 +345,8 @@ void console_icon_draw(const char *console_id, int cx, int bottom, float scale)
  * design/character/). Each sprite pixel is one 2x2 block on the screen. */
 void character_draw(int fx, int fy, const Pose *pose, Color tint)
 {
-    /* The double-jump flip: squeeze sideways like a turning coin and face
-     * the other way for the middle half of it. */
     int facing = pose->facing;
-    float turn = pose->spin > 0 ? cosf(pose->spin * 6.2831853f) : 1.0f;
-    if (turn < 0) facing = -facing;
-    float squeeze = 0.3f + 0.7f * fabsf(turn);
+    float squeeze = 1.0f;
     fy += (int)(pose->sink * (CHARACTER_HEIGHT + 30));
     fx &= ~1; /* stay on the 2x2 grid, or rows would grow by a block */
     fy &= ~1;

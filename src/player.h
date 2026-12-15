@@ -28,7 +28,12 @@ typedef struct {
     bool on_ground;   /* standing on the ground or a platform */
     float through;    /* seconds left dropping through platforms */
     int air_jumps;    /* jumps left before landing (the double jump) */
-    float spin;       /* 0..1 while doing the double-jump flip */
+    float spin;       /* 1..0 while doing the double-jump flip */
+    float dj_t;       /* seconds since the double jump started; 0 when not flipping */
+    float arrive_t;   /* seconds left stepping out of a door */
+    float punch_t;    /* seconds left with a fist up after hitting the die */
+    float drop_t;     /* seconds since dropping through a platform (0 when not) */
+    int force_anim, force_frame; /* the level sets these for going into a door or choosing a game; -1 = none */
     int facing;
     float run_phase;
     float stride;     /* 0..1 through a walking or running step */

@@ -18,6 +18,7 @@ void player_place(Player *p, float x, float y, int level_width)
     p->facing = 1;
     p->level_width = level_width;
     p->blink_timer = 2.0f;
+    p->force_anim = -1;
     p->camera = x - SCREEN_W * 0.5f;
     if (p->camera < 0) p->camera = 0;
     if (p->camera > level_width - SCREEN_W) p->camera = (float)(level_width - SCREEN_W);
@@ -134,6 +135,7 @@ static void land(Player *p, float impact)
     p->on_ground = true;
     p->air_jumps = 1;
     p->spin = 0;
+    p->dj_t = 0;
     p->stretch = -0.12f - impact * 0.25f;
     p->stretch_v = 0;
     p->land_t = impact > 0.15f ? 0.22f : 0;
@@ -165,6 +167,12 @@ static void update_effects(Player *p, float dt)
     else p->idle = 0;
     p->blink_timer -= dt;
     if (p->land_t > 0) p->land_t -= dt;
+    if (p->dj_t > 0) p->dj_t += dt;
+    if (p->dj_t > DJ_TOTAL) p->dj_t = 0;
+    if (p->arrive_t > 0) p->arrive_t -= dt;
+    if (p->punch_t > 0) p->punch_t -= dt;
+    if (p->drop_t > 0) p->drop_t += dt;
+    if (p->drop_t > 0.45f || p->on_ground) p->drop_t = 0;
     if (p->rebound_t > 0) p->rebound_t -= dt;
     if (p->blink_timer < -0.12f) p->blink_timer = 2.2f + fmodf(p->x * 0.013f, 2.5f);
 
@@ -212,8 +220,38 @@ static void choose_frame(const Player *p, Pose *pose)
 {
     float speed = fabsf(p->vx);
     pose->frame = 0;
-    if (p->warp == WARP_SINK || p->warp == WARP_RISE) {
-        pose->anim = ANIM_STAND;
+    if (p->force_anim >= 0) {
+        pose->anim = p->force_anim;
+        pose->frame = p->force_frame;
+        if (pose->anim != ANIM_WALK) pose->facing = 1; /* front and back views are drawn symmetric */
+    } else if (p->warp == WARP_SINK || p->warp == WARP_RISE) {
+        pose->anim = ANIM_PIPE;
+        pose->frame = (int)(fminf(1.0f, p->warp == WARP_SINK ? p->warp_t : 1 - p->warp_t) * 6.99f);
+        pose->facing = 1;
+    } else if (p->warp == WARP_DROP) {
+        pose->anim = ANIM_DROPIN;
+        pose->frame = (int)(p->y * 0.25f) % 6;
+        pose->facing = 1;
+    } else if (!p->on_ground && p->dj_t > 0 && p->warp == WARP_NONE) {
+        /* crouch, four quarter turns, then two frames of opening up */
+        float t = p->dj_t;
+        if (t < DJ_LEAD) { pose->anim = ANIM_SQUASH; pose->frame = 1; }
+        else if (t < DJ_LEAD + DJ_SPIN) {
+            pose->anim = ANIM_SPIN;
+            pose->frame = (int)((t - DJ_LEAD) / DJ_SPIN * 3.99f);
+        } else {
+            pose->anim = ANIM_UNTUCK;
+            pose->frame = t < DJ_LEAD + DJ_SPIN + DJ_OPEN ? 0 : 1;
+        }
+        pose->facing = p->facing;
+    } else if (!p->on_ground && p->punch_t > 0) {
+        pose->anim = ANIM_PUNCH;
+        pose->frame = 1;
+        pose->facing = 1;
+    } else if (!p->on_ground && p->drop_t > 0 && p->drop_t < 0.3f) {
+        pose->anim = ANIM_DROPTHRU;
+        pose->frame = p->drop_t > 0.14f;
+        pose->facing = 1;
     } else if (!p->on_ground) {
         pose->anim = p->vy < -450 ? ANIM_TAKEOFF : p->vy < -150 ? ANIM_RISE : p->vy < 150 ? ANIM_APEX : ANIM_FALL;
     } else if (p->land_t > 0 && speed < SKID_DRAW_SPEED) {
@@ -234,9 +272,19 @@ static void choose_frame(const Player *p, Pose *pose)
         pose->frame = (int)(p->stride * 12);
     } else if (p->rebound_t > 0) {
         pose->anim = ANIM_REBOUND;
+    } else if (p->arrive_t > 0) {
+        pose->anim = ANIM_DOOROUT;
+        pose->frame = (int)((1 - p->arrive_t / ARRIVE_TIME) * 4.99f);
+        pose->facing = 1;
     } else {
         float c = fmodf(p->idle, 6.0f);
-        if (p->idle > 3 && c > 4.0f && c < 4.8f) {
+        bool tip = ((int)(p->idle / 6.0f)) % 2 == 1; /* every other time: tip the cap instead of waving */
+        if (p->idle > 3 && c > 4.0f && c < 5.2f && tip) {
+            static const int seq[] = {0, 1, 1, 2, 3, 3, 4, 4, 3, 2, 1, 0};
+            pose->anim = ANIM_CAPTIP;
+            pose->frame = seq[(int)((c - 4.0f) * 10) % 12];
+            pose->facing = 1;
+        } else if (p->idle > 3 && c > 4.0f && c < 4.8f && !tip) {
             pose->anim = ANIM_WAVE;
             pose->frame = (int)((c - 4.0f) * 5) % 2;
         } else if (p->blink_timer < 0 && pose->mood == MOOD_NORMAL) {
@@ -361,6 +409,8 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
         p->stretch = 0.35f;
         p->stretch_v = 0;
         p->spin = 1;
+        p->dj_t = 0.0001f;
+        p->arrive_t = 0;
         puff(p, p->x - 8, p->y + 2, 7, -40);
         puff(p, p->x + 8, p->y + 2, 7, 40);
     }
@@ -369,6 +419,7 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
     if (in->pressed[BTN_DOWN] && p->on_ground && p->y < GROUND_Y - 1) {
         p->through = 0.18f;
         p->on_ground = false;
+        p->drop_t = 0.001f;
     }
 
     p->x += p->vx * dt;

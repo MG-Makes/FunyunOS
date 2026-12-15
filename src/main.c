@@ -78,6 +78,7 @@ static void go_to_hub(void)
     int console = top()->console;
     while (depth > 1) { level_free(top()); depth--; }
     level_stand_at(top(), level_find_door(top(), console, NULL));
+    top()->player.arrive_t = ARRIVE_TIME;
     wipe = 1;
     wipe_shape = WIPE_HOME;
 }
@@ -86,6 +87,7 @@ static void push_world(int console, const char *folder)
 {
     if (depth >= MAX_DEPTH) return;
     level_build_world(&levels[depth++], &lib, console, folder);
+    top()->player.arrive_t = ARRIVE_TIME;
     wipe = 1;
     wipe_shape = WIPE_CIRCLE;
 }
@@ -94,6 +96,7 @@ static void push_favorites(void)
 {
     if (depth >= MAX_DEPTH) return;
     level_build_favorites(&levels[depth++], &lib);
+    top()->player.arrive_t = ARRIVE_TIME;
     wipe = 1;
     wipe_shape = WIPE_STAR;
 }

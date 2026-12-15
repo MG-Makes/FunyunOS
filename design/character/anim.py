@@ -27,6 +27,9 @@ def head(x,top,bw=17,bh=18,eyes='normal',capdy=0):
     r.ACC=lambda *a:None
     im=r.shell_part(x,top,bw,bh,W,'S',False,False)
     d=ImageDraw.Draw(im)
+    # shade on the right and bottom edges, as on the back view
+    d.line([(x+bw-1,top+3),(x+bw-1,top+bh-3)],fill=SH)
+    d.line([(x+3,top+bh-1),(x+bw-3,top+bh-1)],fill=SH)
     sx0,sx1,sy0=x+3,x+bw-3,top+3; mid=(sx0+sx1)//2; ex=(mid-3,mid+2); ey=sy0+2
     if eyes!='normal':
         d.rectangle([ex[0],ey,ex[1]+2,ey+3],fill=SCR)

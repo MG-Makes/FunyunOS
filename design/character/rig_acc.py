@@ -17,6 +17,11 @@ def shoe(d,x,y,f,s,fill=W):
     R(-2,-4,8,0,fill) if s>0.7 else d.rectangle([min(X(-2),X(8)),Y(-5)+1,max(X(-2),X(8)),y],fill=fill)
     d.ellipse([min(X(3),X(15))+1,Y(-8)+1,max(X(3),X(15))-1,y],fill=fill)
     R(0,-4,4,-3,RED)
+    # sole line: the bottom row of white becomes a light grey-purple
+    img=d._image
+    if fill==W:
+        for px in range(min(X(-5),X(15))-1,max(X(-5),X(15))+2):
+            if 0<=px<img.width and 0<=y<img.height and img.getpixel((px,y))==W: img.putpixel((px,y),SH)
 
 def glove(d,x,y,r,side=1,wave=False):
     if wave:

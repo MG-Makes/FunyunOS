@@ -18,18 +18,9 @@ References I like: Cool Spot (limbs, gloves, shoes), Sonic (fast run crescents, 
 
 Done and in the game: stand, blink, wave, walk, run, fast run, skid, straighten up, jump (takeoff, rise, top, fall), land. Happy and heart faces on most of them. I called the walk, run, fast run and stop "perfect" as preview animations. In the game, I find the size cute (about half a door) and called the current feel "good for now". The wave has ^^ eyes. Speed climbs in one straight line after the walk (`src/tuning.h`), the crescents start in the last stretch and spin faster toward top speed, and the leg pace never drops when the drawing changes.
 
-Still to do:
+The eight moves from `anim4.py` (double jump flip, door in and out, pipe, picking a game, dropping in, die block punch, dropping through a ledge, cap tip) are in the game too. Not yet checked in the browser: the pipe, the cheer, the die punch, the drop through a ledge and stepping out of a door. Door in and the flip were checked.
 
-| Animation | Priority |
-|---|---|
-| Double jump flip (now a sideways squeeze of the jump frame) | High |
-| Going through a door, in and out | High |
-| Going down a pipe | High |
-| Picking a game, the celebration before launch | High |
-| Dropping in after search (now the fall frame) | Medium |
-| Hitting the die block from below | Medium |
-| Dropping through a ledge | Low |
-| Idle trick, such as tipping the cap | Low |
+Possible next moves: a better jump arc for the flip, a look at the door and pipe timing against the 'never slower than the menu' rule.
 
 Also asked for, not built: a choice of shell color to match your own handheld. White, grey, black, pink, purple, blue and orange were painted. Black needs a grey line around the screen. A paint can in the overworld was proposed as the picker, not approved.
 

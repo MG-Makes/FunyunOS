@@ -6,6 +6,11 @@
 /* Running */
 #define RUN_DRAW_SPEED    320.0f /* faster than this is drawn as a run, slower as a walk */
 #define FAST_DRAW_SPEED  1700.0f /* the last stretch, the boost: crescents, >> and the trail */
+#define DJ_LEAD           0.06f /* the double jump flip: crouch, */
+#define DJ_SPIN           0.29f /* four quarter turns, */
+#define DJ_OPEN           0.06f /* two frames of opening up (this is the first) */
+#define DJ_TOTAL          0.47f /* and the whole thing */
+#define ARRIVE_TIME       0.4f  /* stepping out of a door on arriving in a level */
 #define SKID_DRAW_SPEED   200.0f /* braking above this speed is drawn as a skid */
 #define WALK_ACCEL       1900.0f /* speed gained per second up to a run */
 #define RUN_ACCEL        1082.0f /* and from there, in one straight climb to the top */
