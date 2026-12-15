@@ -7,10 +7,29 @@ Run: python3 design/theme/chest.py   (needs Pillow). Writes chest_options.png.
 import os
 from PIL import Image, ImageDraw
 from crt import HERE, ROOT, GROUND, OUT, text, shade, desk
-from favs import star, label, GOLD
+import math
 
 os.chdir(os.path.join(ROOT, "design", "character"))
 import anim as a
+
+GOLD = (240, 196, 80)
+
+
+def label(im, x, y, s, col, k=1):
+    t = Image.new("RGBA", (len(s) * 6, 8)); text(ImageDraw.Draw(t), 0, 0, s, col)
+    if k > 1: t = t.resize((t.width * k, t.height * k), Image.NEAREST)
+    im.alpha_composite(t, (x, y)); return t.width
+
+
+def star(d, cx, cy, r, col=(255, 230, 110)):
+    pts = []
+    for i in range(10):
+        ang = -math.pi / 2 + i * math.pi / 5
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((round(cx + rr * math.cos(ang)), round(cy + rr * math.sin(ang))))
+    d.polygon(pts, fill=col, outline=OUT)
+    d.point([cx - 1, cy - r // 2 + 1], fill=(255, 250, 220))
+
 
 GLOW = [(255, 236, 170), (255, 222, 130)]
 INSIDE = (70, 40, 40)

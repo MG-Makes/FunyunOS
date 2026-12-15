@@ -6,7 +6,7 @@ and step up with it. Run: python3 design/theme/collection.py   (needs Pillow). W
 import math, os
 from PIL import Image, ImageDraw
 from crt import HERE, ROOT, GROUND, OUT, text, shade, desk, PAPER, PAPER_LINE, PENCIL, RED, TAPE
-from favs import label
+from chest import label
 
 os.chdir(os.path.join(ROOT, "design", "character"))
 import anim as a
