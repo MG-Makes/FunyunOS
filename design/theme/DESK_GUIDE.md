@@ -1,0 +1,63 @@
+# Desk overworld guide
+
+The agreed redesign of the overworld hub as a bright desk in front of windows. State as of Dec 15, 2026. **Not built in the game yet.** Only the hub changes. Each console world keeps its own look.
+
+Mock-ups: `desk_layout.py` (where things go) and `desk_bg_mock.py` (background layers). Both are low-fi boxes. `shelf.png` was the first inspiration and `desk.png` an early colour try. Neither is the current design.
+
+## Look
+
+- Bright, light and fun. Warm cream wall, warm wood, small bright accents.
+- Inspiration: the I Spy picture books (wooden blocks, toy cubbies, small toys). Generic shapes only, nothing copied from them.
+- Outlines and strong colour only for things you can touch. Background layers are soft, with no outlines.
+
+## Layers, front to back (scroll speed)
+
+1. Play plane and desk top (1.0)
+2. Desk props behind you (0.13): the desk of a 9-year-old in the early 90s, in three piles. (a) lamp, globe, books, alarm clock. (b) comics, a plastic T. rex, toy cars. (c) backpack, mitt and ball, homework, cassette player with headphones. Sized like the CRT (about 90% of true proportion)
+3. Wall (0.06 to 0.12): two windows, both the same size, one poster
+4. Outside, near (0.03): trees and rooftops, seen through the windows
+5. Outside, far (0.01): sky, clouds, a kite and a plane
+
+Nothing repeats. The two windows are placed by the hub's length, one at the start and one at the end (scroll speed 0.06 to 0.12). The desk things always move at 0.13, and a longer hub adds them one at a time, in this order: backpack, mitt and ball, homework, cassette player, T. rex, toy cars, comics, globe, lamp, books, alarm clock.
+
+## The end of the desk (built, browser and device code)
+
+The desk stops 190 px past the last console door. Running into the edge stops you, teetering. Jumping off, or holding right for 0.8 s, drops you off and you land back at the start. He wobbles first, and after 0.3 s of holding right it turns into a panic. The fall still uses the jump drawing.
+
+The sky follows the clock, as it does now. Layers may need to be baked into repeating strips instead of drawn as rectangles (speed on the device).
+
+The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png`, made by `desk_bg_mock.py`; `draw_background` in `src/level.c`). Daytime only. The device build and the things on the desk are unchanged.
+
+## Things on the desk, left to right
+
+- **CRT monitor** starts off the left edge, about 2/3 visible. A paper note is taped to its top right with one piece of tape in the middle. It says CHORES, crossed out, then the numbers the old sign showed. It replaces the sign.
+- **Search** is the CRT's power button, low on the bezel. Jump into it. The search screen opens as if the CRT were booting.
+- **PC Cola can** right next to the CRT, with the die block floating above it. It squishes a little when you land.
+- **Favorites** is a small empty glass bug box with a gold lid and a star. The front is the way in.
+- **Recent games** is one pile with five standing places, 32 px apart in height: a pickup truck (stand in the bed), a wooden cube with a round hole, a jar of marbles with a metal lid, a slightly crooked stack of books and a cassette, and a robot (stand on its head). Two alphabet blocks behind the right end.
+- **"My collection" sign** (was "Consoles").
+- **Console doors are cartridges.** Width, height, shell colour, label colour and notch vary by console. The console name is on the label and the console sits on top. The whole front face swings open.
+- **Cartridge holders:** open slotted-wood shelves with a back panel and no front. Dividers come up about 1/3. Three or more holders, at most 6 consoles each. Small toys on the desk between holders.
+- **USB pipes** stay as they are.
+- Subfolder doors inside console worlds stay as they are.
+
+## Foreground art (signed off)
+
+- **CRT (Dec 15):** `crt.py`, picture `crt_whole.png`. A rounded beige monitor 1.3x the layout size, standing on two textbooks (red on blue, spines out, no titles), starting off the left edge with about 2/3 visible. The search button is round and yellow with a small magnifying glass (as the Miyoo's search), low on the bezel. It glows steadily, softly, and gold sparkles twinkle around it one at a time (`crt_twinkle.gif`). The note is a plain lined rectangle tilted 1.5 degrees, right side up. Only the paper turns; the writing, icons and tape stay straight and step up with it. Its top-left corner is 18 px below the top of the monitor, and the one piece of tape in the middle stays fully on the monitor. It has CHORES crossed out in red, GOALS written in red beside it, then everything the old sign showed with the sign's own icons: games, consoles, played and share, time played, and the most played game with the trophy.
+- Rejected for the CRT: a boxy monitor with a deep back, a monitor on a stand, a pulsing glow, a power symbol on the button, a crooked note, turned pixel text.
+- **Cartridge holder and going in (Dec 15, "good for now"):** `cart.py` (rack, cartridges) and `pull.py` (animation), pictures `pull.gif` and `pull_frames.png`. The holder is a row of wooden cubbies, like a cartridge rack turned on its side, with no top board: a planked back panel, a floor board, and walls between slots at 60% of the tallest cartridge. Each cartridge is a plain upright rectangle, 3 times as tall as wide, with one top-corner cutout (square, triangle, quarter circle or none), its own colour, and bumps or lines as texture. From top to bottom: texture (at least 8 px), the console icon turned sideways (short side at most 16, 4 px clear each side), then the short label turned to read bottom to top. A cartridge is never narrower than its name needs (19 for 2 letters, 23 for 3, 30 for 6), so short names make smaller cartridges. Going in: Up, he turns his back, jumps, does the double-jump flip above the cartridge (height follows the cartridge), is squeezed feet first into its top, and the wipe closes on the console icon. Glow is flat rings, no blending. About 0.9 s; kept on purpose.
+- Rejected for the holder: shells shaped like real cartridges (flat, rounded or stepped tops, big stickers, handles), ornate top notches, the front swinging open like a door, pulling the cartridge out, walls taller than the cartridges, the console standing on top.
+- **PC Cola can (Dec 15, signed off):** `can.py`, option B in `can_options.png`. A whole, regular purple can (made-up brand) with a metal lid and base and round shading. A yellow stripe climbs across it at an angle, with "PC" over "COLA" in 2x letters. Letters step up column by column, never turned, and the stripe and letters stay one pixel inside the outline. The pull tab stands up from the lid, leaning up and right, clear of the rim. The die floats above the tab; the gap is still to tune.
+- **Recent games pile (Dec 15, signed off):** `pile.py`, picture `pile.png`. Scale is about 5 half-px to a centimetre, set by the CRT and the can. Standing tops 24, 40, 56, 72, 88 half-px (still 32 px apart): a red flatbed truck (flat wooden deck down to the frame, cab with door, handle, light, bumper), a wooden shape-sorter cube with a round hole you can see the wall through, a glass jar of loosely piled, overlapping marbles with a metal lid, three hardcovers lying flat with spines out (VOL 1, VOL 2, DRACULA in gold, covers past the cream pages), and a wind-up tin robot with two claw arms, a key, and its antenna off to the side so the head is flat. Two alphabet blocks (A, B) in three-quarter view sit partly behind the robot.
+- Rejected for the pile: a cassette on the books, marbles in neat rows, a hole drawn as a dark spot, a one-armed robot.
+- Rejected for the can spot: a juice box (plain or squeezed and dented), a crushed can, a round logo, anything like RC Cola's look.
+
+## Rules and open points
+
+- Reaching a game must not be slower than the stock menu.
+- Door stops are no longer a fixed 192 px apart, so the code has to take each stop from the layout.
+- The toy car between the first two holders looks like a second copy of the truck. Replace it.
+
+## Rejected
+
+Dark plum wall and dark shelves, the robot hand (power glove), floating rock islands for recents, a sticky note for the CHORES note, cardboard box or drawer doors, a gold cartridge for favorites, a ramp off the pile, a bowling pin, ball, toy drum, wagon, spinning top and lamb in the pile, buttons in the jar, a lid or front wall on the cartridge holders, a cubby shelf in the background, birdhouse or pop can behind the desk, string lights.
