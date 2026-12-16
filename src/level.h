@@ -80,6 +80,7 @@ typedef struct {
     int stop_count;
 
     int width, start_x;
+    int edge; /* where the hub's desk ends; 0 in other levels */
     Player player;
     int focus; /* spot in front of the player, or -1 */
     bool search_touched; /* jumped into the magnifier: not again until landing */

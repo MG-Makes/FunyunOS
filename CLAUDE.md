@@ -40,6 +40,9 @@ A game launcher for the Miyoo Mini family where you choose games by playing a 2D
 ## Character and theme
 Before changing the character, its animations or the look of the levels, read `design/CHARACTER_GUIDE.md`: what's approved, what was rejected, what's left to animate and how to preview.
 
+## Overworld redesign (agreed, not built)
+The hub is becoming a bright desk in front of windows. Before changing how the overworld looks or is laid out, read `design/theme/DESK_GUIDE.md`. The code notes below describe the hub as it is built today.
+
 ## Code layout
 - **Drawing on the Miyoo:** draw everything into a surface in normal memory (`screen`, SDL_SWSURFACE), copy it to a graphics-memory surface (`hw`) and that to the video surface once per frame, as Onion's apps do. Never convert text or images with `SDL_DisplayFormat`/`SDL_DisplayFormatAlpha` on the device: that puts them in graphics memory, and the Miyoo's graphics chip then blits them turned 180 degrees and draws see-through pixels black (seen on the device Dec 14). A frame draws 4,000-5,400 rectangles; in graphics memory each was a chip job, which made it slow.
 - **Device log:** `App/FunyunOS/log.txt` gets the card read time and, every 5 s, average and slowest frame time.

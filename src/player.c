@@ -77,6 +77,7 @@ static int platform_at(const Platform *plats, int n, float x, float y)
 static bool fall_onto(Player *p, float prev_y, const Platform *plats, int n)
 {
     float floor = GROUND_Y;
+    if (p->edge > 0 && (p->x > p->edge || prev_y > GROUND_Y + 1)) floor = 1e9f; /* past the edge */
     if (p->through <= 0) {
         for (int i = 0; i < n; i++) {
             if (p->x < plats[i].x0 || p->x > plats[i].x1) continue;
@@ -258,6 +259,16 @@ static void choose_frame(const Player *p, Pose *pose)
     } else if (p->land_t > 0 && speed < SKID_DRAW_SPEED) {
         pose->anim = p->land_t > 0.08f ? ANIM_SQUASH : ANIM_SPRING;
         pose->frame = p->land_t > 0.15f ? 0 : 1;
+    } else if (p->teeter_t > 0) {
+        /* rocking on the edge; keep pushing and it turns into a panic */
+        if (p->push_t > TEETER_WOBBLE) {
+            pose->anim = ANIM_PANIC;
+            pose->frame = (int)(p->teeter_t * 12) % 4;
+        } else {
+            pose->anim = ANIM_WOBBLE;
+            pose->frame = (int)(p->teeter_t * 8) % 4;
+        }
+        pose->facing = 1;
     } else if (p->skid_t > 0) {
         pose->anim = ANIM_SKID;
         pose->frame = p->skid_t > 0.06f;
@@ -452,6 +463,37 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
     if (p->x < 30) { p->x = 30; p->vx = 0; }
     if (p->x > p->level_width - 30) { p->x = (float)(p->level_width - 30); p->vx = 0; }
 
+    /* The end of the desk. Running into it stops you, teetering. You only go
+     * over if you jump off or keep holding right. */
+    if (p->edge > 0) {
+        if (p->on_ground && p->y >= GROUND_Y - 1 && p->x >= p->edge && p->vx >= 0) {
+            p->x = p->edge;
+            p->vx = 0;
+            p->skid_t = 0;
+            if (p->teeter_t == 0) {
+                puff(p, p->x - 12, p->y - 3, 7, -60);
+                sound_play(SND_LAND);
+            }
+            p->teeter_t += dt;
+            p->push_t = dir > 0 ? p->push_t + dt : 0;
+            if (p->push_t > TEETER_HOLD) {
+                p->x += 16;
+                p->vx = 120;
+                p->vy = -240;
+                p->on_ground = false;
+                p->teeter_t = p->push_t = 0;
+            }
+        } else {
+            p->teeter_t = p->push_t = 0;
+        }
+        if (p->y > GROUND_Y + 1 && p->x < p->edge + 14) p->x = p->edge + 14; /* below the desk top */
+        if (p->y > SCREEN_H + 90) { /* gone: drop back in at the start */
+            player_drop(p, p->home_x);
+            p->facing = 1;
+            return;
+        }
+    }
+
     p->run_phase += fabsf(p->vx) * dt / 70.0f;
     p->run_phase -= floorf(p->run_phase);
     update_moves(p, dir, dt);
@@ -478,7 +520,9 @@ void player_draw(const Player *p, Color trail_color, int mood)
         float h = floor - p->y;
         if (h < 0) h = 0;
         float k = 1.0f - h / 300.0f;
-        if (k > 0.2f && p->on_ground) {
+        if (p->edge > 0 && p->x > p->edge) {
+            /* nothing under you */
+        } else if (k > 0.2f && p->on_ground) {
             fill_ellipse((int)p->x - cam, (int)p->y, (int)(16 * k), 3, mix(trail_color, 0x000000, 0.45f));
         } else if (k > 0.2f) {
             fill_ellipse((int)p->x - cam, (int)floor, (int)(14 * k), 3, mix(trail_color, 0x000000, 0.35f));

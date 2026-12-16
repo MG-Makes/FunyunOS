@@ -51,6 +51,10 @@ typedef struct {
 
     float camera;
     int level_width;
+    float edge;       /* the floor ends here (the desk in the hub); 0 = it doesn't */
+    float home_x;     /* where you drop back in after falling off */
+    float teeter_t;   /* seconds teetering at the edge; 0 when not */
+    float push_t;     /* seconds of holding right while teetering */
 
     WarpPhase warp;
     float warp_t;

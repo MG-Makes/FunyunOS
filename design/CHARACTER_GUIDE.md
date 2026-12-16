@@ -66,6 +66,10 @@ To put changes in the game, run `python3 tools/make_character.py`, which writes 
 
 To check poses in the browser build, call `funyun_test_frames` and copy the canvas in the same script, because he stops moving once the call ends.
 
+## Teeter (end of the desk)
+
+Drawn in `design/character/teeter.py` and in the game as `WOBBLE` and `PANIC`. Approved: the front foot stays in the same spot in both, the panic leans forward with the knee bent and weight over the edge, the face is only eyes and blush (no mouth or brows), and sweat drops are fine.
+
 ## Theme (not decided)
 
 The goal is cute, explorer and inviting, not high detail. Liked: warm tones, the mock of a shelf with cartridges, a gaming glove, cola and spilled candy (`design/theme/shelf.png`), and Cool Spot's tiny character among huge things. Not liked: inside-the-electronics. Also tried: sky village, attic. No level art has been changed. Real brands (Nintendo, Power Glove, RC Cola) stay out of the repo.

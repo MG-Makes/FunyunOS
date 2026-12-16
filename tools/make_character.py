@@ -13,7 +13,7 @@ os.chdir(ART)
 sys.path.insert(0, ART)
 sys.dont_write_bytecode = True
 
-import anim as a, anim2 as b, anim3 as c, anim4 as m
+import anim as a, anim2 as b, anim3 as c, anim4 as m, teeter as t
 from PIL import Image, ImageDraw
 
 # The game draws its own shadow and dust.
@@ -107,6 +107,9 @@ ANIMS = [
                          lambda: m.front(15, 20, 9, ((-4, -5), (4, -5)), "normal", (0, -5))]),
     ("CAPTIP", False, [lambda: m.tip(0), lambda: m.tip(1), lambda: m.tip(2, "happy"),
                        lambda: m.tip(3, "happy"), lambda: m.tip(3, "happy", 1)]),
+    # at the end of the desk, drawn in teeter.py (moved down to stand like STAND does)
+    ("WOBBLE", False, [lambda n=n: bake(t.WOBBLE[n], -1) for n in range(4)]),
+    ("PANIC", False, [lambda n=n: bake(t.PANIC[n], -1) for n in range(4)]),
 ]
 FACES = [None, "happy", "heart"]
 

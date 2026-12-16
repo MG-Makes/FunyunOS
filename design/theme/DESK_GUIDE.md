@@ -56,6 +56,17 @@ The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png
 - Rejected for the consoles sign: a paper tent card, a wooden plaque on an easel, a brass plaque, blocks stacked or on legs.
 - Rejected for the can spot: a juice box (plain or squeezed and dented), a crushed can, a round logo, anything like RC Cola's look.
 
+## Background art (signed off Dec 15, not in the game)
+
+`bg_export.py` saves the picks to `bg_assets/`, one picture each, at game size. The art is in `bg_props.py`, `bg_wall.py` and `bg_outside.py`.
+
+- **Props:** gooseneck lamp (bulb behind the shade), wood and brass globe, a stack of four hardcovers with one leaning against it, red twin-bell clock, one comic stood up on a flat pile, upright T. rex, three toy cars, teal backpack, mitt lying down with the ball in it, loose sheets lying flat with a pencil and eraser, cassette player on its side, its orange headphones leaning on its front with one pad against the face and one on the desk.
+- **Wall:** plain cream (no wallpaper picture), window C (with the plant, and without), the "SPACE!?" poster with a satellite.
+- **Outside:** near B (mostly trees), sky B (big clouds, jet, purple kite).
+- Rejected: a maths sheet propped up, a standing mitt, a standing cassette player, a curled corner on the poster.
+- Only some of the props show in a 12-console hub. That is intended; more appear with many more consoles. The foreground covering them is fine.
+- Open: the die covers part of the CHORES note. I will fix it.
+
 ## Rules and open points
 
 - Reaching a game must not be slower than the stock menu.

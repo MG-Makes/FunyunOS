@@ -25,14 +25,14 @@ export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
 	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search,_funyun_test_hour -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
-	--embed-file test/sdcard@/mnt/SDCARD \
+	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk \
 	--shell-file web/shell.html
 
 .PHONY: web device serve sdcard dump test clean
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) $(HEADERS) web/shell.html test/sdcard/Roms/recentlist.json build/web/sqlite3.o
+build/web/index.html: $(SRC) $(HEADERS) web/shell.html $(wildcard web/desk/*.png) test/sdcard/Roms/recentlist.json build/web/sqlite3.o
 	@mkdir -p build/web
 	"$(CURDIR)/$(EMCC)" $(SRC) build/web/sqlite3.o $(WEB_FLAGS) -o $@
 

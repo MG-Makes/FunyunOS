@@ -192,6 +192,8 @@ static void finish(Level *lv)
     for (int i = 0; i < lv->spot_count; i++) lv->stops[i] = (Stop){lv->spots[i].x, lv->spots[i].y};
     lv->stops[lv->spot_count] = (Stop){lv->start_x, GROUND_Y};
     player_place(&lv->player, (float)lv->start_x, GROUND_Y, lv->width);
+    lv->player.edge = (float)lv->edge;
+    lv->player.home_x = (float)lv->start_x;
     lv->focus = -1;
     lv->exit_t = -1;
     lv->die_t = -1;
@@ -294,7 +296,8 @@ void level_build_hub(Level *lv, const Library *lib)
         d->count = lib->consoles[c].count;
         x += STEP_DOOR;
     }
-    lv->width = x + 120;
+    lv->edge = x - STEP_DOOR + DESK_PAST_DOOR;
+    lv->width = lv->edge + 200; /* a bit of room beyond, to see the drop */
     finish(lv);
 }
 
@@ -548,6 +551,8 @@ void level_stand_at(Level *lv, int spot)
 {
     if (spot < 0 || spot >= lv->spot_count) return;
     player_place(&lv->player, (float)lv->spots[spot].x, (float)lv->spots[spot].y, lv->width);
+    lv->player.edge = (float)lv->edge;
+    lv->player.home_x = (float)lv->start_x;
 }
 
 /* The closest spot on the floor at height y, within range. */
@@ -832,14 +837,154 @@ Action level_update(Level *lv, const Input *in, float dt)
 
 /* ---- drawing: scenery ---------------------------------------------------- */
 
+/* A trial of the desk overworld's background (design/theme/DESK_GUIDE.md), so
+ * it can be felt while running. The pictures are only in the browser build;
+ * without them the hub looks as before. Always daytime for now. */
+/* The desk things (from D_GLOBE on) are listed left to right. */
+enum {
+    D_SKY, D_NEAR, D_WINDOW1, D_POSTER, D_WINDOW2,
+    D_GLOBE, D_LAMP, D_CLOCK, D_BOOKS, D_COMICS, D_CARS, D_DINO, D_BAG, D_MITT, D_HOMEWORK, D_CASSETTE,
+    D_COUNT
+};
+
+static const char *const DESK_FILES[D_COUNT] = {
+    "/desk/sky.png",   "/desk/near.png",   "/desk/window1.png",  "/desk/poster.png", "/desk/window2.png",
+    "/desk/globe.png", "/desk/lamp.png",   "/desk/clock.png",    "/desk/books.png",  "/desk/comics.png",
+    "/desk/cars.png",  "/desk/dino.png",   "/desk/bag.png",      "/desk/mitt.png",   "/desk/homework.png",
+    "/desk/cassette.png",
+};
+static Image *desk[D_COUNT];
+
+static bool desk_hub(const Level *lv)
+{
+    static bool tried = false;
+    if (lv->kind != LEVEL_HUB) return false;
+    if (!tried) {
+        tried = true;
+        for (int i = 0; i < D_COUNT; i++) desk[i] = image_load(DESK_FILES[i]);
+    }
+    for (int i = 0; i < D_COUNT; i++)
+        if (!desk[i]) return false;
+    return true;
+}
+
+/* Striped wallpaper from screen y to y + h, between x0 and x1. The stripes
+ * move with the wall ("off"). */
+static void wallpaper(int off, int x0, int x1, int y, int h)
+{
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (x1 <= x0) return;
+    draw_rect(x0, y, x1 - x0, h, 0xFFEED0);
+    for (int x = off % 39 - 39; x < x1; x += 39) {
+        int a = x < x0 ? x0 : x, b = x + 18 > x1 ? x1 : x + 18;
+        if (b > a) draw_rect(a, y, b - a, h, 0xFFF3DB);
+    }
+}
+
+/* How fast a layer scrolls, compared with the play plane. "slow" is what a long
+ * hub gets. A short hub speeds up, up to "fast", so that "need" pixels of the
+ * layer still pass by. */
+static float layer_speed(const Level *lv, int need, float slow, float fast)
+{
+    float travel = (float)(lv->width - SCREEN_W);
+    float speed = travel > 0 ? (float)(need - SCREEN_W) / travel : fast;
+    return speed < slow ? slow : speed > fast ? fast : speed;
+}
+
+/* Width of the part of a layer that will be seen from one end of the hub to the other. */
+static int layer_span(const Level *lv, float speed)
+{
+    return SCREEN_W + (lv->width > SCREEN_W ? (int)((lv->width - SCREEN_W) * speed) : 0);
+}
+
+static int later(int a, int b) { return a > b ? a : b; }
+
+static void draw_desk(const Level *lv)
+{
+    float cam = lv->player.camera;
+    draw_image(desk[D_SKY], -(int)(cam * 0.01f), 0);
+    draw_image(desk[D_NEAR], -(int)(cam * 0.03f), 0);
+
+    /* the wall: one window at the start of the hub and one at the end */
+    float speed = layer_speed(lv, 1100, 0.06f, 0.12f);
+    int off = -(int)(cam * speed), span = layer_span(lv, speed);
+    int x1 = 34, x2 = later(x1 + image_w(desk[D_WINDOW1]) + 300, span - image_w(desk[D_WINDOW2]) - 30);
+    int poster = (x1 + image_w(desk[D_WINDOW1]) + x2 - image_w(desk[D_POSTER])) / 2;
+    /* wallpaper everywhere except behind the windows' glass, where the sky shows */
+    int g1 = off + x1 + 34, g2 = off + x2 + 22; /* each glass starts here and is 270 x 230 */
+    wallpaper(off, 0, SCREEN_W, 0, 60);
+    wallpaper(off, 0, g1, 60, 230);
+    wallpaper(off, g1 + 270, g2, 60, 230);
+    wallpaper(off, g2 + 270, SCREEN_W, 60, 230);
+    wallpaper(off, 0, SCREEN_W, 290, SCREEN_H - 290); /* also seen past the desk's edge */
+    draw_image(desk[D_WINDOW1], off + x1, 0);
+    draw_image(desk[D_POSTER], off + poster, 0);
+    draw_image(desk[D_WINDOW2], off + x2, 0);
+
+    /* The desk things: always the same speed. A longer hub has room for more,
+     * one at a time, in this order. They keep their places from left to right
+     * and stand in three piles. */
+    static const int order[] = {D_BAG,  D_MITT,   D_HOMEWORK, D_CASSETTE, D_DINO, D_CARS,
+                                D_COMICS, D_GLOBE, D_LAMP,   D_BOOKS,    D_CLOCK};
+    const int things = (int)(sizeof order / sizeof *order);
+    speed = 0.13f;
+    off = -(int)(cam * speed);
+    const int first = 40, within = -40; /* things in a pile overlap a little */
+    /* stop short of where the desk's edge is on screen at the far end */
+    int room = layer_span(lv, speed) - 190 - first;
+    bool shown[D_COUNT] = {false};
+    int used = 0;
+    for (int k = 0; k < things; k++) {
+        int w = image_w(desk[order[k]]) + (k ? within : 0);
+        if (k && used + w > room) break;
+        shown[order[k]] = true;
+        used += w;
+    }
+    /* what's left over goes between the piles */
+    int piles = 0, last = -1;
+    for (int i = D_GLOBE; i < D_COUNT; i++) {
+        if (!shown[i]) continue;
+        int pile = i <= D_BOOKS ? 0 : i <= D_DINO ? 1 : 2;
+        if (pile != last) piles++;
+        last = pile;
+    }
+    int spare = piles > 1 && room > used ? (room - used) / (piles - 1) : 0;
+    int x = first;
+    last = -1;
+    for (int i = D_GLOBE; i < D_COUNT; i++) {
+        if (!shown[i]) continue;
+        int pile = i <= D_BOOKS ? 0 : i <= D_DINO ? 1 : 2;
+        if (last >= 0 && pile != last) x += spare;
+        draw_image(desk[i], off + x, 0);
+        x += image_w(desk[i]) + within;
+        last = pile;
+    }
+}
+
 static void draw_background(const Level *lv)
 {
+    if (desk_hub(lv)) {
+        draw_desk(lv);
+        return;
+    }
     scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera);
 }
 
 /* The ground between screen x0 and x1. */
 static void draw_ground_span(const Level *lv, int x0, int x1)
 {
+    if (desk_hub(lv)) { /* the desk top, up to its edge */
+        int end = lv->edge + 16 - (int)lv->player.camera;
+        if (end < x1) x1 = end;
+        if (x1 <= x0) return;
+        draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, 0xCE8C5A);
+        draw_rect(x0, GROUND_Y, x1 - x0, 20, 0xF6BE7C);
+        draw_rect(x0, GROUND_Y, x1 - x0, 2, OUTLINE);
+        draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, 0x965E44);
+        if (x1 == end) draw_rect(end - 4, GROUND_Y, 4, SCREEN_H - GROUND_Y, OUTLINE);
+        return;
+    }
     scenery_ground(&lv->theme, x0, x1, lv->player.camera);
 }
 

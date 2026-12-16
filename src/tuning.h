@@ -38,6 +38,9 @@
 #define GROUND_Y          404   /* top of the ground */
 #define GAME_SPACING      120   /* distance between games */
 /* Gaps in a level, from a short fixed list so the rhythm stays even */
+#define DESK_PAST_DOOR    190   /* the desk ends this far past the last console door */
+#define TEETER_HOLD       0.8f  /* keep holding right this long at the edge and you fall */
+#define TEETER_WOBBLE     0.3f  /* ...after this long of it, wobbling turns into panic */
 #define STEP_DOOR         192   /* between doors */
 #define STEP_PIPE         112   /* between pipes */
 #define STEP_ISLAND       128   /* between recent games' islands */
