@@ -348,7 +348,9 @@ static int make_sections(const Console *c, const int *games, int n, int starts[]
         else snprintf(labels[count], 8, "%c-%c", first, last);
         count++;
     }
-    return count;
+    /* One section on its own (say, every game starts with P) is no use: its
+     * pipe would only lead next door. Line the games up instead. */
+    return count > 1 ? count : 0;
 }
 
 void level_build_world(Level *lv, const Library *lib, int console, const char *folder)
@@ -397,9 +399,9 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
      * after it moves along to make room. */
     int shift = 0;
     if (folder) {
-        Spot *u = add_spot(lv, SPOT_UP, 210);
+        Spot *u = add_spot(lv, SPOT_UP, 270); /* well clear of the cartridge's holder */
         snprintf(u->label, sizeof u->label, "%s", c->label);
-        shift = 120;
+        shift = 180;
     }
     lv->start_x = 210 + shift;
     add_spot(lv, SPOT_SEARCH, 300 + shift);
@@ -1129,11 +1131,15 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
 }
 
 /* ---- drawing: folders ------------------------------------------------------
- * A subfolder is a file folder standing on the ground, like on a computer:
- * the back with its tab, some papers, and a front flap that tips open. Its
- * colour comes from its name, so it always looks the same. */
-#define FOLDER_W 88
-#define FOLDER_H 96
+ * A subfolder is the folder you know from a computer, turned a quarter turn:
+ * the spine is on the left, and the tab, the strip of the back and the paper
+ * that were along its top are down the right side. So the front opens like
+ * a regular door for you to walk through. Its colour comes from its name, so
+ * it always looks the same. */
+#define FOLDER_W 84   /* with the tab */
+#define FOLDER_H 106
+#define FOLDER_TAB 10 /* how far the tab sticks out to the right */
+#define FOLDER_FRONT (FOLDER_W - FOLDER_TAB - 10) /* the rest of the back shows beside it */
 /* names stay within a folder's share of the row (folders are 190 apart) */
 #define FOLDER_LABEL_W 170
 #define FOLDER_GLOW 0xFFD27A /* inside every folder: warm light */
@@ -1171,55 +1177,65 @@ static void plain_name(const char *name, int cx, int bottom, int max_w)
     text_free(tmp.title2);
 }
 
-/* The front flap, tipped open by `open` (0 shut, 1 flat): its top drops and
- * spreads sideways, as it comes towards you. */
-static void folder_front(int sx, Color col, float open)
+/* The front, hinged on the left and swung open by `open` (0 shut, 1 as far
+ * as it goes). It gets narrower, and its free edge a little taller as it
+ * comes towards you. Returns how wide it is now. */
+static int folder_cover(int sx, Color col, float open)
 {
-    int h = 74 - (int)(40 * open), top = (GROUND_Y - h) & ~1;
-    Color lit = lighter(col, 0.3f), dark = darker(col, 0.25f);
-    for (int y = top; y < GROUND_Y; y += 2) {
-        float u = (float)(GROUND_Y - y) / (float)h; /* 0 at the foot, 1 at the top */
-        int half = (FOLDER_W / 2 + (int)(14 * open * u)) & ~1;
-        if (y == top) half -= 4; /* rounded corners */
-        draw_rect(sx - half - 2, y, 2 * half + 4, 2, OUTLINE);
-        draw_rect(sx - half, y, 2 * half, 2, col);
-        draw_rect(sx - half, y, 4, 2, lit);
-        draw_rect(sx + half - 6, y, 6, 2, dark);
+    int x0 = sx - FOLDER_W / 2, top = GROUND_Y - FOLDER_H;
+    int w = (int)(FOLDER_FRONT * (1 - 0.82f * open)) & ~1;
+    Color face = lighter(col, 0.12f), lit = lighter(col, 0.45f), dark = darker(col, 0.2f);
+    for (int i = 0; i < w; i += 2) {
+        int grow = (int)(12 * open * (float)i / (float)w) & ~1;
+        int y = top - grow, h = GROUND_Y - y + grow / 2;
+        if (i == 0 || i == w - 2) { y += 2; h -= 4; } /* rounded corners */
+        draw_rect(x0 + i, y - 2, 2, h + 4, OUTLINE);
+        draw_rect(x0 + i, y, 2, h, i < 2 ? lit : face);
+        draw_rect(x0 + i, y, 2, 2, lit);
+        draw_rect(x0 + i, y + h - 4, 2, 4, dark);
     }
-    draw_rect(sx - FOLDER_W / 2 - (int)(14 * open) + 4, top - 2, FOLDER_W + 2 * (int)(14 * open) - 8, 2, OUTLINE);
-    draw_rect(sx - FOLDER_W / 2 - (int)(14 * open) + 4, top, FOLDER_W + 2 * (int)(14 * open) - 8, 2, lit);
-    draw_rect(sx - FOLDER_W / 2, GROUND_Y - 6, FOLDER_W, 4, dark);
+    int grow = (int)(12 * open) & ~1;
+    draw_rect(x0 - 2, top + 2, 2, GROUND_Y - top - 4, OUTLINE);
+    draw_rect(x0 + w, top - grow + 2, 2, GROUND_Y - top + grow + grow / 2 - 4, OUTLINE);
+    return w;
 }
 
-/* front_only: just the flap (closing over the player). */
+/* The back of the folder and its tab, all grown by `pad` on every side. */
+static void folder_back(int x, int top, int pad, Color c)
+{
+    int w = FOLDER_W - FOLDER_TAB, h = GROUND_Y - top;
+    draw_rect(x - pad, top, w + 2 * pad, h, c);
+    draw_rect(x - pad + 2, top - pad, w + 2 * pad - 4, pad, c);
+    draw_rect(x - pad + 2, GROUND_Y, w + 2 * pad - 4, pad, c);
+    /* the tab: on the right, at the top, its lower end sloping back in */
+    for (int i = 0; i < FOLDER_TAB + pad; i += 2) {
+        int low = i < FOLDER_TAB ? 46 - i : 36; /* how far down this column reaches */
+        int round = i >= FOLDER_TAB + pad - 2 ? 2 : 0;
+        draw_rect(x + w + i, top - pad + round, 2, low + 2 * pad - 2 * round, c);
+    }
+}
+
+/* front_only: just the front (closing behind the player). */
 static void draw_folder(const Level *lv, const Spot *s, int sx, bool lit, float open, bool front_only)
 {
     const char *key = s->folder ? s->folder : s->label;
     Color col = FOLDER_COLORS[name_hash(key) % (sizeof FOLDER_COLORS / sizeof FOLDER_COLORS[0])];
     if (front_only) {
-        folder_front(sx, col, open);
+        folder_cover(sx, col, open);
         return;
     }
     Color back = darker(col, 0.18f);
     int x = sx - FOLDER_W / 2, top = GROUND_Y - FOLDER_H;
-    fill_ellipse(sx, GROUND_Y + 2, FOLDER_W / 2 + 6, 3, darker(lv->theme.ground, 0.3f));
-    if (lit) fill_round_rect(x - 6, top - 6, FOLDER_W + 12, FOLDER_H + 6, 8, GOLD);
-    /* the tab, then the back */
-    box(x + 2, top + 2, 38, 18, 4, back);
-    box(x, top + 12, FOLDER_W, FOLDER_H - 14, 4, back);
-    draw_rect(x + 4, top + 12, 34, 4, back); /* no line between tab and back */
-    if (open > 0) draw_rect(x + 6, top + 26, FOLDER_W - 12, FOLDER_H - 28, FOLDER_GLOW);
-    /* two papers sticking up */
-    box(x + 12, top + 18, FOLDER_W - 30, 26, 2, 0xD8D0C0);
-    box(x + 18, top + 22, FOLDER_W - 28, 24, 2, CREAM);
-    if (open > 0) draw_rect(x + 6, top + 44, FOLDER_W - 12, FOLDER_H - 46, FOLDER_GLOW);
-    folder_front(sx, col, open);
-    if (s->kind == SPOT_UP) { /* an arrow: up one level */
-        int ay = GROUND_Y - (open > 0 ? 24 : 46);
-        for (int i = 0; i < 8; i++) draw_rect(sx - 2 - i * 2, ay + i * 2, 4 + i * 4, 2, OUTLINE);
-        draw_rect(sx - 6, ay + 16, 12, 8, OUTLINE);
-    }
-    if (lv->card_spot < 0) plain_name(s->label, sx, top - 4, FOLDER_LABEL_W);
+    fill_ellipse(sx, GROUND_Y + 2, FOLDER_W / 2 + 8, 3, darker(lv->theme.ground, 0.3f));
+    if (lit) folder_back(x, top, 6, GOLD);
+    folder_back(x, top, 2, OUTLINE);
+    folder_back(x, top, 0, back);
+    /* open: warm light fills the inside, with the same rim of the back all
+     * round. Shut: a sheet of paper shows beside the front. */
+    if (open > 0) draw_rect(x + 4, top + 4, FOLDER_W - FOLDER_TAB - 8, FOLDER_H - 6, FOLDER_GLOW);
+    else draw_rect(x + FOLDER_FRONT - 2, top + 6, 8, FOLDER_H - 12, CREAM);
+    folder_cover(sx, col, open);
+    if (lv->card_spot < 0) plain_name(s->label, sx, top - 14, FOLDER_LABEL_W);
 }
 
 /* The way back to the overworld: the cartridge (or chest) you went in by,

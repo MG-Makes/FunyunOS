@@ -43,7 +43,7 @@ Before changing the character, its animations or the look of the levels, read `d
 ## Overworld desk
 The hub is a bright desk in front of windows: CRT (search button), cola can with the die, favorites chest, recent games pile, then a cartridge per console in holders, and the end of the desk. Before changing how the overworld looks or is laid out, read `design/theme/DESK_GUIDE.md`. The hub code is in `src/desk.c`; art is exported by `design/theme/export_game.py` to `web/desk/`, which `make device` copies to the app folder. Where the notes below about the hub differ (sign, magnifier, islands, console doors), the desk replaces them.
 
-**Dec 16:** subfolders are folders, not doors (`draw_folder` in level.c), and a cave has a second folder back to its console's world. The door descriptions under "Code layout" are out of date.
+**Dec 16:** subfolders are computer-style folders turned a quarter turn (spine left, tab top right) that open like doors (`draw_folder` in level.c); a level whose games would make only one letter section has no pipes, and a cave has a second folder back to its console's world. The door descriptions under "Code layout" are out of date.
 
 **Dec 15:** games are floating SD cards (not signs on posts), the way back from a world or favorites is its cartridge or chest (not a wooden door), and the search magnifier has no wings. Where "Code layout" below says otherwise, `design/theme/DESK_GUIDE.md` is current.
 
