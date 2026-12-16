@@ -8,7 +8,7 @@ The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnio
 
 ## Status
 
-This is an early version. It runs on my Miyoo Mini Plus with stock Onion 4.3.1. I haven't tried it on RedOnion, the original Miyoo Mini or the Mini Flip. There's no packaged download yet.
+This is an early version. It runs on my Miyoo Mini Plus with stock Onion 4.3.1. I haven't tried it on RedOnion, the original Miyoo Mini or the Mini Flip. You can download it from the [releases page](https://github.com/MG-Makes/FunyunOS/releases).
 
 Back up your SD card before you try it.
 
@@ -25,15 +25,17 @@ The character and scenery are original. The repo includes no sprites or logos fr
 
 ## Installing
 
-`make device` builds two folders in `build/device/`. GitHub Actions also builds them on every push, as an artifact called `FunyunOS-miyoo`.
+Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/releases) and unzip it. Back up your SD card first.
 
-1. Copy `App/FunyunOS` into the `App` folder on your SD card.
-2. Copy `.tmp_update/startup/funyunos.sh` into `.tmp_update/startup` on the card.
-3. Restart the Miyoo and open FunyunOS from Apps.
+1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
+2. Copy `funyunos.sh` into `.tmp_update/startup` on the card. That folder is hidden on a Mac. Press Command + Shift + . in Finder to see it. Make the `startup` folder if it isn't there.
+3. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
 To start the Miyoo in FunyunOS, choose Tweaks > System > Startup > Application > AdvanceMENU. The startup script puts FunyunOS in AdvanceMENU's place so you come back to it after a game, which means you can't use AdvanceMENU while it's installed. To remove FunyunOS, delete the folder and the script, then restart.
 
 ## Building
+
+`make device` builds the Miyoo files into `build/device/`. It needs the Miyoo toolchain, so GitHub Actions runs it on every push and saves the result as an artifact called `FunyunOS-miyoo`.
 
 The game is written in C with SDL 1.2, the same library Onion's own apps use. The browser version is built with [Emscripten](https://emscripten.org), installed in `tools/emsdk` (see [CLAUDE.md](CLAUDE.md)).
 
