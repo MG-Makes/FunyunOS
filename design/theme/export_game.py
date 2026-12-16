@@ -10,7 +10,7 @@ The cartridge holders are not pictures: src/desk.c draws them, one per console.
 import glob, os, shutil
 from PIL import Image, ImageDraw
 import bg_mock as M                      # loads the art scripts and changes folder
-import crt, can as C, chest, collection
+import crt, can as C, chest, collection, toys
 from bg_common import HERE, ROOT, GROUND
 
 OUT = os.path.join(ROOT, "web", "desk")
@@ -60,23 +60,41 @@ def main():
 
     im, d = canvas()
     P = M.PILE
-    x, stands = 290, []
-    for fn in ("truck", "cube", "jar", "books"):
+    # the truck is mirrored: cab on the left, so its deck is next to the cube
+    x0 = 290
+    part, pd = canvas()
+    l, r, edge = P["truck"](part, pd, x0)
+    box = part.getbbox()
+    im.alpha_composite(part.crop(box).transpose(Image.FLIP_LEFT_RIGHT), box[:2])
+    stands, x = [box[0] + box[2] - 1 - (l + r) // 2], edge + 4
+    for fn in ("cube", "jar", "books"):
         l, r, edge = P[fn](im, d, x)
         stands.append((l + r) // 2)
         x = edge + 4
-    P["abc"](im, d, x + 36, GROUND, "A", (240, 96, 84), (190, 64, 60), (255, 246, 220))
-    P["abc"](im, d, x + 40, GROUND - 27, "B", (90, 150, 220), (60, 100, 170), (255, 220, 100))
+    # A sticks out to the right of the robot, with B on top and to the left: two steps up
+    P["abc"](im, d, x + 56, GROUND, "A", (240, 96, 84), (190, 64, 60), (255, 246, 220))
+    P["abc"](im, d, x + 42, GROUND - 27, "B", (90, 150, 220), (60, 100, 170), (255, 220, 100))
+    print("blocks A at game px", (x + 56) * 2, "- B at", (x + 42) * 2)
     l, r, edge = P["robot"](im, d, x + 2)
     stands.append((l + r) // 2)
     print("pile stands at game px", [s * 2 for s in stands])
     save(im, "pile")
 
-    note_x = x + 110
+    note_x = x + 130
     im, d = canvas()
     collection.opt_a(im, d, note_x)
     save(im, "consoles")
-    print("first cartridge at game px", (note_x + 140) * 2)
+    print("note blocks start at game px", note_x * 2, "; first cartridge at", (note_x + 146) * 2)
+
+    for i, toy in enumerate(toys.TOYS):
+        im, d = canvas()
+        toy(d, 100)
+        save(im, "toy%d" % (i + 1))
+
+    # the search button on its own, for the console worlds (the twinkle is drawn by the game)
+    im, d = canvas()
+    crt.search_button(d, 100, 100, 0, led=False)
+    save(im, "search")
 
     for f in glob.glob(os.path.join(HERE, "bg_assets", "*.png")):
         if not f.endswith("window_plant.png") and not f.endswith("window.png"):

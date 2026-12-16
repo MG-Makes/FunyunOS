@@ -57,6 +57,9 @@ int icon_draw(IconId icon, int x, int cy, int scale);
 /* The favorites marker: a gold cartridge with a star label, 36 x 44. */
 void draw_star_cart(int cx, int bottom);
 
+/* A small CRT monitor, the overworld's sign. */
+void draw_crt_icon(int cx, int bottom, int unit);
+
 /* The bottom bar: pairs of button name and what it does, NULL-terminated. */
 /* How far (0..1) the next hint_bar is slid down off the screen. */
 void hint_bar_drop(float k);

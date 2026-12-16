@@ -26,14 +26,19 @@ static const Color CABLE_COLORS[] = {
 #define CABLE_COLOR_COUNT ((int)(sizeof CABLE_COLORS / sizeof CABLE_COLORS[0]))
 static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLOR_COUNT]; }
 
-#define STAND_H 56   /* post under each game's box art */
+#define STAND_H 56   /* how high each game's box art floats */
+/* the SD card around the art: sides, the strip with the contacts, the foot */
+#define SD_SIDE 6
+#define SD_TOP 18
+#define SD_FOOT 8
+#define SD_CUT 12
+#define SD_BODY 0x3E4C86
 /* the big game panel opens once you're slower than this (px/s), and grows
  * out of the game's sign in this many seconds */
 #define CARD_OPEN_SPEED 40
 #define CARD_GROW_TIME 0.16f
 #define LEDGE_STAND 46 /* on a ledge: a short post, so the art clears the character */
 #define LEDGE_STEP 32 /* each recent game's platform is this much higher */
-#define PLAYER_HEAD "MMP"
 
 #define EXIT_PLAY 0.26f
 #define EXIT_DOOR 0.84f /* walk in 0.24 s, then a waddle with his back to you */
@@ -43,7 +48,6 @@ static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLO
 #define DIE_ISLAND 150 /* the die's island, above the ground: needs a double jump to reach */
 #define DIE_ROLL 0.6f
 #define HEAD_TOP 64                 /* from the feet to the top of the head */
-#define DOOR_ICON 1.4f              /* size of the console on top of a door */
 #define SIGN_ICON 1.6f              /* ... and on top of a world's sign */
 
 /* ---- building ----------------------------------------------------------- */
@@ -267,6 +271,10 @@ void level_build_hub(Level *lv, const Library *lib)
         snprintf(t->label, sizeof t->label, "Favorites");
         t->count = favs;
     }
+
+    DeskPlatform extra[DESK_EXTRAS_MAX];
+    int extras = desk_extras(extra, DESK_EXTRAS_MAX);
+    for (int i = 0; i < extras; i++) add_platform(lv, extra[i].x0, extra[i].x1, extra[i].y);
 
     /* Recent games on the pile, the latest lowest. All five places are there
      * to stand on, with or without a game. */
@@ -583,13 +591,13 @@ static int pipe_for(const Level *lv, int section, bool is_return)
     return -1;
 }
 
-/* ---- the search magnifier floats here ---------------------------------- */
+/* ---- the search button floats here -------------------------------------- */
 
 static int die_above(const Level *lv) { return lv->kind == LEVEL_HUB ? DESK_DIE_ABOVE : DIE_ABOVE; }
 
 static int magnifier_y(void)
 {
-    return GROUND_Y - 122 + (int)(5 * sinf((float)platform_time() * 3.0f));
+    return GROUND_Y - 122;
 }
 
 /* ---- update ------------------------------------------------------------- */
@@ -608,12 +616,17 @@ static void start_exit(Level *lv, int spot, ActionKind act)
 
 /* Going into a cartridge or the chest: the height of the top you drop into,
  * or 0 for an ordinary door. */
+static int way_console(const Level *lv, const Spot *s)
+{
+    return s->kind == SPOT_HUB ? lv->console : s->console;
+}
+
 static int mouth_of(const Level *lv, const Spot *s)
 {
-    if (lv->kind != LEVEL_HUB || s->kind != SPOT_DOOR) return 0;
-    if (s->console < 0) return DESK_CHEST_MOUTH;
+    if (s->kind != SPOT_HUB && !(lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR)) return 0;
+    if (way_console(lv, s) < 0) return DESK_CHEST_MOUTH;
     int x, half, top;
-    desk_cart(s->console, &x, &half, &top);
+    desk_cart(way_console(lv, s), &x, &half, &top);
     return top;
 }
 
@@ -1064,51 +1077,12 @@ static void draw_plug(int sx, Color col, const char *label, bool lit)
     }
 }
 
-static void draw_magnifier(const Level *lv, int sx, bool lit)
+/* The same button as on the overworld's CRT, floating. */
+static void draw_magnifier(int sx, bool lit)
 {
     int cy = magnifier_y();
-    /* a soft pulsing glow, blended toward the sky behind it */
-    float pulse = 0.5f + 0.5f * sinf((float)platform_time() * 4.0f);
-    Color sky = mix(lv->theme.sky_top, lv->theme.sky_bottom, (float)cy / GROUND_Y);
-    int r = 34 + (int)(pulse * 4);
-    fill_ellipse(sx, cy, r, r, mix(sky, GOLD_LIGHT, 0.22f));
-    fill_ellipse(sx, cy, r - 7, r - 7, mix(sky, GOLD_LIGHT, 0.42f));
-    fill_ellipse(sx, cy, r - 13, r - 13, mix(sky, GOLD_LIGHT, 0.65f));
-    /* sparkles circling it */
-    float a = (float)platform_time() * 1.6f;
-    for (int k = 0; k < 3; k++) {
-        int px = sx + (int)(cosf(a + k * 2.09f) * 46), py = cy + (int)(sinf(a + k * 2.09f) * 30);
-        draw_rect(px - 1, py - 4, 2, 8, GOLD_LIGHT);
-        draw_rect(px - 4, py - 1, 8, 2, GOLD_LIGHT);
-    }
-    float flap = sinf((float)platform_time() * 12.0f);
-    /* wings: three feathers each side, flapping */
-    for (int side = -1; side <= 1; side += 2) {
-        for (int f = 0; f < 3; f++) {
-            int lift = (int)(flap * (6 + f * 3));
-            int fx = sx + side * (26 + f * 11);
-            int fy = cy - 4 - f * 3 - lift;
-            fill_ellipse(fx, fy, 13 - f, 8 - f, OUTLINE);
-        }
-        for (int f = 0; f < 3; f++) {
-            int lift = (int)(flap * (6 + f * 3));
-            int fx = sx + side * (26 + f * 11);
-            int fy = cy - 4 - f * 3 - lift;
-            fill_ellipse(fx, fy, 11 - f, 6 - f, f == 0 ? 0xFFFFFF : 0xE6ECFF);
-        }
-    }
-    /* handle, then the lens */
-    for (int i = 0; i < 14; i++) {
-        draw_rect(sx + 10 + i, cy + 10 + i, 7, 7, OUTLINE);
-    }
-    for (int i = 0; i < 12; i++) draw_rect(sx + 12 + i, cy + 12 + i, 3, 3, WOOD_DARK);
-    fill_ellipse(sx, cy, 20, 20, OUTLINE);
-    fill_ellipse(sx, cy, 18, 18, lit ? GOLD : ORANGE);
-    fill_ellipse(sx, cy, 13, 13, GLASS);
-    fill_ellipse(sx - 4, cy - 5, 5, 4, GLASS_LIGHT);
-    plate("Search", FONT_SMALL, sx, cy - 60, lit);
-    /* a little shadow on the ground */
-    fill_ellipse(sx, GROUND_Y + 2, 14, 3, darker(0x5DAA56, 0.3f));
+    desk_search_button(sx, cy);
+    if (lit) plate("Search", FONT_SMALL, sx, cy - 60, true);
 }
 
 /* ---- drawing: the die block ---------------------------------------------- */
@@ -1199,45 +1173,17 @@ static DoorStyle door_style(const char *name, Color accent)
     return d;
 }
 
-/* The styles for the special doors */
-static DoorStyle home_style(void)
-{
-    return (DoorStyle){30, 104, 30, TOP_ROUND, 5, 2.5f, HINGE_SHORT, KNOB_ROUND, BOARDS_UP, 0xC0703A};
-}
-
-static DoorStyle favorites_style(void)
-{
-    return (DoorStyle){34, 104, 34, TOP_ROUND, -4, 2.0f, HINGE_STRAP, KNOB_RING, BOARDS_WINDOW, 0xD8A040};
-}
-
 static bool is_favorites(const Level *lv, const Spot *s)
 {
     return lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0;
 }
 
-static DoorStyle style_of(const Level *lv, const Spot *s)
-{
-    if (s->kind == SPOT_HUB) {
-        /* the way back out is the same door you came in by */
-        if (lv->kind == LEVEL_FAVORITES) return favorites_style();
-        if (lv->console >= 0) {
-            const char *id = lv->lib->consoles[lv->console].id;
-            return door_style(id, theme_for(id).accent);
-        }
-        return home_style();
-    }
-    if (is_favorites(lv, s)) return favorites_style();
-    if (lv->kind == LEVEL_HUB) {
-        const char *id = lv->lib->consoles[s->console].id;
-        return door_style(id, theme_for(id).accent);
-    }
-    return door_style(s->label, WOOD);
-}
+static DoorStyle style_of(const Spot *s) { return door_style(s->label, WOOD); }
 
 /* The top of a door's frame. */
-static int spot_top(const Level *lv, const Spot *s)
+static int spot_top(const Spot *s)
 {
-    DoorStyle d = style_of(lv, s);
+    DoorStyle d = style_of(s);
     return GROUND_Y - d.h - DOOR_FRAME;
 }
 
@@ -1402,20 +1348,15 @@ static void door_leaf(const DoorStyle *d, int sx, float open)
     }
 }
 
-/* A cartoon wooden door in a thick wooden frame. In the overworld it leads
- * to a console's world, glows warm inside, and the console sits
- * on top. The favorites door has the gold cartridge on top, the door back to the
- * overworld the white handheld. leaf_only: just the door (closing over the player). */
+/* A cartoon wooden door in a thick wooden frame, for a subfolder.
+ * leaf_only: just the door (closing over the player). */
 /* door labels stay within a door's share of the row (doors are 190 apart) */
 #define DOOR_LABEL_W 170
 #define DOOR_GLOW 0xFFD27A /* inside every door: warm light */
 
 static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
 {
-    bool hub = lv->kind == LEVEL_HUB;
-    bool home = s->kind == SPOT_HUB, fav = is_favorites(lv, s);
-    const char *id = hub && !fav ? lv->lib->consoles[s->console].id : NULL;
-    DoorStyle d = style_of(lv, s);
+    DoorStyle d = style_of(s);
     if (leaf_only) {
         door_leaf(&d, sx, open);
         return;
@@ -1441,23 +1382,18 @@ static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float op
     if (peeking) open = 0.15f;
     door_leaf(&d, sx, open);
 
-    int top = spot_top(lv, s), cx = sx + d.lean / 2, label_y = top - 40;
-    if (home) {
-        /* your own handheld: home */
-        console_icon_draw(PLAYER_HEAD, cx, top + 2, DOOR_ICON);
-        int y = top - (int)(DOOR_ICON * console_icon_h(PLAYER_HEAD)) - 34;
-        /* the big panel covers the labels while it's open */
-        if (lv->card_spot < 0) plate_fit(s->label, FONT_MEDIUM, cx, y, DOOR_LABEL_W, lit);
-        return;
-    }
-    if (fav) {
-        draw_star_cart(cx, top + 2);
-        label_y = top - 44 - 34;
-    } else if (id) {
-        console_icon_draw(id, cx, top + 2, DOOR_ICON);
-        label_y = top - (int)(DOOR_ICON * console_icon_h(id)) - 34;
-    }
+    int cx = sx + d.lean / 2, label_y = spot_top(s) - 40;
     if (lv->card_spot < 0) plate_fit(s->label, FONT_MEDIUM, cx, label_y, DOOR_LABEL_W, lit);
+}
+
+/* The way back to the overworld: the cartridge (or chest) you went in by,
+ * with a little CRT on top. */
+static void draw_way_back(const Level *lv, const Spot *s, int sx, bool lit, bool entering)
+{
+    desk_way_back(lv, s->x, way_console(lv, s), lit, entering);
+    int top = mouth_of(lv, s);
+    draw_crt_icon(sx, top - 6, 2);
+    if (lv->card_spot < 0 && !entering) plate_fit(s->label, FONT_MEDIUM, sx, top - 72, DOOR_LABEL_W, lit);
 }
 
 /* ---- drawing: games ------------------------------------------------------ */
@@ -1552,24 +1488,48 @@ static void draw_ledge(const Level *lv, const Platform *pl, int cam)
     for (int k = 4; k < w - 4; k += 10) draw_rect(x + k, y + 9, 4, 3, grass);
 }
 
+/* An SD card's outline: a rectangle with the top right corner cut off. */
+static void sd_shape(int x, int y, int w, int h, Color c)
+{
+    for (int i = 0; i < SD_CUT; i += 2) draw_rect(x, y + i, w - SD_CUT + i, 2, c);
+    draw_rect(x, y + SD_CUT, w, h - SD_CUT, c);
+}
+
+/* A game is a floating SD card with its box art for a label. */
 static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool flash)
 {
     bool ledge = s->y < GROUND_Y - 1;
     int lift = focused ? 8 : 0;
     int stand = ledge ? LEDGE_STAND : STAND_H;
-    int art_bottom = s->y - stand - lift;
-    post(sx - 3, art_bottom, s->y);
-    box(sx - 14, s->y - 8, 28, 8, 2, WOOD_DARK);
+    /* each card bobs on its own beat; the one you're at holds still, higher */
+    int bob = focused ? 0 : (int)lroundf(2.0f * sinf((float)platform_time() * 2.2f + (float)s->x * 0.05f)) * 2;
+    int art_bottom = s->y - stand - lift + bob;
 
     int iw = s->art ? image_w(s->art) : ART_W, ih = s->art ? image_h(s->art) : ART_H;
     int ix = sx - iw / 2, iy = art_bottom - ih;
-    fill_round_rect(ix - 6, iy - 6, iw + 12, ih + 12, 5, OUTLINE);
+    int x = ix - SD_SIDE, y = iy - SD_TOP, w = iw + 2 * SD_SIDE, h = ih + SD_TOP + SD_FOOT;
     bool fav = spot_game(lv, s)->favorite;
-    fill_round_rect(ix - 4, iy - 4, iw + 8, ih + 8, 4, focused ? (fav ? GOLD_LIGHT : GOLD) : (fav ? 0xD9A21E : PANEL));
+    Color body = focused ? (fav ? GOLD_LIGHT : GOLD) : (fav ? 0xD9A21E : SD_BODY);
+
+    int shadow = focused ? 18 : 22 + bob;
+    fill_ellipse(sx, s->y + 2, shadow, 3, darker(lv->kind == LEVEL_HUB ? 0xF6BE7C : lv->theme.ground, 0.3f));
+    sd_shape(x - 2, y - 2, w + 4, h + 4, OUTLINE);
+    sd_shape(x, y, w, h, body);
+    draw_rect(x, y, 2, h, lighter(body, 0.3f));
+    draw_rect(x + w - 2, y + SD_CUT, 2, h - SD_CUT, darker(body, 0.25f));
+    draw_rect(x, y + h - 2, w, 2, darker(body, 0.25f));
+    /* the gold contacts along the top, and the lock switch on the side */
+    for (int k = x + 6; k + 6 <= x + w - SD_CUT - 2; k += 10) {
+        draw_rect(k, y + 4, 6, 8, OUTLINE);
+        draw_rect(k + 2, y + 4, 2, 6, focused ? CREAM : GOLD_LIGHT);
+    }
+    draw_rect(x - 2, y + 24, 4, 12, OUTLINE);
+
+    draw_rect(ix - 2, iy - 2, iw + 4, ih + 4, OUTLINE);
     if (s->art) {
         draw_image(s->art, ix, iy);
     } else {
-        /* No box art: a card in the console's colours with its head on it */
+        /* No box art: a label in the console's colours with its head on it */
         const Console *c = &lv->lib->consoles[s->console];
         Theme t = theme_for(c->id);
         draw_rect(ix, iy, iw, ih, t.sky_top);
@@ -1577,21 +1537,21 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         console_icon_draw(c->id, sx, iy + ih - 26, 1.0f);
     }
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
-    if (fav) icon_draw(ICON_STAR, ix - 9, iy - 2, 2);
+    if (fav) icon_draw(ICON_STAR, x - 5, y + 4, 2);
 
     /* stopped at a game, the big panel shows it; until then just its name */
     if (s->title && lv->card_spot < 0) {
         /* plain outlined text, no plate, so a row of games stays calm
          * (hidden while the big panel is open over them) */
         int w1 = text_w(s->title), w2 = s->title2 ? text_w(s->title2) : 0, th = text_h(s->title);
-        int h = s->title2 ? th * 2 - 6 : th;
-        int ty = iy - h - 8;
+        int height = s->title2 ? th * 2 - 6 : th;
+        int ty = y - height - 6;
         draw_text(s->title, sx - w1 / 2, ty);
         if (s->title2) draw_text(s->title2, sx - w2 / 2, ty + th - 6);
     }
     if (spot_game(lv, s)->folder && (lv->kind == LEVEL_HUB || lv->kind == LEVEL_FAVORITES)) {
-        fill_ellipse(ix + iw - 2, iy + 2, 6, 6, OUTLINE);
-        fill_ellipse(ix + iw - 2, iy + 2, 4, 4, 0xD05A9A);
+        fill_ellipse(x + w - 2, y + h - 4, 6, 6, OUTLINE);
+        fill_ellipse(x + w - 2, y + h - 4, 4, 4, 0xD05A9A);
     }
 }
 
@@ -1642,7 +1602,7 @@ static int wrap_lines(const char *s, FontSize size, Color c, int max_w, Text **o
     return n;
 }
 
-enum { PIC_CONSOLE, PIC_STAR };
+enum { PIC_CONSOLE, PIC_STAR, PIC_HOME };
 
 static void card_close(Level *lv)
 {
@@ -1762,7 +1722,7 @@ static void card_open_door(Level *lv, int spot)
     lv->card_verb = "Go in";
 
     if (s->kind == SPOT_HUB) {
-        snprintf(lv->card_pic_id, sizeof lv->card_pic_id, "%s", PLAYER_HEAD);
+        lv->card_pic = PIC_HOME;
         kicker = "Back to";
         name = "The RetrOverworld";
         for (int c = 0; c < lib->count; c++)
@@ -1828,8 +1788,9 @@ static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, in
 {
     int sx = (int)(s->x - lv->player.camera);
     if (mouth_of(lv, s)) {
-        int half = 29 * 2, top = DESK_CHEST_MOUTH, mx = s->x, ct;
-        if (s->console >= 0) { desk_cart(s->console, &mx, &half, &ct); top = ct; }
+        int half = 29 * 2, top = mouth_of(lv, s), mx, ct;
+        if (way_console(lv, s) >= 0) desk_cart(way_console(lv, s), &mx, &half, &ct);
+        if (s->kind == SPOT_HUB) top -= 46; /* the little CRT on top */
         *x = sx - half;
         *y = top;
         *w = 2 * half;
@@ -1837,12 +1798,8 @@ static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, in
         return;
     }
     if (s->kind != SPOT_GAME) {
-        DoorStyle d = style_of(lv, s);
-        int top = spot_top(lv, s);
-        /* include what stands on top of the door */
-        if (s->kind == SPOT_HUB) top -= (int)(DOOR_ICON * console_icon_h(PLAYER_HEAD)) + 4;
-        else if (is_favorites(lv, s)) top -= 48;
-        else if (lv->kind == LEVEL_HUB) top -= (int)(DOOR_ICON * console_icon_h(lv->lib->consoles[s->console].id)) + 4;
+        DoorStyle d = style_of(s);
+        int top = spot_top(s);
         *x = sx - d.w - DOOR_FRAME;
         *y = top;
         *w = 2 * (d.w + DOOR_FRAME);
@@ -1851,10 +1808,10 @@ static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, in
     }
     int stand = s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H;
     int iw = s->art ? image_w(s->art) : ART_W, ih = s->art ? image_h(s->art) : ART_H;
-    *x = sx - iw / 2 - 6;
-    *y = s->y - stand - 8 - ih - 6;
-    *w = iw + 12;
-    *h = ih + 12;
+    *x = sx - iw / 2 - SD_SIDE;
+    *y = s->y - stand - ih - SD_TOP;
+    *w = iw + 2 * SD_SIDE;
+    *h = ih + SD_TOP + SD_FOOT;
 }
 
 static void draw_card(const Level *lv)
@@ -1904,6 +1861,10 @@ static void draw_card(const Level *lv)
         draw_rect(ax, ay, aw, ah, 0x3A2440);
         draw_rect(ax, ay + ah - 30, aw, 30, 0x5A3A50);
         draw_star_cart(ax + aw / 2, ay + ah - 34);
+    } else if (lv->card_pic == PIC_HOME) {
+        draw_rect(ax, ay, aw, ah, 0xFFEED0);
+        draw_rect(ax, ay + ah - 30, aw, 30, 0xCE8C5A);
+        draw_crt_icon(ax + aw / 2, ay + ah - 26, 4);
     } else {
         Theme t = theme_for(lv->card_pic_id);
         draw_rect(ax, ay, aw, ah, t.sky_top);
@@ -2064,13 +2025,15 @@ void level_draw(Level *lv)
         case SPOT_GAME: draw_game(lv, s, sx, focused, mine && lv->exit_act == ACT_PLAY); break;
         case SPOT_PIPE: draw_plug(sx, s->color, s->label, focused); break;
         case SPOT_HUB:
+            draw_way_back(lv, s, sx, focused, mine);
+            break;
         case SPOT_DOOR:
-            if (desk && s->kind == SPOT_DOOR) break; /* a cartridge or the chest: drawn with the desk */
+            if (desk) break; /* a cartridge or the chest: drawn with the desk */
             /* the door you're at stands slightly open */
             draw_door(lv, s, sx, focused, mine ? fmaxf(0.15f, fminf(1, lv->exit_t * 3)) : focused ? 0.15f : 0, false);
             break;
         case SPOT_SEARCH:
-            if (!desk) draw_magnifier(lv, sx, focused);
+            if (!desk) draw_magnifier(sx, focused);
             break;
         case SPOT_DIE: draw_die(lv, i, sx, focused); break;
         }
@@ -2099,7 +2062,7 @@ void level_draw(Level *lv)
     /* Things drawn in front of the player while they go into them */
     if (exiting) {
         const Spot *s = &lv->spots[lv->exit_spot];
-        if ((s->kind == SPOT_DOOR || s->kind == SPOT_HUB) && !mouth && lv->exit_t > 0.55f) {
+        if (s->kind == SPOT_DOOR && !mouth && lv->exit_t > 0.55f) {
             draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }

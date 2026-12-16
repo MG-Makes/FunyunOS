@@ -332,6 +332,7 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, bool flat, Col
     if (face_on_screen) draw_rect(sx + 2, sy + 2, sw / 3, 2, lighter(h->screen, 0.35f));
 }
 
+int console_icon_w(const char *console_id) { return head_for(console_id)->w; }
 int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
 
 void console_icon_draw(const char *console_id, int cx, int bottom, float scale)

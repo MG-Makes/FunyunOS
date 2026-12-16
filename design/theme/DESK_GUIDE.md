@@ -28,7 +28,19 @@ The sky follows the clock, as it does now. Layers may need to be baked into repe
 
 The pictures in `web/desk/` are made by `export_game.py` (run it after changing any art) and go to both builds. `src/desk.c` places them and draws the cartridge holders, 6 consoles each. Daytime only.
 
-Not built yet: the search screen booting like the CRT, small toys between holders, and the chest and cartridge animations squeezing him as he drops in (he just sinks in).
+Not built yet: the chest and cartridge animations squeezing him as he drops in (he just sinks in).
+
+## Changes after playing it (Dec 15)
+
+- The search screen grows out of the CRT's screen (in a world, out of the floating button).
+- The can is solid: no squish when you land.
+- More room between the CRT, can, chest and pile, and between cartridges and holders.
+- The truck is mirrored (cab left) so its deck is as close to the cube as the other steps are.
+- The alphabet blocks and the note's two blocks can be stood on.
+- Toys between the holders (`toys.py`): rubber duck, jack-in-the-box, rocket, yo-yo. They can be stood on. They replace the toy car.
+- The way back from a console world or favorites is the same cartridge or chest, with a small CRT on top.
+- Games are floating SD cards with the box art as the label, in every level.
+- A world's search button is the CRT's button with the same glow and twinkle.
 
 ## Things on the desk, left to right
 
@@ -67,13 +79,11 @@ Not built yet: the search screen booting like the CRT, small toys between holder
 - **Outside:** near B (mostly trees), sky B (big clouds, jet, purple kite).
 - Rejected: a maths sheet propped up, a standing mitt, a standing cassette player, a curled corner on the poster.
 - Only some of the props show in a 12-console hub. That is intended; more appear with many more consoles. The foreground covering them is fine.
-- Open: the die covers part of the CHORES note. I will fix it.
 
 ## Rules and open points
 
 - Reaching a game must not be slower than the stock menu.
 - Door stops are no longer a fixed 192 px apart, so the code has to take each stop from the layout.
-- The toy car between the first two holders looks like a second copy of the truck. Replace it.
 
 ## Rejected
 

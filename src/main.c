@@ -39,6 +39,11 @@ static Input input;
 
 static Search search;
 static bool searching;
+/* The search screen grows out of the monitor (or the search button) it was
+ * opened from. */
+#define SEARCH_GROW_TIME 0.22f
+static float search_t;    /* 0..1 while it grows */
+static int from_x, from_y, from_w, from_h;
 
 /* The timer runs from when FunyunOS opens until you pick a game. */
 static double clock_now; /* seconds, counted by frames */
@@ -435,6 +440,41 @@ static void draw_wipe(void)
     }
 }
 
+/* ---- search growing out of the monitor ----------------------------------- */
+
+/* Where the search screen grows from: the CRT's screen in the overworld, the
+ * floating button in a world, or else the middle of the screen. */
+static void search_from(const Level *lv)
+{
+    int cam = (int)lv->player.camera & ~1;
+    search_t = 0;
+    if (lv->kind == LEVEL_HUB) {
+        from_x = -100 - cam; from_y = 48; from_w = 316; from_h = 206;
+    } else {
+        from_x = SCREEN_W / 2 - 24; from_y = SCREEN_H / 2 - 24; from_w = from_h = 48;
+        for (int i = 0; i < lv->spot_count; i++) {
+            if (lv->spots[i].kind != SPOT_SEARCH) continue;
+            from_x = lv->spots[i].x - cam - 24;
+            from_y = GROUND_Y - 122 - 24;
+        }
+    }
+    /* off the screen: come in from that edge */
+    if (from_x + from_w < 40) from_x = -from_w + 40;
+    if (from_x > SCREEN_W - 40) from_x = SCREEN_W - 40;
+}
+
+static void draw_search_growing(void)
+{
+    float k = 1 - (1 - search_t) * (1 - search_t);
+    int x = (int)(from_x * (1 - k)) & ~1, y = (int)(from_y * (1 - k)) & ~1;
+    int w = (int)(from_w + (SCREEN_W - from_w) * k) & ~1, h = (int)(from_h + (SCREEN_H - from_h) * k) & ~1;
+    level_draw(top());
+    draw_rect(x - 4, y - 4, w + 8, h + 8, OUTLINE); /* dark only: a pale edge flickers as a line */
+    draw_clip_rect(x, y, w, h);
+    search_draw(&search);
+    draw_clip_off();
+}
+
 /* ---- one frame ------------------------------------------------------------ */
 
 /* Returns false to quit. */
@@ -456,6 +496,7 @@ static bool step(const Input *in, float dt)
 #endif
 
     if (searching) {
+        if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
         int c, g;
         SearchOutcome out = search_update(&search, in, &c, &g);
         if (out == SEARCH_CANCEL) {
@@ -495,6 +536,7 @@ static bool step(const Input *in, float dt)
         break;
     }
     case ACT_SEARCH:
+        search_from(top());
         search_open(&search, &lib, top()->console);
         searching = true;
         sound_play(SND_OPEN);
@@ -516,7 +558,8 @@ static bool step(const Input *in, float dt)
 
 static void draw(void)
 {
-    if (searching) search_draw(&search);
+    if (searching && search_t < 1) draw_search_growing();
+    else if (searching) search_draw(&search);
     else level_draw(top());
     if (!searching) draw_timer();
     draw_flash();

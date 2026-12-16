@@ -12,7 +12,7 @@
 #include "style.h"
 #include "tuning.h"
 
-const int DESK_STAND_X[DESK_STANDS] = {626, 794, 886, 1004, 1150};
+const int DESK_STAND_X[DESK_STANDS] = {840, 934, 1026, 1144, 1290};
 const int DESK_STAND_Y[DESK_STANDS] = {GROUND_Y - 48, GROUND_Y - 80, GROUND_Y - 112, GROUND_Y - 144,
                                        GROUND_Y - 176};
 const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
@@ -21,8 +21,10 @@ const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
  * In half-size pixels, like the art scripts: double them for the screen. */
 #define MAX_CARTS 128
 #define PER_HOLDER 6
-#define FIRST_CART 802
-#define HOLDER_GAP 64
+#define FIRST_CART 904
+#define CART_GAP 28   /* between cartridges, with a divider in the middle */
+#define HOLDER_GAP 92 /* between holders, room for a toy */
+#define TOYS 4
 #define SHELF_Y 194   /* the top of the holder's floor board */
 
 typedef struct { int x, w; } Cart;
@@ -40,16 +42,26 @@ static const Look LOOKS[] = {
     {0x8E6AB8, 'q', false, false}, {0xF0A848, 't', true, true},
 };
 #define LOOK_COUNT ((int)(sizeof LOOKS / sizeof LOOKS[0]))
-static const int WANT[] = {20, 34, 22, 26, 36, 24}; /* widths they'd like to be */
+static const int WANT[] = {24, 36, 26, 30, 38, 28}; /* widths they'd like to be */
 
 static int icon_side(int w) { return w - 8 < 16 ? w - 8 : 16; }
 
+/* The size the console's head is drawn at on a cartridge w wide, and how
+ * much of the cartridge's height it takes, lying on its side. */
+static float icon_scale(const char *id, int w)
+{
+    int h = console_icon_h(id);
+    float scale = h > 0 ? (float)(icon_side(w) * 2) / h : 0.8f;
+    return scale > 1 ? 1 : scale;
+}
+static int icon_length(const char *id, int w) { return ((int)(console_icon_w(id) * icon_scale(id, w)) + 1) / 2; }
+
 /* The narrowest cartridge, 3 times as tall as wide, that fits its texture,
  * icon and name. */
-static int min_width(const char *name)
+static int min_width(const char *id, const char *name)
 {
     int w = 12;
-    while (w < 80 && w * 3 < 10 + 8 + 4 + icon_side(w) * 3 / 2 + 4 + font_width(name) + 4) w++;
+    while (w < 80 && w * 3 < 10 + 8 + 6 + icon_length(id, w) + 6 + font_width(name) + 6) w++;
     return w;
 }
 
@@ -61,14 +73,14 @@ int desk_layout(const Library *lib)
     for (int i = 0; i < cart_count; i += PER_HOLDER) {
         Holder *h = &holders[holder_count++];
         h->count = cart_count - i < PER_HOLDER ? cart_count - i : PER_HOLDER;
-        h->wall[0] = x - 7;
+        h->wall[0] = x - CART_GAP / 2;
         int tallest = 0;
         for (int k = 0; k < h->count; k++) {
-            int w = min_width(lib->consoles[i + k].label), want = WANT[(i + k) % 6];
+            int w = min_width(lib->consoles[i + k].id, lib->consoles[i + k].label), want = WANT[(i + k) % 6];
             if (want > w) w = want;
             carts[i + k] = (Cart){x, w};
-            x += w + 14;
-            h->wall[k + 1] = x - 8;
+            x += w + CART_GAP;
+            h->wall[k + 1] = x - CART_GAP / 2;
             if (w > tallest) tallest = w;
         }
         h->wall_h = tallest * 3 * 6 / 10;
@@ -132,11 +144,11 @@ static void write_up(int x, int bottom, const char *s, Color c)
     }
 }
 
-static void draw_cart(const Level *lv, int i)
+static void draw_cart(const Level *lv, int i, Cart at)
 {
     const Console *con = &lv->lib->consoles[i];
     Look look = LOOKS[(i + i / LOOK_COUNT) % LOOK_COUNT];
-    int w = carts[i].w, x0 = carts[i].x, x1 = x0 + w;
+    int w = at.w, x0 = at.x, x1 = x0 + w;
     int bot = SHELF_Y - 1, top = bot - w * 3;
     Color lit = lighter(look.col, 0.3f), dark = darker(look.col, 0.25f);
 
@@ -163,8 +175,8 @@ static void draw_cart(const Level *lv, int i)
     R(x0 + (look.right ? 1 : c + 1), top + 1, x1 - (look.right ? c + 1 : 1), top + 1, lit);
     R(x1 - 1, top + c + 2, x1 - 1, bot - 1, dark);
 
-    int side = icon_side(w), name = font_width(con->label);
-    int icon_y1 = bot - 4 - name - 4, icon_y0 = icon_y1 - side * 3 / 2;
+    int name = font_width(con->label);
+    int icon_y1 = bot - 6 - name - 6, icon_y0 = icon_y1 - icon_length(con->id, w);
 
     /* grip texture above the icon */
     for (int y = top + 10; y < icon_y0 - 4; y += look.grab ? 4 : 3) {
@@ -181,8 +193,7 @@ static void draw_cart(const Level *lv, int i)
     /* the console's head, lying on its side */
     int mx = (x0 * 2 + w - cam) & ~1, my = (icon_y0 + icon_y1) & ~1;
     int h = console_icon_h(con->id);
-    float scale = h > 0 ? (float)(side * 2) / h : 0.8f;
-    if (scale > 1) scale = 1;
+    float scale = icon_scale(con->id, w);
     draw_turn_begin(mx, my);
     console_icon_draw(con->id, mx, my + (int)(h * scale) / 2, scale);
     draw_turn_end();
@@ -197,9 +208,8 @@ static void draw_cart(const Level *lv, int i)
 #define WOOD_LOW  0xA87046
 
 /* lit: the cartridge you're at or going into, or -1 */
-static void draw_holder(const Level *lv, int n, int lit, bool entering)
+static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int first, int lit, bool entering)
 {
-    const Holder *h = &holders[n];
     int x0 = h->wall[0] - 4, x1 = h->wall[h->count] + 4, top = SHELF_Y - h->wall_h;
     if (x1 * 2 - cam < -20 || x0 * 2 - cam > SCREEN_W + 20) return;
 
@@ -208,18 +218,17 @@ static void draw_holder(const Level *lv, int n, int lit, bool entering)
     for (int y = SHELF_Y - 12; y > top; y -= 14) R(x0 + 1, y, x1 - 1, y, darker(BACK_WOOD, 0.14f));
     for (int k = 0; k <= h->count; k++) R(h->wall[k] + 3, top, h->wall[k] + 5, SHELF_Y - 1, darker(BACK_WOOD, 0.22f));
 
-    int first = n * PER_HOLDER;
     for (int k = 0; k < h->count; k++) {
         int i = first + k;
         if (i == lit) { /* warm light around it, in flat rings */
-            int g = entering ? 6 : 4, ct = SHELF_Y - 1 - carts[i].w * 3;
+            int g = entering ? 6 : 4, ct = SHELF_Y - 1 - at[k].w * 3;
             for (int ring = 0; ring < 2; ring++) {
                 int r = ring ? g : g + 3;
-                fill_round_rect((carts[i].x - r) * 2 - cam, (ct - 12 - r) * 2, (carts[i].w + 2 * r) * 2,
+                fill_round_rect((at[k].x - r) * 2 - cam, (ct - 12 - r) * 2, (at[k].w + 2 * r) * 2,
                                 (SHELF_Y - ct + 12 + r) * 2, 10, ring ? 0xFFDE82 : 0xFFECAA);
             }
         }
-        draw_cart(lv, i);
+        draw_cart(lv, i, at[k]);
     }
 
     B(x0, SHELF_Y, x1, GROUND_Y / 2 - 1, WOOD_C);
@@ -239,6 +248,7 @@ static void draw_holder(const Level *lv, int n, int lit, bool entering)
 enum {
     P_SKY, P_NEAR, P_WINDOW1, P_POSTER, P_WINDOW2,
     P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PILE, P_NOTE,
+    P_SEARCH, P_TOY1, P_TOY2, P_TOY3, P_TOY4,
     P_BAG, P_HOMEWORK, P_MITT, P_CASSETTE, P_DINO, P_CARS, P_COMICS, P_GLOBE, P_LAMP, P_BOOKS, P_CLOCK,
     P_COUNT
 };
@@ -246,6 +256,7 @@ enum {
 static const char *const FILES[P_COUNT] = {
     "sky", "near", "window_plant", "poster_space", "window",
     "crt", "can", "chest", "chest_open", "pile", "consoles",
+    "search", "toy1", "toy2", "toy3", "toy4",
     "bag", "homework", "mitt", "cassette", "dino", "cars", "comics", "globe", "lamp", "books", "clock",
 };
 static Image *pic[P_COUNT];
@@ -388,7 +399,8 @@ static void draw_note(const Sign *s)
 }
 
 /* Gold sparkles around the power button, one at a time. */
-static void twinkle(void)
+/* (cx, cy): the button's middle, half-size. */
+static void twinkle(int cx, int cy)
 {
     static const int sparks[4][3] = {{-15, -12, 0}, {14, -14, 5}, {17, 9, 10}, {-13, 13, 14}};
     static const int sizes[6] = {1, 2, 3, 3, 2, 1};
@@ -396,42 +408,100 @@ static void twinkle(void)
     for (int i = 0; i < 4; i++) {
         int age = (frame - sparks[i][2] + 20) % 20;
         if (age >= 6) continue;
-        int s = sizes[age], x = DESK_BUTTON_X / 2 + sparks[i][0], y = DESK_BUTTON_Y / 2 + sparks[i][1];
+        int s = sizes[age], x = cx + sparks[i][0], y = cy + sparks[i][1];
         R(x - s, y, x + s, y, 0xF0AA28);
         R(x, y - s, x, y + s, 0xF0AA28);
         if (s >= 2) R(x, y, x, y, 0xFFFFFF);
     }
 }
 
+static int toy_left(int n, const Image *toy);
+
 void desk_things(const Level *lv)
 {
     load();
     cam = (int)lv->player.camera & ~1;
-    const Player *p = &lv->player;
     const Spot *at = lv->focus >= 0 ? &lv->spots[lv->focus] : NULL;
     bool entering = lv->exit_t >= 0;
 
     put(P_CRT, -134 - cam, 24);
     if (cam < 400) {
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
-        twinkle();
+        twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2);
     }
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
         plate("Search", FONT_SMALL, DESK_BUTTON_X - cam, DESK_BUTTON_Y - 46, true);
 
-    /* the can gives a little when you land on it */
-    static bool was_on = false;
-    static double landed;
-    bool on = p->on_ground && fabsf(p->y - DESK_CAN_TOP) < 1 && fabsf(p->x - DESK_CAN_X) < 40;
-    if (on && !was_on) landed = platform_time();
-    was_on = on;
-    put(P_CAN, 260 - cam, 250 + (on && platform_time() - landed < 0.12 ? 4 : 0));
+    put(P_CAN, DESK_CAN_X - 40 - cam, 250);
 
     bool open = at && at->kind == SPOT_DOOR && at->console < 0;
-    put(open ? P_CHEST_OPEN : P_CHEST, 402 - cam, open ? 272 : 304);
-    put(P_PILE, 580 - cam, 204);
-    put(P_NOTE, 1324 - cam, 312);
+    put(open ? P_CHEST_OPEN : P_CHEST, DESK_CHEST_X - 58 - cam, open ? 272 : 304);
+    put(P_PILE, DESK_PILE_X - cam, 204);
+    put(P_NOTE, DESK_NOTE_X - cam, 312);
 
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;
-    for (int n = 0; n < holder_count; n++) draw_holder(lv, n, lit, entering);
+    for (int n = 0; n < holder_count; n++)
+        draw_holder(lv, &holders[n], &carts[n * PER_HOLDER], n * PER_HOLDER, lit, entering);
+    for (int n = 0; n + 1 < holder_count; n++) {
+        Image *toy = pic[P_TOY1 + n % TOYS];
+        if (toy) put(P_TOY1 + n % TOYS, toy_left(n, toy) - cam, GROUND_Y + 2 - image_h(toy));
+    }
+}
+
+/* A toy stands halfway between two holders. */
+static int toy_left(int n, const Image *toy)
+{
+    const Holder *a = &holders[n], *b = &holders[n + 1];
+    int middle = a->wall[a->count] + b->wall[0]; /* half-size, doubled: screen pixels */
+    return (middle - image_w(toy) / 2) & ~1;
+}
+
+int desk_extras(DeskPlatform *out, int max)
+{
+    /* the alphabet blocks behind the robot (B, then A), and the note's two blocks */
+    static const DeskPlatform fixed[] = {
+        {DESK_PILE_X + 610, DESK_PILE_X + 668, GROUND_Y - 108},
+        {DESK_PILE_X + 636, DESK_PILE_X + 700, GROUND_Y - 56},
+        {DESK_NOTE_X, DESK_NOTE_X + 90, GROUND_Y - 80},
+        {DESK_NOTE_X + 90, DESK_NOTE_X + 208, GROUND_Y - 92},
+    };
+    int n = 0;
+    for (size_t i = 0; i < sizeof fixed / sizeof fixed[0] && n < max; i++) out[n++] = fixed[i];
+
+    load();
+    for (int i = 0; i + 1 < holder_count && n < max; i++) {
+        Image *toy = pic[P_TOY1 + i % TOYS];
+        if (!toy) continue;
+        /* the flat-ish top of each: the duck's head, the lid, the nose, the yo-yo */
+        static const int top[TOYS][2] = {{42, 80}, {0, 64}, {18, 48}, {6, 46}};
+        int x = toy_left(i, toy);
+        out[n++] = (DeskPlatform){x + top[i % TOYS][0], x + top[i % TOYS][1], GROUND_Y + 2 - image_h(toy)};
+    }
+    return n;
+}
+
+/* ---- the console worlds ------------------------------------------------- */
+
+void desk_way_back(const Level *lv, int x, int console, bool lit, bool entering)
+{
+    load();
+    cam = (int)lv->player.camera & ~1;
+    if (console < 0) { /* the chest */
+        put(lit ? P_CHEST_OPEN : P_CHEST, x - 58 - cam, lit ? 272 : 304);
+        return;
+    }
+    int cx, half, top;
+    desk_cart(console, &cx, &half, &top);
+    Cart c = {(x - half) / 2, half};
+    Holder h = {{c.x - CART_GAP / 2, c.x + c.w + CART_GAP / 2}, 1, c.w * 3 * 6 / 10};
+    draw_holder(lv, &h, &c, console, lit ? console : -1, entering);
+}
+
+void desk_search_button(int sx, int sy)
+{
+    load();
+    cam = 0;
+    int x = sx & ~1, y = sy & ~1;
+    if (pic[P_SEARCH]) draw_image(pic[P_SEARCH], x - image_w(pic[P_SEARCH]) / 2, y - image_h(pic[P_SEARCH]) / 2);
+    twinkle(x / 2, y / 2);
 }

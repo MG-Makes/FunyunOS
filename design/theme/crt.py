@@ -319,7 +319,7 @@ def books(d, x0, x1, plan):
 GLOW_T = 0.0   # 0..1, the pulse
 
 
-def search_button(d, cx, cy, t):
+def search_button(d, cx, cy, t, led=True):
     """Search: a round button with a magnifying glass, like the Miyoo's own search.
     It pulses: a soft halo grows and fades, and the face brightens."""
     halo = [(252, 232, 172), (248, 238, 206)]   # softer than before
@@ -335,7 +335,8 @@ def search_button(d, cx, cy, t):
     d.rectangle([cx - 2, cy - 2, cx - 1, cy - 1], fill=(190, 230, 250))
     d.point((cx - 2, cy - 2), fill=(255, 255, 255))
     d.line([(cx + 1, cy + 1), (cx + 3, cy + 3)], fill=OUT, width=2)
-    d.rectangle([cx + 12, cy - 1, cx + 14, cy + 1], fill=(110, 220, 120), outline=OUT)
+    if led:
+        d.rectangle([cx + 12, cy - 1, cx + 14, cy + 1], fill=(110, 220, 120), outline=OUT)
     twinkle(d, cx, cy, TWINKLE_I)
 
 

@@ -43,6 +43,8 @@ Before changing the character, its animations or the look of the levels, read `d
 ## Overworld desk
 The hub is a bright desk in front of windows: CRT (search button), cola can with the die, favorites chest, recent games pile, then a cartridge per console in holders, and the end of the desk. Before changing how the overworld looks or is laid out, read `design/theme/DESK_GUIDE.md`. The hub code is in `src/desk.c`; art is exported by `design/theme/export_game.py` to `web/desk/`, which `make device` copies to the app folder. Where the notes below about the hub differ (sign, magnifier, islands, console doors), the desk replaces them.
 
+**Dec 15:** games are floating SD cards (not signs on posts), the way back from a world or favorites is its cartridge or chest (not a wooden door), and the search magnifier has no wings. Where "Code layout" below says otherwise, `design/theme/DESK_GUIDE.md` is current.
+
 ## Code layout
 - **Drawing on the Miyoo:** draw everything into a surface in normal memory (`screen`, SDL_SWSURFACE), copy it to a graphics-memory surface (`hw`) and that to the video surface once per frame, as Onion's apps do. Never convert text or images with `SDL_DisplayFormat`/`SDL_DisplayFormatAlpha` on the device: that puts them in graphics memory, and the Miyoo's graphics chip then blits them turned 180 degrees and draws see-through pixels black (seen on the device Dec 14). A frame draws 4,000-5,400 rectangles; in graphics memory each was a chip job, which made it slow.
 - **Device log:** `App/FunyunOS/log.txt` gets the card read time and, every 5 s, average and slowest frame time.

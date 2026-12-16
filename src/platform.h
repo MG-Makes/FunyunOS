@@ -60,6 +60,8 @@ void draw_turn_begin(int cx, int cy);
 void draw_turn_end(void);
 /* Nothing is drawn at or below screen row y until draw_clip_off. */
 void draw_clip_bottom(int y);
+/* Only what's inside this rectangle is drawn, until draw_clip_off. */
+void draw_clip_rect(int x, int y, int w, int h);
 void draw_clip_off(void);
 
 /* See-through drawing. Between begin and end, draw_rect blends with what's

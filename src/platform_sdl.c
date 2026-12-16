@@ -259,17 +259,27 @@ void draw_blend_end(void)
     SDL_UnlockSurface(screen);
 }
 
-static int clip_y = SCREEN_H; /* rows from here down are not drawn */
+/* Nothing is drawn outside this: the whole screen unless a clip is set. */
+static int clip_x0, clip_y0, clip_x = SCREEN_W, clip_y = SCREEN_H;
 
-void draw_clip_bottom(int y)
+void draw_clip_rect(int x, int y, int w, int h)
 {
-    clip_y = y < 0 ? 0 : y > SCREEN_H ? SCREEN_H : y;
-    SDL_Rect r = {0, 0, SCREEN_W, (Uint16)clip_y};
+    clip_x0 = x < 0 ? 0 : x;
+    clip_y0 = y < 0 ? 0 : y;
+    clip_x = x + w > SCREEN_W ? SCREEN_W : x + w;
+    clip_y = y + h > SCREEN_H ? SCREEN_H : y + h;
+    if (clip_x < clip_x0) clip_x = clip_x0;
+    if (clip_y < clip_y0) clip_y = clip_y0;
+    SDL_Rect r = {(Sint16)clip_x0, (Sint16)clip_y0, (Uint16)(clip_x - clip_x0), (Uint16)(clip_y - clip_y0)};
     SDL_SetClipRect(screen, &r);
 }
 
+void draw_clip_bottom(int y) { draw_clip_rect(0, 0, SCREEN_W, y < 0 ? 0 : y); }
+
 void draw_clip_off(void)
 {
+    clip_x0 = clip_y0 = 0;
+    clip_x = SCREEN_W;
     clip_y = SCREEN_H;
     SDL_SetClipRect(screen, NULL);
 }
@@ -355,8 +365,12 @@ static void blit(SDL_Surface *s, int x, int y)
     if (!s) return;
     x = SNAP_DOWN(x); y = SNAP_DOWN(y);
     if (x + s->w <= 0 || y + s->h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
-    SDL_Rect dst = {(Sint16)x, (Sint16)y, 0, 0};
-    SDL_BlitSurface(s, NULL, screen, &dst);
+    int x0 = x < clip_x0 ? clip_x0 : x, y0 = y < clip_y0 ? clip_y0 : y;
+    int x1 = x + s->w < clip_x ? x + s->w : clip_x, y1 = y + s->h < clip_y ? y + s->h : clip_y;
+    if (x1 <= x0 || y1 <= y0) return;
+    SDL_Rect src = {(Sint16)(x0 - x), (Sint16)(y0 - y), (Uint16)(x1 - x0), (Uint16)(y1 - y0)};
+    SDL_Rect dst = {(Sint16)x0, (Sint16)y0, src.w, src.h};
+    SDL_BlitSurface(s, &src, screen, &dst);
 }
 
 Image *image_load(const char *path)

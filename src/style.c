@@ -310,3 +310,23 @@ void draw_star_cart(int cx, int bottom)
     B(-5, -4, 10, 1, GOLD);
 #undef B
 }
+
+/* The overworld's CRT in miniature: what stands for the overworld. 22 x 19
+ * blocks of `unit` pixels, standing on bottom. */
+void draw_crt_icon(int cx, int bottom, int unit)
+{
+#define B(x, y, w, h, c) draw_rect(cx + (x) * unit, bottom + (y) * unit, (w) * unit, (h) * unit, (c))
+    const Color beige = 0xF0E4C8, shade = 0xC8BCA0;
+    B(-7, -3, 14, 3, OUTLINE);
+    B(-6, -3, 12, 2, shade);
+    B(-11, -19, 22, 17, OUTLINE);
+    B(-10, -18, 20, 15, beige);
+    B(-10, -4, 20, 1, shade);
+    B(-8, -16, 16, 10, OUTLINE);
+    B(-7, -15, 14, 8, 0x4E7480);
+    B(3, -14, 2, 1, 0xAAD2D8);
+    B(2, -13, 1, 1, 0xAAD2D8);
+    B(5, -5, 3, 2, 0xF2C230);
+    B(-8, -5, 5, 1, shade);
+#undef B
+}
