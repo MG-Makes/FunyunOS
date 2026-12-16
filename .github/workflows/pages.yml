@@ -1,0 +1,49 @@
+# Builds the browser version on every push to main and publishes it on
+# GitHub Pages: https://mg-makes.github.io/FunyunOS/
+# It plays with the made-up games of the fake SD card.
+name: Web page
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one publish at a time; a newer push replaces a waiting one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git tools/emsdk
+          tools/emsdk/emsdk install 7.0.5
+          tools/emsdk/emsdk activate 7.0.5
+      - name: Build
+        # The Makefile points at the Mac's Python, so use this machine's.
+        run: make web EMSDK_PYTHON="$(which python3)"
+      - name: Collect the page
+        run: |
+          mkdir site
+          cp build/web/index.html build/web/index.js build/web/index.wasm site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
