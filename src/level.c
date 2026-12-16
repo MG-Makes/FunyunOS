@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "desk.h"
 #include "scenery.h"
 #include "style.h"
 #include "sound.h"
@@ -244,59 +245,52 @@ void level_build_hub(Level *lv, const Library *lib)
     lv->theme = theme_for("HUB");
     snprintf(lv->title, sizeof lv->title, "The RetrOverworld");
 
-    lv->start_x = 110;
-    add_spot(lv, SPOT_SEARCH, 210);
-    Sign *sign = new_sign(lv, 290, 350, "The RetrOverworld");
-    if (sign) {
+    lv->start_x = DESK_START;
+    int end = desk_layout(lib);
+    add_spot(lv, SPOT_SEARCH, DESK_BUTTON_X); /* the CRT's power button */
+    /* the numbers, written on the note taped to the CRT */
+    Sign *note = new_sign(lv, 0, 0, "The RetrOverworld");
+    if (note) {
         const char *most = lib->most_console >= 0 ? lib->consoles[lib->most_console].games[lib->most_game].name : NULL;
-        fill_stats(sign, lib, lib->games, lib->count, lib->played, lib->play_time, most);
+        fill_stats(note, lib, lib->games, lib->count, lib->played, lib->play_time, most);
     }
-    add_die(lv, 740);
+    /* the die floats over the can, which you can stand on */
+    add_platform(lv, DESK_CAN_X - 36, DESK_CAN_X + 36, DESK_CAN_TOP);
+    add_spot(lv, SPOT_DIE, DESK_CAN_X)->y = DESK_CAN_TOP;
 
-    int x = 900;
-    int shown = 0, favs = 0;
-    for (int i = 0; i < lib->recent_count; i++) {
-        if (lib->recents[i].console >= 0) shown++;
-    }
+    int favs = 0;
     for (int i = 0; i < lib->favorite_count; i++) {
         if (lib->favorites[i].console >= 0) favs++;
     }
-    if (favs > 0) {
-        /* a door to the favorites room: a door with no console */
-        Spot *t = add_spot(lv, SPOT_DOOR, x);
+    if (favs > 0) { /* the treasure chest: a door with no console */
+        Spot *t = add_spot(lv, SPOT_DOOR, DESK_CHEST_X);
         snprintf(t->label, sizeof t->label, "Favorites");
         t->count = favs;
-        x += STEP_AFTER_DOOR;
-    }
-    if (shown > 0) {
-        add_small_sign(lv, x, 210, GROUND_Y, "Recent games");
-        x += 210 + STEP_AFTER_SIGN;
-        /* Each recent game on its own floating island, climbing like stairs */
-        int floor_y = GROUND_Y;
-        for (int i = 0; i < lib->recent_count; i++) {
-            const Recent *r = &lib->recents[i];
-            if (r->console < 0) continue;
-            floor_y -= LEDGE_STEP;
-            Spot *s = add_spot(lv, SPOT_GAME, x);
-            s->console = r->console;
-            s->game = r->game;
-            s->y = floor_y;
-            add_island(lv, x - 50, x + 50, floor_y);
-            x += STEP_ISLAND;
-        }
-        x += STEP_AFTER_DOOR - STEP_ISLAND;
     }
 
-    add_small_sign(lv, x, 170, GROUND_Y, "Consoles");
-    x += 170 + STEP_AFTER_SIGN;
+    /* Recent games on the pile, the latest lowest. All five places are there
+     * to stand on, with or without a game. */
+    for (int i = 0; i < DESK_STANDS; i++)
+        add_platform(lv, DESK_STAND_X[i] - DESK_STAND_HALF[i], DESK_STAND_X[i] + DESK_STAND_HALF[i], DESK_STAND_Y[i]);
+    for (int i = 0, n = 0; i < lib->recent_count && n < DESK_STANDS; i++) {
+        const Recent *r = &lib->recents[i];
+        if (r->console < 0) continue;
+        Spot *g = add_spot(lv, SPOT_GAME, DESK_STAND_X[n]);
+        g->console = r->console;
+        g->game = r->game;
+        g->y = DESK_STAND_Y[n++];
+    }
+
+    /* a cartridge for every console, in their holders */
     for (int c = 0; c < lib->count; c++) {
+        int x, half, top;
+        desk_cart(c, &x, &half, &top);
         Spot *d = add_spot(lv, SPOT_DOOR, x);
         d->console = c;
         snprintf(d->label, sizeof d->label, "%s", lib->consoles[c].label);
         d->count = lib->consoles[c].count;
-        x += STEP_DOOR;
     }
-    lv->edge = x - STEP_DOOR + DESK_PAST_DOOR;
+    lv->edge = end + DESK_PAST_HOLDER;
     lv->width = lv->edge + 200; /* a bit of room beyond, to see the drop */
     finish(lv);
 }
@@ -591,6 +585,8 @@ static int pipe_for(const Level *lv, int section, bool is_return)
 
 /* ---- the search magnifier floats here ---------------------------------- */
 
+static int die_above(const Level *lv) { return lv->kind == LEVEL_HUB ? DESK_DIE_ABOVE : DIE_ABOVE; }
+
 static int magnifier_y(void)
 {
     return GROUND_Y - 122 + (int)(5 * sinf((float)platform_time() * 3.0f));
@@ -609,6 +605,20 @@ static void start_exit(Level *lv, int spot, ActionKind act)
     lv->focus = spot;
     if (act != ACT_PLAY) sound_play(SND_DOOR); /* a chosen game gets its own sound */
 }
+
+/* Going into a cartridge or the chest: the height of the top you drop into,
+ * or 0 for an ordinary door. */
+static int mouth_of(const Level *lv, const Spot *s)
+{
+    if (lv->kind != LEVEL_HUB || s->kind != SPOT_DOOR) return 0;
+    if (s->console < 0) return DESK_CHEST_MOUTH;
+    int x, half, top;
+    desk_cart(s->console, &x, &half, &top);
+    return top;
+}
+
+#define JUMP_IN 0.12f  /* turns his back, */
+#define DROP_IN 0.70f  /* flips up over it, then drops in */
 
 static float exit_time(const Level *lv)
 {
@@ -632,6 +642,26 @@ static void animate_exit(Level *lv)
         p->force_frame = (int)(u * 6.99f);
         break;
     default:
+        if (mouth_of(lv, s)) {
+            int mouth = mouth_of(lv, s);
+            p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u / JUMP_IN);
+            p->force_anim = ANIM_DOORIN;
+            p->force_frame = 0;
+            if (u < JUMP_IN) {
+                p->y = GROUND_Y;
+                p->on_ground = true;
+            } else if (u < DROP_IN) {
+                float v = (u - JUMP_IN) / (DROP_IN - JUMP_IN);
+                p->y = GROUND_Y + (mouth - GROUND_Y) * v - 360 * v * (1 - v);
+                if (v > 0.35f) {
+                    p->force_anim = ANIM_SPIN;
+                    p->force_frame = (int)(v * 8) % 4;
+                }
+            } else {
+                p->y = mouth + (u - DROP_IN) / (1 - DROP_IN) * 90;
+            }
+            break;
+        }
         /* walk into the doorway */
         p->x = lv->exit_x0 + (s->x - lv->exit_x0) * fminf(1, u / 0.29f);
         p->y = GROUND_Y;
@@ -802,7 +832,7 @@ Action level_update(Level *lv, const Input *in, float dt)
         float head = p->y - HEAD_TOP;
         for (int i = 0; i < lv->spot_count; i++) {
             const Spot *s = &lv->spots[i];
-            int bottom = s->y - DIE_ABOVE;
+            int bottom = s->y - die_above(lv);
             if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= bottom && head > bottom - 28) {
                 p->vy = 120; /* bonk */
                 p->punch_t = 0.5f;
@@ -817,7 +847,7 @@ Action level_update(Level *lv, const Input *in, float dt)
     /* Jumping into the magnifier opens search */
     if (p->on_ground) lv->search_touched = false;
     if (!p->on_ground && !player_busy(p) && !lv->search_touched) {
-        int my = magnifier_y();
+        int my = lv->kind == LEVEL_HUB ? DESK_BUTTON_Y : magnifier_y();
         for (int i = 0; i < lv->spot_count; i++) {
             const Spot *s = &lv->spots[i];
             if (s->kind == SPOT_SEARCH && fabsf(p->x - s->x) < 26 && p->y - 64 < my + 14 && p->y > my) {
@@ -837,152 +867,17 @@ Action level_update(Level *lv, const Input *in, float dt)
 
 /* ---- drawing: scenery ---------------------------------------------------- */
 
-/* A trial of the desk overworld's background (design/theme/DESK_GUIDE.md), so
- * it can be felt while running. The pictures are only in the browser build;
- * without them the hub looks as before. Always daytime for now. */
-/* The desk things (from D_GLOBE on) are listed left to right. */
-enum {
-    D_SKY, D_NEAR, D_WINDOW1, D_POSTER, D_WINDOW2,
-    D_GLOBE, D_LAMP, D_CLOCK, D_BOOKS, D_COMICS, D_CARS, D_DINO, D_BAG, D_MITT, D_HOMEWORK, D_CASSETTE,
-    D_COUNT
-};
-
-static const char *const DESK_FILES[D_COUNT] = {
-    "/desk/sky.png",   "/desk/near.png",   "/desk/window1.png",  "/desk/poster.png", "/desk/window2.png",
-    "/desk/globe.png", "/desk/lamp.png",   "/desk/clock.png",    "/desk/books.png",  "/desk/comics.png",
-    "/desk/cars.png",  "/desk/dino.png",   "/desk/bag.png",      "/desk/mitt.png",   "/desk/homework.png",
-    "/desk/cassette.png",
-};
-static Image *desk[D_COUNT];
-
-static bool desk_hub(const Level *lv)
-{
-    static bool tried = false;
-    if (lv->kind != LEVEL_HUB) return false;
-    if (!tried) {
-        tried = true;
-        for (int i = 0; i < D_COUNT; i++) desk[i] = image_load(DESK_FILES[i]);
-    }
-    for (int i = 0; i < D_COUNT; i++)
-        if (!desk[i]) return false;
-    return true;
-}
-
-/* Striped wallpaper from screen y to y + h, between x0 and x1. The stripes
- * move with the wall ("off"). */
-static void wallpaper(int off, int x0, int x1, int y, int h)
-{
-    if (x0 < 0) x0 = 0;
-    if (x1 > SCREEN_W) x1 = SCREEN_W;
-    if (x1 <= x0) return;
-    draw_rect(x0, y, x1 - x0, h, 0xFFEED0);
-    for (int x = off % 39 - 39; x < x1; x += 39) {
-        int a = x < x0 ? x0 : x, b = x + 18 > x1 ? x1 : x + 18;
-        if (b > a) draw_rect(a, y, b - a, h, 0xFFF3DB);
-    }
-}
-
-/* How fast a layer scrolls, compared with the play plane. "slow" is what a long
- * hub gets. A short hub speeds up, up to "fast", so that "need" pixels of the
- * layer still pass by. */
-static float layer_speed(const Level *lv, int need, float slow, float fast)
-{
-    float travel = (float)(lv->width - SCREEN_W);
-    float speed = travel > 0 ? (float)(need - SCREEN_W) / travel : fast;
-    return speed < slow ? slow : speed > fast ? fast : speed;
-}
-
-/* Width of the part of a layer that will be seen from one end of the hub to the other. */
-static int layer_span(const Level *lv, float speed)
-{
-    return SCREEN_W + (lv->width > SCREEN_W ? (int)((lv->width - SCREEN_W) * speed) : 0);
-}
-
-static int later(int a, int b) { return a > b ? a : b; }
-
-static void draw_desk(const Level *lv)
-{
-    float cam = lv->player.camera;
-    draw_image(desk[D_SKY], -(int)(cam * 0.01f), 0);
-    draw_image(desk[D_NEAR], -(int)(cam * 0.03f), 0);
-
-    /* the wall: one window at the start of the hub and one at the end */
-    float speed = layer_speed(lv, 1100, 0.06f, 0.12f);
-    int off = -(int)(cam * speed), span = layer_span(lv, speed);
-    int x1 = 34, x2 = later(x1 + image_w(desk[D_WINDOW1]) + 300, span - image_w(desk[D_WINDOW2]) - 30);
-    int poster = (x1 + image_w(desk[D_WINDOW1]) + x2 - image_w(desk[D_POSTER])) / 2;
-    /* wallpaper everywhere except behind the windows' glass, where the sky shows */
-    int g1 = off + x1 + 34, g2 = off + x2 + 22; /* each glass starts here and is 270 x 230 */
-    wallpaper(off, 0, SCREEN_W, 0, 60);
-    wallpaper(off, 0, g1, 60, 230);
-    wallpaper(off, g1 + 270, g2, 60, 230);
-    wallpaper(off, g2 + 270, SCREEN_W, 60, 230);
-    wallpaper(off, 0, SCREEN_W, 290, SCREEN_H - 290); /* also seen past the desk's edge */
-    draw_image(desk[D_WINDOW1], off + x1, 0);
-    draw_image(desk[D_POSTER], off + poster, 0);
-    draw_image(desk[D_WINDOW2], off + x2, 0);
-
-    /* The desk things: always the same speed. A longer hub has room for more,
-     * one at a time, in this order. They keep their places from left to right
-     * and stand in three piles. */
-    static const int order[] = {D_BAG,  D_MITT,   D_HOMEWORK, D_CASSETTE, D_DINO, D_CARS,
-                                D_COMICS, D_GLOBE, D_LAMP,   D_BOOKS,    D_CLOCK};
-    const int things = (int)(sizeof order / sizeof *order);
-    speed = 0.13f;
-    off = -(int)(cam * speed);
-    const int first = 40, within = -40; /* things in a pile overlap a little */
-    /* stop short of where the desk's edge is on screen at the far end */
-    int room = layer_span(lv, speed) - 190 - first;
-    bool shown[D_COUNT] = {false};
-    int used = 0;
-    for (int k = 0; k < things; k++) {
-        int w = image_w(desk[order[k]]) + (k ? within : 0);
-        if (k && used + w > room) break;
-        shown[order[k]] = true;
-        used += w;
-    }
-    /* what's left over goes between the piles */
-    int piles = 0, last = -1;
-    for (int i = D_GLOBE; i < D_COUNT; i++) {
-        if (!shown[i]) continue;
-        int pile = i <= D_BOOKS ? 0 : i <= D_DINO ? 1 : 2;
-        if (pile != last) piles++;
-        last = pile;
-    }
-    int spare = piles > 1 && room > used ? (room - used) / (piles - 1) : 0;
-    int x = first;
-    last = -1;
-    for (int i = D_GLOBE; i < D_COUNT; i++) {
-        if (!shown[i]) continue;
-        int pile = i <= D_BOOKS ? 0 : i <= D_DINO ? 1 : 2;
-        if (last >= 0 && pile != last) x += spare;
-        draw_image(desk[i], off + x, 0);
-        x += image_w(desk[i]) + within;
-        last = pile;
-    }
-}
-
 static void draw_background(const Level *lv)
 {
-    if (desk_hub(lv)) {
-        draw_desk(lv);
-        return;
-    }
+    if (lv->kind == LEVEL_HUB && desk_background(lv)) return;
     scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera);
 }
 
 /* The ground between screen x0 and x1. */
 static void draw_ground_span(const Level *lv, int x0, int x1)
 {
-    if (desk_hub(lv)) { /* the desk top, up to its edge */
-        int end = lv->edge + 16 - (int)lv->player.camera;
-        if (end < x1) x1 = end;
-        if (x1 <= x0) return;
-        draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, 0xCE8C5A);
-        draw_rect(x0, GROUND_Y, x1 - x0, 20, 0xF6BE7C);
-        draw_rect(x0, GROUND_Y, x1 - x0, 2, OUTLINE);
-        draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, 0x965E44);
-        if (x1 == end) draw_rect(end - 4, GROUND_Y, 4, SCREEN_H - GROUND_Y, OUTLINE);
+    if (lv->kind == LEVEL_HUB) {
+        desk_top(lv, x0, x1);
         return;
     }
     scenery_ground(&lv->theme, x0, x1, lv->player.camera);
@@ -1224,8 +1119,8 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
     int bump = rolling ? (int)(-12 * sinf(fminf(1, lv->die_t * 4) * 3.14159f)) : 0;
     int face = rolling ? 1 + (int)(platform_time() * 16) % 6 : 1 + (int)(platform_time() / 1.4) % 6;
     int floor_y = lv->spots[index].y;
-    int x = sx - DIE_SIZE / 2, y = floor_y - DIE_ABOVE - DIE_SIZE + bump;
-    fill_ellipse(sx, floor_y + 2, 16, 3, darker(scenery_tint(0x6CC04A), 0.3f));
+    int x = sx - DIE_SIZE / 2, y = floor_y - die_above(lv) - DIE_SIZE + bump;
+    if (lv->kind != LEVEL_HUB) fill_ellipse(sx, floor_y + 2, 16, 3, darker(scenery_tint(0x6CC04A), 0.3f));
     if (lit) fill_round_rect(x - 5, y - 5, DIE_SIZE + 10, DIE_SIZE + 10, 12, GOLD);
     box(x, y, DIE_SIZE, DIE_SIZE, 9, CREAM);
     /* pips on a 3x3 grid: bit k = cell k, row by row */
@@ -1236,7 +1131,8 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
         fill_round_rect(px - 4, py - 4, 8, 8, 3, OUTLINE);
         fill_round_rect(px - 3, py - 3, 6, 6, 2, face == 1 ? 0xE04462 : 0x3A2A48);
     }
-    plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
+    /* on the desk the label would cover the CRT's note: only when you're at it */
+    if (lv->kind != LEVEL_HUB || lit || rolling) plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
 }
 
 /* ---- drawing: doors --------------------------------------------------------- */
@@ -1931,6 +1827,15 @@ static void card_open(Level *lv, int spot)
 static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, int *h)
 {
     int sx = (int)(s->x - lv->player.camera);
+    if (mouth_of(lv, s)) {
+        int half = 29 * 2, top = DESK_CHEST_MOUTH, mx = s->x, ct;
+        if (s->console >= 0) { desk_cart(s->console, &mx, &half, &ct); top = ct; }
+        *x = sx - half;
+        *y = top;
+        *w = 2 * half;
+        *h = GROUND_Y - top;
+        return;
+    }
     if (s->kind != SPOT_GAME) {
         DoorStyle d = style_of(lv, s);
         int top = spot_top(lv, s);
@@ -2138,7 +2043,9 @@ void level_draw(Level *lv)
     draw_ground_span(lv, 0, SCREEN_W);
 
     int cam = (int)lv->player.camera;
-    for (int i = 0; i < lv->sign_count; i++) {
+    bool desk = lv->kind == LEVEL_HUB;
+    if (desk) desk_things(lv);
+    for (int i = 0; i < lv->sign_count && !desk; i++) {
         int sx = lv->signs[i].x - cam;
         if (sx > -lv->signs[i].w - 40 && sx < SCREEN_W + 20) draw_sign(&lv->signs[i], sx);
     }
@@ -2158,10 +2065,13 @@ void level_draw(Level *lv)
         case SPOT_PIPE: draw_plug(sx, s->color, s->label, focused); break;
         case SPOT_HUB:
         case SPOT_DOOR:
+            if (desk && s->kind == SPOT_DOOR) break; /* a cartridge or the chest: drawn with the desk */
             /* the door you're at stands slightly open */
             draw_door(lv, s, sx, focused, mine ? fmaxf(0.15f, fminf(1, lv->exit_t * 3)) : focused ? 0.15f : 0, false);
             break;
-        case SPOT_SEARCH: draw_magnifier(lv, sx, focused); break;
+        case SPOT_SEARCH:
+            if (!desk) draw_magnifier(lv, sx, focused);
+            break;
         case SPOT_DIE: draw_die(lv, i, sx, focused); break;
         }
     }
@@ -2177,13 +2087,19 @@ void level_draw(Level *lv)
      * so they disappear into it and nothing of them shows beside the cable. */
     bool in_plug = player_sink(&lv->player) > 0;
     if (in_plug) draw_clip_bottom(PIPE_TOP);
+    /* the same for dropping into a cartridge or the chest */
+    int mouth = exiting ? mouth_of(lv, &lv->spots[lv->exit_spot]) : 0;
+    if (mouth && lv->exit_t >= DROP_IN) {
+        draw_clip_bottom(mouth);
+        in_plug = true;
+    }
     player_draw(&lv->player, lv->theme.sky_bottom, mood);
     if (in_plug) draw_clip_off();
 
     /* Things drawn in front of the player while they go into them */
     if (exiting) {
         const Spot *s = &lv->spots[lv->exit_spot];
-        if ((s->kind == SPOT_DOOR || s->kind == SPOT_HUB) && lv->exit_t > 0.55f) {
+        if ((s->kind == SPOT_DOOR || s->kind == SPOT_HUB) && !mouth && lv->exit_t > 0.55f) {
             draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }

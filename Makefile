@@ -11,7 +11,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/library.c src/level.c src/player.c src/search.c \
-	src/character.c src/launch.c src/font.c src/style.c src/scenery.c src/sound.c src/sprites.c
+	src/desk.c src/character.c src/launch.c src/font.c src/style.c src/scenery.c src/sound.c src/sprites.c
 HEADERS := $(wildcard src/*.h)
 
 EMSDK := tools/emsdk
@@ -59,6 +59,7 @@ device: $(SRC) $(HEADERS) third-party/sqlite3/sqlite3.c
 		-o $(DEVICE)/App/FunyunOS/funyunos
 	$(CROSS_COMPILE)strip $(DEVICE)/App/FunyunOS/funyunos
 	cp device/App/FunyunOS/* $(DEVICE)/App/FunyunOS/
+	cp -r web/desk $(DEVICE)/App/FunyunOS/desk
 	cp device/.tmp_update/startup/funyunos.sh $(DEVICE)/.tmp_update/startup/
 	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
 	rm -rf $(DEVICE)/obj

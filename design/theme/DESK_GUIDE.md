@@ -1,8 +1,8 @@
 # Desk overworld guide
 
-The agreed redesign of the overworld hub as a bright desk in front of windows. State as of Dec 15, 2026. **Not built in the game yet.** Only the hub changes. Each console world keeps its own look.
+The agreed redesign of the overworld hub as a bright desk in front of windows. State as of Dec 15, 2026. **Built** (`src/desk.c`). Only the hub changes. Each console world keeps its own look.
 
-Mock-ups: `desk_layout.py` (where things go) and `desk_bg_mock.py` (background layers). Both are low-fi boxes. `shelf.png` was the first inspiration and `desk.png` an early colour try. Neither is the current design.
+Old mock-ups: `desk_layout.py` (where things go) and `desk_bg_mock.py` (background layers), low-fi boxes. Don't run `desk_bg_mock.py`: it would overwrite `web/desk/`. `shelf.png` was the first inspiration and `desk.png` an early colour try. Neither is the current design.
 
 ## Look
 
@@ -22,11 +22,13 @@ Nothing repeats. The two windows are placed by the hub's length, one at the star
 
 ## The end of the desk (built, browser and device code)
 
-The desk stops 190 px past the last console door. Running into the edge stops you, teetering. Jumping off, or holding right for 0.8 s, drops you off and you land back at the start. He wobbles first, and after 0.3 s of holding right it turns into a panic. The fall still uses the jump drawing.
+The desk stops 170 px past the last cartridge holder. Running into the edge stops you, teetering. Jumping off, or holding right for 0.8 s, drops you off and you land back at the start. He wobbles first, and after 0.3 s of holding right it turns into a panic. The fall still uses the jump drawing.
 
 The sky follows the clock, as it does now. Layers may need to be baked into repeating strips instead of drawn as rectangles (speed on the device).
 
-The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png`, made by `desk_bg_mock.py`; `draw_background` in `src/level.c`). Daytime only. The device build and the things on the desk are unchanged.
+The pictures in `web/desk/` are made by `export_game.py` (run it after changing any art) and go to both builds. `src/desk.c` places them and draws the cartridge holders, 6 consoles each. Daytime only.
+
+Not built yet: the search screen booting like the CRT, small toys between holders, and the chest and cartridge animations squeezing him as he drops in (he just sinks in).
 
 ## Things on the desk, left to right
 
@@ -56,7 +58,7 @@ The browser build draws layers 2 to 5 behind the hub as a trial (`web/desk/*.png
 - Rejected for the consoles sign: a paper tent card, a wooden plaque on an easel, a brass plaque, blocks stacked or on legs.
 - Rejected for the can spot: a juice box (plain or squeezed and dented), a crushed can, a round logo, anything like RC Cola's look.
 
-## Background art (signed off Dec 15, not in the game)
+## Background art (signed off Dec 15, in the game)
 
 `bg_export.py` saves the picks to `bg_assets/`, one picture each, at game size. The art is in `bg_props.py`, `bg_wall.py` and `bg_outside.py`.
 

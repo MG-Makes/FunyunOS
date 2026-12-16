@@ -349,6 +349,5 @@ def export():
 
 
 if __name__ == "__main__":
-    export()
     props_strip()
     print("wrote the game's layers in", GAME_DIR)

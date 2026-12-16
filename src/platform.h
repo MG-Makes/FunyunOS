@@ -54,6 +54,10 @@ void platform_text_mode(bool on);
 
 void draw_rect(int x, int y, int w, int h, Color c);
 void draw_frame(int x, int y, int w, int h, int thickness, Color c);
+/* Between begin and end, rectangles are turned a quarter to the left about
+ * (cx, cy): for things lying on their side. */
+void draw_turn_begin(int cx, int cy);
+void draw_turn_end(void);
 /* Nothing is drawn at or below screen row y until draw_clip_off. */
 void draw_clip_bottom(int y);
 void draw_clip_off(void);

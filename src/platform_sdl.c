@@ -314,10 +314,19 @@ static void blend_rect(int x, int y, int w, int h, Color c)
 #define SNAP_UP(v) (((v) + 1) & ~1)
 
 long rect_count, blit_count;
+static bool turned;
+static int turn_x, turn_y;
+void draw_turn_begin(int cx, int cy) { turned = true; turn_x = cx; turn_y = cy; }
+void draw_turn_end(void) { turned = false; }
+
 void draw_rect(int x, int y, int w, int h, Color c)
 {
     rect_count++;
     if (w <= 0 || h <= 0) return;
+    if (turned) {
+        int nx = turn_x + (y - turn_y), ny = turn_y - (x + w - turn_x), t = w;
+        x = nx; y = ny; w = h; h = t;
+    }
     {
         int x1 = SNAP_UP(x + w), y1 = SNAP_UP(y + h);
         x = SNAP_DOWN(x); y = SNAP_DOWN(y);
@@ -357,7 +366,18 @@ Image *image_load(const char *path)
 #ifndef __EMSCRIPTEN__
     /* Convert once to the screen's format so drawing it every frame is a
      * plain copy (in normal memory: see hw above). */
-    SDL_Surface *fast = SDL_ConvertSurface(s, screen->format, SDL_SWSURFACE);
+    SDL_Surface *fast = NULL;
+    if (s->format->Amask) { /* keeps its see-through parts, as text does */
+        fast = SDL_CreateRGBSurface(SDL_SWSURFACE, s->w, s->h, 32, 0x00FF0000, 0x0000FF00,
+                                    0x000000FF, 0xFF000000);
+        if (fast) {
+            SDL_SetAlpha(s, 0, 255);
+            SDL_BlitSurface(s, NULL, fast, NULL);
+            SDL_SetAlpha(fast, SDL_SRCALPHA, 255);
+        }
+    } else {
+        fast = SDL_ConvertSurface(s, screen->format, SDL_SWSURFACE);
+    }
     if (fast) { SDL_FreeSurface(s); s = fast; }
 #endif
     Image *img = malloc(sizeof *img);
