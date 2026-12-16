@@ -8,15 +8,30 @@ The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnio
 
 ## Status
 
-Early work. The hub, one world per console, subfolder caves and search all run in the browser, using a fake SD card with 1,000 made-up games. Nothing runs on the Miyoo yet.
+This is an early version. It runs on my Miyoo Mini Plus with stock Onion 4.3.1. I haven't tried it on RedOnion, the original Miyoo Mini or the Mini Flip. There's no packaged download yet.
 
-## How it will work
+Back up your SD card before you try it.
 
-- The hub world has a door for each console, and your recent games sit next to where you start.
-- Each console has its own world, with your games laid out along the way and their box art shown.
-- Warp pipes jump you to a letter range, and doors lead into subfolders such as curated sets.
-- Search drops you right in front of the game you typed.
-- The default character has a plain body with the current console as its head. You can add your own character packs. The repo includes no sprites from other games.
+## What's in it
+
+- You start in the overworld, a desk with your recent games, your favorites and a cartridge for each console.
+- Each console has its own world, with its games shown as SD cards with box art. Longer lists are split by letter, and USB plugs jump you between the sections.
+- Subfolders are folders you walk into.
+- Search drops you in front of the game you typed.
+- A die picks a random game.
+- A timer shows how long it took you to choose.
+
+The character and scenery are original. The repo includes no sprites or logos from other games or consoles.
+
+## Installing
+
+`make device` builds two folders in `build/device/`. GitHub Actions also builds them on every push, as an artifact called `FunyunOS-miyoo`.
+
+1. Copy `App/FunyunOS` into the `App` folder on your SD card.
+2. Copy `.tmp_update/startup/funyunos.sh` into `.tmp_update/startup` on the card.
+3. Restart the Miyoo and open FunyunOS from Apps.
+
+To start the Miyoo in FunyunOS, choose Tweaks > System > Startup > Application > AdvanceMENU. The startup script puts FunyunOS in AdvanceMENU's place so you come back to it after a game, which means you can't use AdvanceMENU while it's installed. To remove FunyunOS, delete the folder and the script, then restart.
 
 ## Building
 
@@ -28,7 +43,7 @@ To build the browser version and play it at http://localhost:8000:
 make serve
 ```
 
-To rebuild the fake Onion SD card that the browser version uses:
+The browser version uses a fake SD card with about 1,450 made-up games. To rebuild it:
 
 ```bash
 make sdcard
@@ -36,9 +51,19 @@ make sdcard
 
 ## Controls
 
-In the browser: arrow keys to run, Space to jump (press it again in the air to double jump), Up to play the game you're standing at or go in, Down on top of a pipe to go through it, Q and W to jump between letter sections, Z to go back, and 1 and 2 to switch console. S opens search: type part of a name, pick with Up and Down, and press Enter to drop in front of the game. Jump into the die at the start of the hub or a world for a random game.
+| Miyoo | Browser | What it does |
+| --- | --- | --- |
+| D-pad left and right | Arrow keys | Run |
+| A | Space | Jump, and jump again in the air |
+| Up or X | Up or X | Play a game or go into something |
+| Down | Down | Go through a plug, or drop off a ledge |
+| B | Z | Go back |
+| L1 and R1 | Q and W | Previous and next letter section |
+| L2 and R2 | 1 and 2 | Previous and next console |
+| Select | S | Search |
+| Menu | | Quit to Onion's menu |
 
-On the Miyoo the same buttons are D-pad, A, L1/R1, B, L2/R2 and Select. Search has an on-screen keyboard you move around with the D-pad.
+You can also jump into the die for a random game, or into the round search button. Search has an on-screen keyboard you move around with the D-pad. In the browser you can type.
 
 ## License
 
