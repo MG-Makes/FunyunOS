@@ -20,7 +20,7 @@
 #include "player.h"
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE, LEVEL_FAVORITES } LevelKind;
-typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB, SPOT_DIE } SpotKind;
+typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB, SPOT_DIE, SPOT_UP } SpotKind;
 typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
 
 typedef struct {
@@ -106,7 +106,6 @@ typedef struct {
     int card_pic;        /* what the picture shows when there's no box art */
     char card_pic_id[32];/* console id for that picture */
     const char *card_verb; /* "Play" or "Go in" */
-    char card_last[160];  /* line 7's words, to refit beside the button hint */
     int exit_spot;
     ActionKind exit_act;
     float exit_x0, exit_y0;

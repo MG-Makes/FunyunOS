@@ -464,6 +464,15 @@ def bag(kind="A"):
     contact(im, 26, 156)
     # loop handle
     d.arc([72, b - 160, 104, b - 128], 180, 360, fill=SS(col, -40), width=6)
+    # padded strap from behind the top, curling on the desk; drawn first so the bag covers it
+    strap = [(56, b - 126), (36, b - 108), (20, b - 74), (16, b - 36), (22, b - 10), (38, b - 4),
+             (60, b - 5)]
+    drop(im, [(x + 5, y + 3) for x, y in strap] + [(x + 14, y + 3) for x, y in strap[::-1]])
+    stroke(d := ImageDraw.Draw(im), strap, SS(col, -46), 11)
+    stroke(d, [(x - 1, y - 2) for x, y in strap[:-1]], SS(col, -20), 3)
+    d.rectangle([13, b - 44, 24, b - 34], fill=DARK)
+    d.rectangle([16, b - 41, 21, b - 37], fill=METAL)
+    d = ImageDraw.Draw(im)
     # body, slumped a little to one side
     body = [(40, b), (34, b - 20), (36, b - 76), (44, b - 114), (58, b - 136), (80, b - 147),
             (108, b - 142), (128, b - 122), (138, b - 90), (144, b - 40), (142, b - 8), (134, b)]
@@ -497,14 +506,6 @@ def bag(kind="A"):
             d.rectangle([x - 2, b - 54, x + 11, b - 42], fill=YELLOW)
             d.rectangle([x + 2, b - 51, x + 7, b - 45], fill=(196, 150, 106))
         d.rounded_rectangle([48, b - 34, 122, b - 6], 6, fill=SS(col, -22))
-    # padded strap coming off the top and curling on the desk
-    strap = [(56, b - 126), (36, b - 108), (20, b - 74), (16, b - 36), (22, b - 10), (38, b - 4),
-             (60, b - 5)]
-    drop(im, [(x + 5, y + 3) for x, y in strap] + [(x + 14, y + 3) for x, y in strap[::-1]])
-    stroke(d := ImageDraw.Draw(im), strap, SS(col, -46), 11)
-    stroke(d, [(x - 1, y - 2) for x, y in strap[:-1]], SS(col, -20), 3)
-    d.rectangle([13, b - 44, 24, b - 34], fill=DARK)
-    d.rectangle([16, b - 41, 21, b - 37], fill=METAL)
     return crop(im)
 
 

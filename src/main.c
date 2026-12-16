@@ -55,7 +55,7 @@ static float toast;       /* browser: counts down while "Starting ..." shows */
 
 static float wipe;        /* 1 = screen covered, counts down to 0 */
 /* The shape the new level opens out of: it says where you've arrived. */
-typedef enum { WIPE_CIRCLE, WIPE_HOME, WIPE_STAR, WIPE_DIE, WIPE_LENS } WipeShape;
+typedef enum { WIPE_CIRCLE, WIPE_HOME, WIPE_STAR, WIPE_DIE, WIPE_LENS, WIPE_FALL } WipeShape;
 static WipeShape wipe_shape;
 static bool launched;     /* a game was handed to Onion: exit with 0 */
 
@@ -358,18 +358,36 @@ static int poly_row(const Poly *p, float y, float *spans, int count)
     return count;
 }
 
+/* How far the screen has closed on someone falling off the desk, 0..1. */
+static float falling(const Level *lv)
+{
+    const Player *p = &lv->player;
+    if (p->edge <= 0 || p->warp != WARP_NONE || p->y <= GROUND_Y + 1) return 0;
+    return fminf(1, (p->y - GROUND_Y) / (SCREEN_H + 60 - GROUND_Y));
+}
+
 static void draw_wipe(void)
 {
-    if (wipe <= 0) return;
     const Level *lv = top();
+    float closing = searching ? 0 : falling(lv);
+    if (wipe <= 0 && closing <= 0) return;
     float cx = lv->player.x - lv->player.camera, cy = lv->player.y - 24;
     if (cy < 60) cy = 60;
     float k = 1 - wipe, r = 10 + k * k * 760;
+    WipeShape shape = wipe_shape;
+    if (closing > 0) { /* a star shrinking onto him as he falls */
+        shape = WIPE_STAR;
+        cy = fminf(lv->player.y - 24, SCREEN_H - 40);
+        r = (1 - closing) * (1 - closing) * 760;
+    } else if (shape == WIPE_FALL) { /* and opening where he'll land */
+        shape = WIPE_STAR;
+        cy = GROUND_Y - 120;
+    }
 
     Poly polys[2];
     int np = 1;
     Poly *p = &polys[0];
-    switch (wipe_shape) {
+    switch (shape) {
     case WIPE_HOME: {
         /* the white handheld on the door home: an upright block with small
          * rounded corners and a bigger round one bottom right */
@@ -522,6 +540,11 @@ static bool step(const Input *in, float dt)
     }
 
     Action act = level_update(top(), in, dt);
+    if (top()->player.fell) {
+        top()->player.fell = false;
+        wipe = 1;
+        wipe_shape = WIPE_FALL;
+    }
     switch (act.kind) {
     case ACT_PLAY: {
         const Spot *s = &top()->spots[act.spot];

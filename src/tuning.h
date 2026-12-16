@@ -48,8 +48,8 @@
 #define STEP_AFTER_SIGN   128   /* from a small sign's right edge to what it names */
 #define SECTION_GAP       300   /* room for the sign and pipe at the start of a section */
 #define TARGET_SECTIONS     6   /* letter sections per world, roughly */
-#define ART_W              64   /* box art is shrunk to fit this box */
-#define ART_H              88
+#define ART_W              68   /* box art is shrunk to fit this box */
+#define ART_H              98
 #define FOCUS_RANGE        48   /* how close you must be to something to use it */
 #define SNAP_RANGE         64   /* only glide to a stop this close; farther away, just slow down */
 

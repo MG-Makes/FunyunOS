@@ -27,11 +27,13 @@ static const Color CABLE_COLORS[] = {
 static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLOR_COUNT]; }
 
 #define STAND_H 56   /* how high each game's box art floats */
-/* the SD card around the art: sides, the strip with the contacts, the foot */
-#define SD_SIDE 6
-#define SD_TOP 18
-#define SD_FOOT 8
-#define SD_CUT 12
+/* the SD card around the art: sides, the strip with the contacts, the foot,
+ * its cut corner, and the matching cut off the art's corner */
+#define SD_SIDE 4
+#define SD_TOP 12
+#define SD_FOOT 4
+#define SD_CUT 20
+#define SD_CLIP 16
 #define SD_BODY 0x3E4C86
 /* the big game panel opens once you're slower than this (px/s), and grows
  * out of the game's sign in this many seconds */
@@ -92,12 +94,18 @@ static void add_island(Level *lv, int x0, int x1, int y)
 
 /* The die floats over a small island you have to double-jump onto, so a
  * random game takes a little effort. */
+static void add_die_top(Level *lv, int x, int floor_y, int above)
+{
+    add_platform(lv, x - DIE_SIZE / 2, x + DIE_SIZE / 2, floor_y - above - DIE_SIZE);
+}
+
 static void add_die(Level *lv, int x)
 {
     int floor_y = GROUND_Y - DIE_ISLAND;
     add_island(lv, x - 55, x + 55, floor_y);
     Spot *d = add_spot(lv, SPOT_DIE, x);
     d->y = floor_y;
+    add_die_top(lv, x, floor_y, DIE_ABOVE);
 }
 
 /* The door back to the overworld, at the start of every world, cave and
@@ -261,12 +269,13 @@ void level_build_hub(Level *lv, const Library *lib)
     /* the die floats over the can, which you can stand on */
     add_platform(lv, DESK_CAN_X - 36, DESK_CAN_X + 36, DESK_CAN_TOP);
     add_spot(lv, SPOT_DIE, DESK_CAN_X)->y = DESK_CAN_TOP;
+    add_die_top(lv, DESK_CAN_X, DESK_CAN_TOP, DESK_DIE_ABOVE);
 
     int favs = 0;
     for (int i = 0; i < lib->favorite_count; i++) {
         if (lib->favorites[i].console >= 0) favs++;
     }
-    if (favs > 0) { /* the treasure chest: a door with no console */
+    { /* the treasure chest: a door with no console, there even when empty */
         Spot *t = add_spot(lv, SPOT_DOOR, DESK_CHEST_X);
         snprintf(t->label, sizeof t->label, "Favorites");
         t->count = favs;
@@ -384,9 +393,17 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
 
     /* Entrance: the door to the overworld, start, the die, the world's sign, search */
     add_hub_door(lv, 100);
-    lv->start_x = 210;
-    add_spot(lv, SPOT_SEARCH, 300);
-    Sign *sign = new_sign(lv, 390, 300, folder ? folder : c->name);
+    /* A cave also has a folder back up to its console's world, and everything
+     * after it moves along to make room. */
+    int shift = 0;
+    if (folder) {
+        Spot *u = add_spot(lv, SPOT_UP, 210);
+        snprintf(u->label, sizeof u->label, "%s", c->label);
+        shift = 120;
+    }
+    lv->start_x = 210 + shift;
+    add_spot(lv, SPOT_SEARCH, 300 + shift);
+    Sign *sign = new_sign(lv, 390 + shift, 300, folder ? folder : c->name);
     if (sign) {
         snprintf(sign->console_id, sizeof sign->console_id, "%s", c->id);
         if (!folder) {
@@ -405,14 +422,14 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
             fill_stats(sign, lib, n, 0, played, secs, best >= 0 ? c->games[best].name : NULL);
         }
     }
-    add_die(lv, 790);
+    add_die(lv, 790 + shift);
 
     int starts[LEVEL_MAX_SECTIONS];
     char labels[LEVEL_MAX_SECTIONS][8];
     int sections = make_sections(c, games, n, starts, labels);
 
     /* A pipe per section, then a door per subfolder */
-    int x = 880;
+    int x = 880 + shift;
     int entrance_pipe[LEVEL_MAX_SECTIONS];
     for (int s = 0; s < sections; s++) {
         Spot *p = add_pipe(lv, x, cable_color(s));
@@ -495,6 +512,7 @@ void level_build_favorites(Level *lv, const Library *lib)
     }
     if (sign) snprintf(sign->console_id, sizeof sign->console_id, "*");
     if (sign) fill_stats(sign, lib, n, 0, played, secs, best_c >= 0 ? lib->consoles[best_c].games[best_g].name : NULL);
+    if (sign && n == 0) snprintf(sign->title, sizeof sign->title, "No favorites yet");
 
     int x = 760;
     for (int i = 0; i < lib->favorite_count; i++) {
@@ -745,7 +763,7 @@ Action level_update(Level *lv, const Input *in, float dt)
     /* the big panel: open once stopped at a game, closed on stepping off */
     int want = -1;
     SpotKind fk = lv->focus >= 0 ? lv->spots[lv->focus].kind : SPOT_PIPE;
-    if ((fk == SPOT_GAME || fk == SPOT_DOOR || fk == SPOT_HUB) && lv->player.on_ground &&
+    if ((fk == SPOT_GAME || fk == SPOT_DOOR || fk == SPOT_HUB || fk == SPOT_UP) && lv->player.on_ground &&
         fabsf(lv->player.vx) < CARD_OPEN_SPEED && lv->exit_t < 0 && !lv->asking)
         want = lv->focus;
     if (want != lv->card_spot) {
@@ -822,6 +840,7 @@ Action level_update(Level *lv, const Input *in, float dt)
             if (s->kind == SPOT_GAME && up) { start_exit(lv, near, ACT_PLAY); return act; }
             if (s->kind == SPOT_DOOR && up) { start_exit(lv, near, ACT_DOOR); return act; }
             if (s->kind == SPOT_HUB && up) { start_exit(lv, near, ACT_HUB); return act; }
+            if (s->kind == SPOT_UP && up) { start_exit(lv, near, ACT_BACK); return act; }
         }
     }
 
@@ -1109,43 +1128,19 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
     if (lv->kind != LEVEL_HUB || lit || rolling) plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
 }
 
-/* ---- drawing: doors --------------------------------------------------------- */
+/* ---- drawing: folders ------------------------------------------------------
+ * A subfolder is a file folder standing on the ground, like on a computer:
+ * the back with its tab, some papers, and a front flap that tips open. Its
+ * colour comes from its name, so it always looks the same. */
+#define FOLDER_W 88
+#define FOLDER_H 96
+/* names stay within a folder's share of the row (folders are 190 apart) */
+#define FOLDER_LABEL_W 170
+#define FOLDER_GLOW 0xFFD27A /* inside every folder: warm light */
 
-/* ---- door styles ----
- * Every door is a cartoon wooden door, never quite straight. Its shape,
- * hinges, knob, boards and wood come from a hash of its name (the console
- * folder or subfolder), so each door always looks the same, and a row of
- * them doesn't repeat: 6 shapes x 4 hinges x 4 knobs x 4 boards x 6 woods. */
-typedef enum { TOP_ROUND, TOP_POINTED, TOP_FLAT } DoorTop;
-typedef enum { HINGE_SHORT, HINGE_STRAP, HINGE_BANDS, HINGE_ROUND } DoorHinge;
-typedef enum { KNOB_ROUND, KNOB_RING, KNOB_LEVER, KNOB_KEYHOLE } DoorKnob;
-typedef enum { BOARDS_UP, BOARDS_ACROSS, BOARDS_BRACE, BOARDS_WINDOW } DoorBoards;
+static const Color FOLDER_COLORS[] = {0xE8B85A, 0x6AA6E0, 0x86C070, 0xE88A70, 0xB08CD8, 0x5CC0B8};
 
-typedef struct {
-    int w, h, arch; /* half width, height, height of the top's curve */
-    DoorTop top;
-    int lean;       /* the top leans this far right of the bottom (or left, if negative) */
-    float bulge;    /* how much wider it gets in the middle */
-    DoorHinge hinge;
-    DoorKnob knob;
-    DoorBoards boards;
-    Color wood;
-} DoorStyle;
-
-#define DOOR_FRAME 9
-#define FRAME_WOOD 0x6A3E26
-
-static const struct { int w, h, arch; DoorTop top; } DOOR_SHAPES[] = {
-    {30, 104, 30, TOP_ROUND},   /* plain round top */
-    {36, 94, 36, TOP_ROUND},    /* wide and squat */
-    {25, 112, 25, TOP_ROUND},   /* tall and narrow */
-    {30, 110, 46, TOP_POINTED}, /* pointed arch */
-    {32, 100, 10, TOP_FLAT},    /* flat top, rounded corners */
-    {31, 102, 20, TOP_ROUND},   /* low curve */
-};
-static const Color DOOR_WOODS[] = {0xB8783E, 0xC8904E, 0x9A5A32, 0xD0A060, 0x8A5A3A, 0xB06A48};
-
-static unsigned door_hash(const char *s)
+static unsigned name_hash(const char *s)
 {
     unsigned h = 2166136261u;
     for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
@@ -1154,236 +1149,77 @@ static unsigned door_hash(const char *s)
     return h ^ (h >> 15);
 }
 
-static DoorStyle door_style(const char *name, Color accent)
-{
-    unsigned h = door_hash(name);
-    int k = (int)(h % 6u);
-    DoorStyle d;
-    d.w = DOOR_SHAPES[k].w;
-    d.h = DOOR_SHAPES[k].h;
-    d.arch = DOOR_SHAPES[k].arch;
-    d.top = DOOR_SHAPES[k].top;
-    d.lean = (int)((h >> 4) % 5u) * 3 - 6;
-    if (d.lean == 0) d.lean = 3;
-    d.bulge = (float)((h >> 8) % 3u) * 1.5f;
-    d.hinge = (DoorHinge)((h >> 11) % 4u);
-    d.knob = (DoorKnob)((h >> 14) % 4u);
-    d.boards = (DoorBoards)((h >> 17) % 4u);
-    d.wood = mix(DOOR_WOODS[(h >> 20) % 6u], accent, 0.2f);
-    return d;
-}
-
 static bool is_favorites(const Level *lv, const Spot *s)
 {
     return lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0;
 }
 
-static DoorStyle style_of(const Spot *s) { return door_style(s->label, WOOD); }
+static void make_titles(Spot *s, const char *name, int max_w);
 
-/* The top of a door's frame. */
-static int spot_top(const Spot *s)
+/* A name with no board behind it, as over the SD cards. bottom is where the last line ends. */
+static void plain_name(const char *name, int cx, int bottom, int max_w)
 {
-    DoorStyle d = style_of(s);
-    return GROUND_Y - d.h - DOOR_FRAME;
+    Spot tmp;
+    memset(&tmp, 0, sizeof tmp);
+    make_titles(&tmp, name, max_w);
+    if (!tmp.title) return;
+    int th = text_h(tmp.title);
+    int y = bottom - (tmp.title2 ? th * 2 - 6 : th);
+    draw_text(tmp.title, cx - text_w(tmp.title) / 2, y);
+    if (tmp.title2) draw_text(tmp.title2, cx - text_w(tmp.title2) / 2, y + th - 6);
+    text_free(tmp.title);
+    text_free(tmp.title2);
 }
 
-/* One row of the door's shape, grown by pad on every side: its top, a lean
- * and a slight bulge in the middle, so it's never quite straight. */
-static bool door_span(const DoorStyle *d, int sx, int y, int pad, int *l, int *r)
+/* The front flap, tipped open by `open` (0 shut, 1 flat): its top drops and
+ * spreads sideways, as it comes towards you. */
+static void folder_front(int sx, Color col, float open)
 {
-    int door_top = GROUND_Y - d->h, top = door_top - pad;
-    if (y < top || y >= GROUND_Y) return false;
-    float t = (float)(y - door_top) / (float)d->h;
-    if (t < 0) t = 0;
-    float cx = (float)sx + (float)d->lean * (0.5f - t);
-    float half = (float)(d->w + pad) + d->bulge * sinf(3.14159f * t);
-    int arch = d->arch + pad;
-    if (y < top + arch) {
-        float u = (float)(top + arch - y) / (float)arch;
-        if (d->top == TOP_POINTED) half *= 1.0f - u * sqrtf(u);
-        else half *= sqrtf(fmaxf(0.0f, 1.0f - u * u));
+    int h = 74 - (int)(40 * open), top = (GROUND_Y - h) & ~1;
+    Color lit = lighter(col, 0.3f), dark = darker(col, 0.25f);
+    for (int y = top; y < GROUND_Y; y += 2) {
+        float u = (float)(GROUND_Y - y) / (float)h; /* 0 at the foot, 1 at the top */
+        int half = (FOLDER_W / 2 + (int)(14 * open * u)) & ~1;
+        if (y == top) half -= 4; /* rounded corners */
+        draw_rect(sx - half - 2, y, 2 * half + 4, 2, OUTLINE);
+        draw_rect(sx - half, y, 2 * half, 2, col);
+        draw_rect(sx - half, y, 4, 2, lit);
+        draw_rect(sx + half - 6, y, 6, 2, dark);
     }
-    *l = (int)(cx - half);
-    *r = (int)(cx + half);
-    return *r > *l;
+    draw_rect(sx - FOLDER_W / 2 - (int)(14 * open) + 4, top - 2, FOLDER_W + 2 * (int)(14 * open) - 8, 2, OUTLINE);
+    draw_rect(sx - FOLDER_W / 2 - (int)(14 * open) + 4, top, FOLDER_W + 2 * (int)(14 * open) - 8, 2, lit);
+    draw_rect(sx - FOLDER_W / 2, GROUND_Y - 6, FOLDER_W, 4, dark);
 }
 
-static void door_fill(const DoorStyle *d, int sx, int pad, Color c)
+/* front_only: just the flap (closing over the player). */
+static void draw_folder(const Level *lv, const Spot *s, int sx, bool lit, float open, bool front_only)
 {
-    for (int y = GROUND_Y - d->h - pad; y < GROUND_Y; y += 2) {
-        int l, r;
-        if (door_span(d, sx, y, pad, &l, &r)) draw_rect(l, y, r - l, 2, c);
-    }
-}
-
-/* The leaf's visible part of row y: hinged on the left, so it shrinks
- * towards the left as it opens. */
-static bool leaf_span(const DoorStyle *d, int sx, int y, float open, int *l, int *w)
-{
-    int r;
-    if (!door_span(d, sx, y, 0, l, &r)) return false;
-    *w = (int)((float)(r - *l) * (1 - open));
-    return *w > 0;
-}
-
-static void door_leaf(const DoorStyle *d, int sx, float open)
-{
-    if (open >= 0.97f) return;
-    Color wood = d->wood, groove = darker(wood, 0.35f), shine = lighter(wood, 0.25f), brace = darker(wood, 0.15f);
-    int door_top = GROUND_Y - d->h;
-    int band1 = door_top + d->arch + 6, band2 = GROUND_Y - 26;
-    for (int y = door_top; y < GROUND_Y; y += 2) {
-        int l, w;
-        if (!leaf_span(d, sx, y, open, &l, &w)) continue;
-        int full = (int)((float)w / (1 - open + 0.0001f));
-        draw_rect(l, y, w, 2, wood);
-        draw_rect(l, y, w < 4 ? w : 4, 2, shine);
-        if (d->boards == BOARDS_ACROSS) {
-            if ((y - door_top) % 14 == 12) draw_rect(l, y, w, 2, groove);
-        } else {
-            for (int k = 1; k < 4; k++) {
-                int gx = l + full * k / 4;
-                if (gx < l + w - 1) draw_rect(gx, y, 2, 2, groove);
-            }
-        }
-        if (d->boards == BOARDS_BRACE && y > band1 && y < band2) {
-            /* a diagonal board between the two cross boards */
-            float u = (float)(y - band1) / (float)(band2 - band1);
-            int bx = l + 4 + (int)((float)(full - 14) * (1 - u));
-            if (bx + 8 < l + w) {
-                draw_rect(bx, y, 10, 2, brace);
-                draw_rect(bx, y, 1, 2, groove);
-                draw_rect(bx + 9, y, 1, 2, groove);
-            }
-        }
-    }
-    if (d->boards == BOARDS_BRACE) {
-        for (int b = 0; b < 2; b++) {
-            int y = b ? band2 : band1, l, w;
-            if (!leaf_span(d, sx, y, open, &l, &w)) continue;
-            draw_rect(l, y - 4, w, 8, brace);
-            draw_rect(l, y - 4, w, 1, groove);
-            draw_rect(l, y + 3, w, 1, groove);
-        }
-    }
-    /* The hardware sits on the leaf as it is now, so it swings with the door
-     * (narrows) instead of staying the width of a shut door. */
-    if (open > 0.6f) return;
-
-    /* a little round window */
-    int window_y = door_top + d->arch + 10;
-    if (d->boards == BOARDS_WINDOW) {
-        int wy = window_y, l, w;
-        if (leaf_span(d, sx, wy, open, &l, &w) && w >= 24) {
-            int wx = l + w / 2;
-            fill_ellipse(wx, wy, 9, 9, OUTLINE);
-            fill_ellipse(wx, wy, 7, 7, 0x8AD0FF);
-            draw_rect(wx - 7, wy - 1, 14, 2, OUTLINE);
-            draw_rect(wx - 1, wy - 7, 2, 14, OUTLINE);
-            draw_rect(wx - 5, wy - 5, 3, 3, 0xFFFFFF);
-        }
-    }
-
-    /* hinges */
-    int hy[2] = {door_top + d->arch + 8, GROUND_Y - 24};
-    if (d->boards == BOARDS_BRACE) { hy[0] = band1 - 3; hy[1] = band2 - 3; }
-    if (d->boards == BOARDS_WINDOW) hy[0] = window_y + 14; /* below the window, never over it */
-    for (int k = 0; k < 2; k++) {
-        int l, w;
-        if (!leaf_span(d, sx, hy[k], open, &l, &w) || w < 12) continue;
-        switch (d->hinge) {
-        case HINGE_SHORT:
-            draw_rect(l - 2, hy[k], 18, 7, OUTLINE);
-            draw_rect(l, hy[k] + 2, 14, 3, 0x5A5468);
-            break;
-        case HINGE_STRAP: { /* long iron strap with a round end */
-            int len = w * 2 / 3;
-            draw_rect(l - 2, hy[k], len, 7, OUTLINE);
-            draw_rect(l, hy[k] + 2, len - 4, 3, 0x5A5468);
-            fill_ellipse(l + len - 2, hy[k] + 3, 5, 5, OUTLINE);
-            fill_ellipse(l + len - 2, hy[k] + 3, 3, 3, 0x5A5468);
-            break;
-        }
-        case HINGE_BANDS: /* iron bands most of the way across, with rivets */
-            draw_rect(l, hy[k], w - 10, 6, OUTLINE);
-            for (int x = l + 4; x < l + w - 13; x += 9) draw_rect(x, hy[k] + 2, 2, 2, 0x8A8494);
-            break;
-        case HINGE_ROUND:
-            fill_ellipse(l + 2, hy[k] + 3, 6, 6, OUTLINE);
-            fill_ellipse(l + 2, hy[k] + 3, 4, 4, GOLD);
-            draw_rect(l + 1, hy[k] + 2, 2, 2, GOLD_LIGHT);
-            break;
-        }
-    }
-
-    /* knob */
-    int ky = door_top + d->h * 3 / 5, l, w;
-    if (!leaf_span(d, sx, ky, open, &l, &w) || w < 16) return;
-    int kx = l + w - 11;
-    switch (d->knob) {
-    case KNOB_ROUND:
-        fill_ellipse(kx, ky, 5, 5, OUTLINE);
-        fill_ellipse(kx, ky, 3, 3, GOLD);
-        draw_rect(kx - 1, ky - 2, 2, 2, GOLD_LIGHT);
-        break;
-    case KNOB_RING:
-        fill_ellipse(kx, ky - 4, 3, 3, OUTLINE);
-        fill_ellipse(kx, ky + 3, 7, 7, OUTLINE);
-        fill_ellipse(kx, ky + 3, 5, 5, 0x8A8494);
-        fill_ellipse(kx, ky + 3, 3, 3, d->wood);
-        break;
-    case KNOB_LEVER:
-        fill_ellipse(kx + 2, ky, 4, 4, OUTLINE);
-        draw_rect(kx - 9, ky - 2, 13, 5, OUTLINE);
-        draw_rect(kx - 8, ky - 1, 11, 3, GOLD);
-        fill_ellipse(kx + 2, ky, 2, 2, GOLD_LIGHT);
-        break;
-    case KNOB_KEYHOLE:
-        box(kx - 4, ky - 9, 9, 18, 2, 0xC8A050);
-        draw_rect(kx - 1, ky + 1, 3, 3, OUTLINE);
-        draw_rect(kx, ky + 3, 1, 4, OUTLINE);
-        fill_ellipse(kx, ky - 4, 3, 3, OUTLINE);
-        fill_ellipse(kx, ky - 4, 2, 2, GOLD_LIGHT);
-        break;
-    }
-}
-
-/* A cartoon wooden door in a thick wooden frame, for a subfolder.
- * leaf_only: just the door (closing over the player). */
-/* door labels stay within a door's share of the row (doors are 190 apart) */
-#define DOOR_LABEL_W 170
-#define DOOR_GLOW 0xFFD27A /* inside every door: warm light */
-
-static void draw_door(const Level *lv, const Spot *s, int sx, bool lit, float open, bool leaf_only)
-{
-    DoorStyle d = style_of(s);
-    if (leaf_only) {
-        door_leaf(&d, sx, open);
+    const char *key = s->folder ? s->folder : s->label;
+    Color col = FOLDER_COLORS[name_hash(key) % (sizeof FOLDER_COLORS / sizeof FOLDER_COLORS[0])];
+    if (front_only) {
+        folder_front(sx, col, open);
         return;
     }
-    if (lit) { /* warm light spilling out onto the ground */
-        draw_blend_begin();
-        for (int i = 0; i < 6; i++) {
-            draw_blend_layer(130 - i * 18);
-            int half = d.w + 2 + i * 6;
-            draw_rect(sx - half, GROUND_Y + 4 + i * 2, half * 2, 2, 0xFFE7A0);
-        }
-        draw_blend_end();
+    Color back = darker(col, 0.18f);
+    int x = sx - FOLDER_W / 2, top = GROUND_Y - FOLDER_H;
+    fill_ellipse(sx, GROUND_Y + 2, FOLDER_W / 2 + 6, 3, darker(lv->theme.ground, 0.3f));
+    if (lit) fill_round_rect(x - 6, top - 6, FOLDER_W + 12, FOLDER_H + 6, 8, GOLD);
+    /* the tab, then the back */
+    box(x + 2, top + 2, 38, 18, 4, back);
+    box(x, top + 12, FOLDER_W, FOLDER_H - 14, 4, back);
+    draw_rect(x + 4, top + 12, 34, 4, back); /* no line between tab and back */
+    if (open > 0) draw_rect(x + 6, top + 26, FOLDER_W - 12, FOLDER_H - 28, FOLDER_GLOW);
+    /* two papers sticking up */
+    box(x + 12, top + 18, FOLDER_W - 30, 26, 2, 0xD8D0C0);
+    box(x + 18, top + 22, FOLDER_W - 28, 24, 2, CREAM);
+    if (open > 0) draw_rect(x + 6, top + 44, FOLDER_W - 12, FOLDER_H - 46, FOLDER_GLOW);
+    folder_front(sx, col, open);
+    if (s->kind == SPOT_UP) { /* an arrow: up one level */
+        int ay = GROUND_Y - (open > 0 ? 24 : 46);
+        for (int i = 0; i < 8; i++) draw_rect(sx - 2 - i * 2, ay + i * 2, 4 + i * 4, 2, OUTLINE);
+        draw_rect(sx - 6, ay + 16, 12, 8, OUTLINE);
     }
-    box(sx - d.w - DOOR_FRAME - 6, GROUND_Y - 6, 2 * (d.w + DOOR_FRAME) + 12, 10, 2, 0x8A8494);
-    if (lit) door_fill(&d, sx, DOOR_FRAME + 6, GOLD);
-    door_fill(&d, sx, DOOR_FRAME + 2, OUTLINE);
-    door_fill(&d, sx, DOOR_FRAME, FRAME_WOOD);
-    door_fill(&d, sx, DOOR_FRAME - 3, lighter(FRAME_WOOD, 0.15f));
-    door_fill(&d, sx, 2, OUTLINE);
-    /* standing at it: warm light through the gap; going in: the world behind */
-    bool peeking = lit && open <= 0.15f;
-    door_fill(&d, sx, 0, DOOR_GLOW);
-    if (peeking) open = 0.15f;
-    door_leaf(&d, sx, open);
-
-    int cx = sx + d.lean / 2, label_y = spot_top(s) - 40;
-    if (lv->card_spot < 0) plate_fit(s->label, FONT_MEDIUM, cx, label_y, DOOR_LABEL_W, lit);
+    if (lv->card_spot < 0) plain_name(s->label, sx, top - 4, FOLDER_LABEL_W);
 }
 
 /* The way back to the overworld: the cartridge (or chest) you went in by,
@@ -1393,7 +1229,7 @@ static void draw_way_back(const Level *lv, const Spot *s, int sx, bool lit, bool
     desk_way_back(lv, s->x, way_console(lv, s), lit, entering);
     int top = mouth_of(lv, s);
     draw_crt_icon(sx, top - 6, 2);
-    if (lv->card_spot < 0 && !entering) plate_fit(s->label, FONT_MEDIUM, sx, top - 72, DOOR_LABEL_W, lit);
+    if (lv->card_spot < 0 && !entering) plain_name(s->label, sx, top - 54, FOLDER_LABEL_W);
 }
 
 /* ---- drawing: games ------------------------------------------------------ */
@@ -1488,11 +1324,14 @@ static void draw_ledge(const Level *lv, const Platform *pl, int cam)
     for (int k = 4; k < w - 4; k += 10) draw_rect(x + k, y + 9, 4, 3, grass);
 }
 
-/* An SD card's outline: a rectangle with the top right corner cut off. */
+/* An SD card's outline: a rectangle with the top right corner cut off and
+ * the others a little rounded. */
 static void sd_shape(int x, int y, int w, int h, Color c)
 {
-    for (int i = 0; i < SD_CUT; i += 2) draw_rect(x, y + i, w - SD_CUT + i, 2, c);
-    draw_rect(x, y + SD_CUT, w, h - SD_CUT, c);
+    draw_rect(x + 2, y, w - SD_CUT - 2, 2, c);
+    for (int i = 2; i < SD_CUT; i += 2) draw_rect(x, y + i, w - SD_CUT + i, 2, c);
+    draw_rect(x, y + SD_CUT, w, h - SD_CUT - 2, c);
+    draw_rect(x + 2, y + h - 2, w - 4, 2, c);
 }
 
 /* A game is a floating SD card with its box art for a label. */
@@ -1512,18 +1351,21 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     Color body = focused ? (fav ? GOLD_LIGHT : GOLD) : (fav ? 0xD9A21E : SD_BODY);
 
     int shadow = focused ? 18 : 22 + bob;
-    fill_ellipse(sx, s->y + 2, shadow, 3, darker(lv->kind == LEVEL_HUB ? 0xF6BE7C : lv->theme.ground, 0.3f));
+    /* the shadow takes the colour of what's under it */
+    Color under = lv->kind != LEVEL_HUB ? lv->theme.ground : ledge ? desk_stand_color(s->x) : 0xF6BE7C;
+    fill_ellipse(sx, s->y + 2, shadow, 3, darker(under, 0.3f));
     sd_shape(x - 2, y - 2, w + 4, h + 4, OUTLINE);
     sd_shape(x, y, w, h, body);
-    draw_rect(x, y, 2, h, lighter(body, 0.3f));
-    draw_rect(x + w - 2, y + SD_CUT, 2, h - SD_CUT, darker(body, 0.25f));
-    draw_rect(x, y + h - 2, w, 2, darker(body, 0.25f));
-    /* the gold contacts along the top, and the lock switch on the side */
-    for (int k = x + 6; k + 6 <= x + w - SD_CUT - 2; k += 10) {
-        draw_rect(k, y + 4, 6, 8, OUTLINE);
-        draw_rect(k + 2, y + 4, 2, 6, focused ? CREAM : GOLD_LIGHT);
+    draw_rect(x, y + 2, 2, h - 4, lighter(body, 0.3f));
+    draw_rect(x + w - 2, y + SD_CUT, 2, h - SD_CUT - 2, darker(body, 0.25f));
+    draw_rect(x + 2, y + h - 2, w - 4, 2, darker(body, 0.25f));
+    /* three gold contacts along the top */
+    for (int k = 0; k < 3; k++) {
+        int cx = x + 6 + k * 12;
+        if (cx + 6 > x + w - SD_CUT) break;
+        if (focused) draw_rect(cx - 2, y + 2, 10, 8, OUTLINE);
+        draw_rect(cx, y + 2, 6, 6, focused ? CREAM : GOLD_LIGHT);
     }
-    draw_rect(x - 2, y + 24, 4, 12, OUTLINE);
 
     draw_rect(ix - 2, iy - 2, iw + 4, ih + 4, OUTLINE);
     if (s->art) {
@@ -1537,6 +1379,12 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         console_icon_draw(c->id, sx, iy + ih - 26, 1.0f);
     }
     if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
+    /* cut the art's top right corner, following the card's */
+    for (int i = 0; i < SD_CLIP; i += 2) {
+        int edge = ix + iw - SD_CLIP + i; /* where this row of art now ends */
+        draw_rect(edge, iy + i - 2, ix + iw + 2 - edge, 2, body);
+        draw_rect(edge, iy + i, 2, 2, OUTLINE);
+    }
     if (fav) icon_draw(ICON_STAR, x - 5, y + 4, 2);
 
     /* stopped at a game, the big panel shows it; until then just its name */
@@ -1636,7 +1484,6 @@ static void card_line(Level *lv, int i, int icon, const char *s, Color c)
 {
     lv->card_lines[i] = fit_text(s, FONT_SMALL, c, CARD_TEXT_W - 30);
     lv->card_icons[i] = icon;
-    if (i == 7) snprintf(lv->card_last, sizeof lv->card_last, "%s", s);
 }
 
 /* The big name (lines 1-3): two large lines, or a smaller name when all
@@ -1645,16 +1492,12 @@ static void card_name(Level *lv, const char *name)
 {
     int info = 0;
     for (int i = 4; i < 8; i++) info += lv->card_lines[i] != NULL;
-    if (info == 4) {
-        /* the fourth line sits beside the button hint: keep clear of it */
-        text_free(lv->card_lines[7]);
-        lv->card_lines[7] = fit_text(lv->card_last, FONT_SMALL, GOLD_LIGHT, CARD_TEXT_W - 30 - 160);
-    }
     Text *nm[3] = {0};
     int n = wrap_lines(name, FONT_LARGE, CREAM, CARD_TEXT_W, nm, info == 4 ? 1 : 2);
     if (!n) n = wrap_lines(name, FONT_SMALL, CREAM, CARD_TEXT_W, nm, info == 4 ? 2 : 3);
     if (!n) { nm[0] = fit_text(name, FONT_SMALL, CREAM, CARD_TEXT_W); n = 1; }
     for (int i = 0; i < n; i++) lv->card_lines[1 + i] = nm[i];
+
 }
 
 /* Lines: 0 console, 1-3 the name, 4 play time, 5 last played, 6 folder, 7 marks */
@@ -1735,6 +1578,12 @@ static void card_open_door(Level *lv, int spot)
         name = "Favorites";
         for (int i = 0; i < lib->favorite_count; i++)
             if (lib->favorites[i].console >= 0) add_game(&t, lib, lib->favorites[i].console, lib->favorites[i].game);
+    } else if (s->kind == SPOT_UP) {
+        const Console *c = &lib->consoles[lv->console];
+        snprintf(lv->card_pic_id, sizeof lv->card_pic_id, "%s", c->id);
+        kicker = "Back to";
+        name = c->name;
+        for (int g = 0; g < c->count; g++) add_game(&t, lib, lv->console, g);
     } else if (lv->kind == LEVEL_HUB) {
         const Console *c = &lib->consoles[s->console];
         snprintf(lv->card_pic_id, sizeof lv->card_pic_id, "%s", c->id);
@@ -1797,13 +1646,11 @@ static void sign_rect(const Level *lv, const Spot *s, int *x, int *y, int *w, in
         *h = GROUND_Y - top;
         return;
     }
-    if (s->kind != SPOT_GAME) {
-        DoorStyle d = style_of(s);
-        int top = spot_top(s);
-        *x = sx - d.w - DOOR_FRAME;
-        *y = top;
-        *w = 2 * (d.w + DOOR_FRAME);
-        *h = GROUND_Y - top;
+    if (s->kind != SPOT_GAME) { /* a folder */
+        *x = sx - FOLDER_W / 2;
+        *y = GROUND_Y - FOLDER_H;
+        *w = FOLDER_W;
+        *h = FOLDER_H;
         return;
     }
     int stand = s->y < GROUND_Y - 1 ? LEDGE_STAND : STAND_H;
@@ -1889,10 +1736,10 @@ static void draw_card(const Level *lv)
         ty += text_h(t);
     }
 
-    /* how to use it, bottom right: Up or X */
+    /* how to use it, top right (nothing else reaches there): Up or X */
     Text *verb = text_render(lv->card_verb ? lv->card_verb : "Play", FONT_SMALL, CREAM);
     Text *or_ = text_render("/", FONT_SMALL, CREAM);
-    int by = y + CARD_H - 20;
+    int by = y + 24;
     int bx = CARD_X + CARD_W - 16 - text_w(verb);
     draw_text(verb, bx, by - text_h(verb) / 2 + 2);
     bx -= 6 + button_icon("X", 0, -1000); /* width only */
@@ -2027,10 +1874,11 @@ void level_draw(Level *lv)
         case SPOT_HUB:
             draw_way_back(lv, s, sx, focused, mine);
             break;
+        case SPOT_UP: /* one level up: the same folder */
         case SPOT_DOOR:
             if (desk) break; /* a cartridge or the chest: drawn with the desk */
-            /* the door you're at stands slightly open */
-            draw_door(lv, s, sx, focused, mine ? fmaxf(0.15f, fminf(1, lv->exit_t * 3)) : focused ? 0.15f : 0, false);
+            /* the folder you're at tips its front open a little */
+            draw_folder(lv, s, sx, focused, mine ? fmaxf(0.3f, fminf(1, lv->exit_t * 3)) : focused ? 0.3f : 0, false);
             break;
         case SPOT_SEARCH:
             if (!desk) draw_magnifier(sx, focused);
@@ -2062,8 +1910,8 @@ void level_draw(Level *lv)
     /* Things drawn in front of the player while they go into them */
     if (exiting) {
         const Spot *s = &lv->spots[lv->exit_spot];
-        if (s->kind == SPOT_DOOR && !mouth && lv->exit_t > 0.55f) {
-            draw_door(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
+        if ((s->kind == SPOT_DOOR || s->kind == SPOT_UP) && !mouth && lv->exit_t > 0.55f) {
+            draw_folder(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }
     draw_card(lv);

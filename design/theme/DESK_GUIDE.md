@@ -42,6 +42,17 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - Games are floating SD cards with the box art as the label, in every level.
 - A world's search button is the CRT's button with the same glow and twinkle.
 
+## Changes after playing it on the Miyoo (Dec 16)
+
+- The chest is always there. With no favorites the room opens and its sign says "No favorites yet". The chest twinkles like the search button.
+- The books under the CRT and the die block can be stood on.
+- Falling off the desk closes in a star, which opens again where he drops in.
+- Subfolders are file folders that tip open, replacing the wooden doors. Names over folders and the way back are plain outlined text, like the games' names.
+- A cave also has a folder with an up arrow, back to its console's world.
+- The backpack's strap is behind the bag.
+- **SD cards (picked):** navy card with a deep cut corner, three gold contacts and thin sides; the box art fills it and has its own top right corner cut to match ("2, bigger clip" in `design/sd_clip_options.png`). Rejected: art as the card, card behind the art, chunky toy card, outline only (`design/sd_options.png`).
+- A recent game's shadow is a darker shade of the pile thing under it.
+
 ## Things on the desk, left to right
 
 - **CRT monitor** starts off the left edge, about 2/3 visible. A paper note is taped to its top right with one piece of tape in the middle. It says CHORES, crossed out, then the numbers the old sign showed. It replaces the sign.

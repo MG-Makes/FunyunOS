@@ -23,14 +23,17 @@
 
 extern const int DESK_STAND_X[DESK_STANDS], DESK_STAND_Y[DESK_STANDS], DESK_STAND_HALF[DESK_STANDS];
 
+/* The colour of the top of the pile's standing place at x, for shadows. */
+Color desk_stand_color(int x);
+
 /* Works out the cartridge holders, one cartridge per console. Returns where
  * the last holder ends. Call before the other functions. */
 int desk_layout(const Library *lib);
 /* A console's cartridge: its middle, half its width and its top. */
 void desk_cart(int console, int *x, int *half, int *top);
 
-/* The other things you can stand on: the alphabet blocks behind the robot,
- * the note's blocks and the toys between the holders. Fills out[] and
+/* The other things you can stand on: the books under the monitor, the
+ * alphabet blocks behind the robot, the note's blocks and the toys between the holders. Fills out[] and
  * returns how many. */
 typedef struct { int x0, x1, y; } DeskPlatform;
 int desk_extras(DeskPlatform *out, int max);

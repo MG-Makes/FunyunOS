@@ -55,6 +55,7 @@ typedef struct {
     float home_x;     /* where you drop back in after falling off */
     float teeter_t;   /* seconds teetering at the edge; 0 when not */
     float push_t;     /* seconds of holding right while teetering */
+    bool fell;        /* just dropped back in after falling off; main.c clears it */
 
     WarpPhase warp;
     float warp_t;

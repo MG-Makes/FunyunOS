@@ -305,10 +305,17 @@ def books(d, x0, x1, plan):
         top = y - th
         d.rectangle([x0 + dx, top, x1 + dx, y - 1], fill=col, outline=OUT)
         d.line([(x0 + dx + 1, top + 1), (x1 + dx - 1, top + 1)], fill=shade(col, 40))
-        # pages on the right end, two bands on the spine
-        d.rectangle([x1 + dx - 6, top + 2, x1 + dx - 2, y - 3], fill=PAPER)
+        # pages on the right end: the covers stick out above and below them, and
+        # there's no colour past the pages
+        r = x1 + dx
+        d.rectangle([r - 7, top + 2, r - 3, y - 3], fill=PAPER)
         for k in range(1, th // 3):
-            d.point((x1 + dx - 4, top + 2 + k * 3), fill=shade(PAPER, -40))
+            d.point((r - 5, top + 2 + k * 3), fill=shade(PAPER, -40))
+        d.line([(r - 2, top + 2), (r - 2, y - 3)], fill=OUT)
+        d.rectangle([r - 1, top + 2, r, y - 3], fill=(0, 0, 0, 0))
+        d.line([(r - 1, top + 2), (r, top + 2)], fill=OUT)
+        d.line([(r - 1, y - 3), (r, y - 3)], fill=OUT)
+        # two bands on the spine
         d.line([(x0 + dx + 14, top + 2), (x0 + dx + 14, y - 3)], fill=shade(col, -40))
         d.line([(x0 + dx + 18, top + 2), (x0 + dx + 18, y - 3)], fill=shade(col, -40))
         d.rectangle([x0 + dx + 40, top + th // 2 - 1, x0 + dx + 80, top + th // 2], fill=shade(col, 60))

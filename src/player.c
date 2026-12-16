@@ -490,6 +490,7 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
         if (p->y > SCREEN_H + 90) { /* gone: drop back in at the start */
             player_drop(p, p->home_x);
             p->facing = 1;
+            p->fell = true;
             return;
         }
     }

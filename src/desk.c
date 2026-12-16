@@ -17,6 +17,15 @@ const int DESK_STAND_Y[DESK_STANDS] = {GROUND_Y - 48, GROUND_Y - 80, GROUND_Y - 
                                        GROUND_Y - 176};
 const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
 
+Color desk_stand_color(int x)
+{
+    /* the truck's deck, the cube, the jar's lid, the top book, the robot's head */
+    static const Color top[DESK_STANDS] = {0xC48C60, 0xDCA86A, 0xC4C4D2, 0x8B414B, 0x96C4D6};
+    for (int i = 0; i < DESK_STANDS; i++)
+        if (x == DESK_STAND_X[i]) return top[i];
+    return 0xF6BE7C; /* the desk */
+}
+
 /* ---- the cartridge holders ----------------------------------------------
  * In half-size pixels, like the art scripts: double them for the screen. */
 #define MAX_CARTS 128
@@ -398,11 +407,13 @@ static void draw_note(const Sign *s)
     R(tx + 10, ty - 3, tx + 10, ty + 4, 0xD2C482);
 }
 
-/* Gold sparkles around the power button, one at a time. */
-/* (cx, cy): the button's middle, half-size. */
-static void twinkle(int cx, int cy)
+/* Gold sparkles, one at a time: x and y from the middle, and when. */
+static const int BUTTON_SPARKS[4][3] = {{-15, -12, 0}, {14, -14, 5}, {17, 9, 10}, {-13, 13, 14}};
+static const int CHEST_SPARKS[4][3] = {{-30, -14, 2}, {24, -22, 7}, {33, 6, 12}, {-12, -26, 17}};
+
+/* (cx, cy): the middle of the thing that sparkles, half-size. */
+static void twinkle(int cx, int cy, const int sparks[4][3])
 {
-    static const int sparks[4][3] = {{-15, -12, 0}, {14, -14, 5}, {17, 9, 10}, {-13, 13, 14}};
     static const int sizes[6] = {1, 2, 3, 3, 2, 1};
     int frame = (int)(platform_time() * 10) % 20;
     for (int i = 0; i < 4; i++) {
@@ -427,7 +438,7 @@ void desk_things(const Level *lv)
     put(P_CRT, -134 - cam, 24);
     if (cam < 400) {
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
-        twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2);
+        twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     }
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
         plate("Search", FONT_SMALL, DESK_BUTTON_X - cam, DESK_BUTTON_Y - 46, true);
@@ -436,6 +447,7 @@ void desk_things(const Level *lv)
 
     bool open = at && at->kind == SPOT_DOOR && at->console < 0;
     put(open ? P_CHEST_OPEN : P_CHEST, DESK_CHEST_X - 58 - cam, open ? 272 : 304);
+    if (!open) twinkle(DESK_CHEST_X / 2, 176, CHEST_SPARKS);
     put(P_PILE, DESK_PILE_X - cam, 204);
     put(P_NOTE, DESK_NOTE_X - cam, 312);
 
@@ -458,8 +470,10 @@ static int toy_left(int n, const Image *toy)
 
 int desk_extras(DeskPlatform *out, int max)
 {
-    /* the alphabet blocks behind the robot (B, then A), and the note's two blocks */
+    /* the books under the monitor, the alphabet blocks behind the robot (B,
+     * then A), and the note's two blocks */
     static const DeskPlatform fixed[] = {
+        {30, 268, GROUND_Y - 60},
         {DESK_PILE_X + 610, DESK_PILE_X + 668, GROUND_Y - 108},
         {DESK_PILE_X + 636, DESK_PILE_X + 700, GROUND_Y - 56},
         {DESK_NOTE_X, DESK_NOTE_X + 90, GROUND_Y - 80},
@@ -503,5 +517,5 @@ void desk_search_button(int sx, int sy)
     cam = 0;
     int x = sx & ~1, y = sy & ~1;
     if (pic[P_SEARCH]) draw_image(pic[P_SEARCH], x - image_w(pic[P_SEARCH]) / 2, y - image_h(pic[P_SEARCH]) / 2);
-    twinkle(x / 2, y / 2);
+    twinkle(x / 2, y / 2, BUTTON_SPARKS);
 }
