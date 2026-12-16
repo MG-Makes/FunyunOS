@@ -6,11 +6,11 @@ It is an app that runs on top of [Onion OS](https://github.com/OnionUI/Onion) an
 
 The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnion, Miyoo or any snack brand.
 
-| | |
-| --- | --- |
-| ![The desk you start on](screenshots/1-desk.png) | ![A cartridge for each console](screenshots/2-consoles.png) |
-| ![Inside a console's world](screenshots/3-console-world.png) | ![A game and its details](screenshots/4-game.png) |
-| ![Running past games](screenshots/5-running.png) | ![A folder and what's in it](screenshots/6-folder.png) |
+![The desk you start on](screenshots/1-desk.png)
+
+![A game and its details](screenshots/4-game.png)
+
+![A folder and what's in it](screenshots/6-folder.png)
 
 The screenshots use made-up games.
 
