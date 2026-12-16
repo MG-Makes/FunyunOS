@@ -19,7 +19,7 @@
 #define DESK_PILE_X      720  /* the left end of the recent games pile */
 #define DESK_NOTE_X     1504  /* and of the two blocks with the "My Consoles" note */
 #define DESK_STANDS        5  /* places to stand on the recent games pile */
-#define DESK_EXTRAS_MAX   24  /* room for the block and toy platforms */
+#define DESK_EXTRAS_MAX   24  /* room for the block platforms */
 
 extern const int DESK_STAND_X[DESK_STANDS], DESK_STAND_Y[DESK_STANDS], DESK_STAND_HALF[DESK_STANDS];
 
@@ -33,7 +33,7 @@ int desk_layout(const Library *lib);
 void desk_cart(int console, int *x, int *half, int *top);
 
 /* The other things you can stand on: the books under the monitor, the
- * alphabet blocks behind the robot, the note's blocks and the toys between the holders. Fills out[] and
+ * alphabet blocks behind the robot and the note's blocks. Fills out[] and
  * returns how many. */
 typedef struct { int x0, x1, y; } DeskPlatform;
 int desk_extras(DeskPlatform *out, int max);

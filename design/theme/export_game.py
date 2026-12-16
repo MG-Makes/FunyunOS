@@ -10,7 +10,7 @@ The cartridge holders are not pictures: src/desk.c draws them, one per console.
 import glob, os, shutil
 from PIL import Image, ImageDraw
 import bg_mock as M                      # loads the art scripts and changes folder
-import crt, can as C, chest, collection, toys
+import crt, can as C, chest, collection
 from bg_common import HERE, ROOT, GROUND
 
 OUT = os.path.join(ROOT, "web", "desk")
@@ -86,10 +86,6 @@ def main():
     save(im, "consoles")
     print("note blocks start at game px", note_x * 2, "; first cartridge at", (note_x + 146) * 2)
 
-    for i, toy in enumerate(toys.TOYS):
-        im, d = canvas()
-        toy(d, 100)
-        save(im, "toy%d" % (i + 1))
 
     # the search button on its own, for the console worlds (the twinkle is drawn by the game)
     im, d = canvas()

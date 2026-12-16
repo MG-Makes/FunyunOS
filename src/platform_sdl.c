@@ -262,8 +262,11 @@ void draw_blend_end(void)
 /* Nothing is drawn outside this: the whole screen unless a clip is set. */
 static int clip_x0, clip_y0, clip_x = SCREEN_W, clip_y = SCREEN_H;
 
+static int lift; /* how far the world is moved down, see draw_lift */
+
 void draw_clip_rect(int x, int y, int w, int h)
 {
+    y += lift;
     clip_x0 = x < 0 ? 0 : x;
     clip_y0 = y < 0 ? 0 : y;
     clip_x = x + w > SCREEN_W ? SCREEN_W : x + w;
@@ -274,7 +277,7 @@ void draw_clip_rect(int x, int y, int w, int h)
     SDL_SetClipRect(screen, &r);
 }
 
-void draw_clip_bottom(int y) { draw_clip_rect(0, 0, SCREEN_W, y < 0 ? 0 : y); }
+void draw_clip_bottom(int y) { draw_clip_rect(0, -lift, SCREEN_W, y + lift < 0 ? 0 : y + lift); }
 
 void draw_clip_off(void)
 {
@@ -326,6 +329,7 @@ static void blend_rect(int x, int y, int w, int h, Color c)
 long rect_count, blit_count;
 static bool turned;
 static int turn_x, turn_y;
+void draw_lift(int dy) { lift = dy; }
 void draw_turn_begin(int cx, int cy) { turned = true; turn_x = cx; turn_y = cy; }
 void draw_turn_end(void) { turned = false; }
 
@@ -337,6 +341,7 @@ void draw_rect(int x, int y, int w, int h, Color c)
         int nx = turn_x + (y - turn_y), ny = turn_y - (x + w - turn_x), t = w;
         x = nx; y = ny; w = h; h = t;
     }
+    y += lift;
     {
         int x1 = SNAP_UP(x + w), y1 = SNAP_UP(y + h);
         x = SNAP_DOWN(x); y = SNAP_DOWN(y);
@@ -363,7 +368,7 @@ static void blit(SDL_Surface *s, int x, int y)
 {
     blit_count++;
     if (!s) return;
-    x = SNAP_DOWN(x); y = SNAP_DOWN(y);
+    x = SNAP_DOWN(x); y = SNAP_DOWN(y + lift);
     if (x + s->w <= 0 || y + s->h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
     int x0 = x < clip_x0 ? clip_x0 : x, y0 = y < clip_y0 ? clip_y0 : y;
     int x1 = x + s->w < clip_x ? x + s->w : clip_x, y1 = y + s->h < clip_y ? y + s->h : clip_y;

@@ -32,8 +32,7 @@ Color desk_stand_color(int x)
 #define PER_HOLDER 6
 #define FIRST_CART 904
 #define CART_GAP 28   /* between cartridges, with a divider in the middle */
-#define HOLDER_GAP 92 /* between holders, room for a toy */
-#define TOYS 4
+#define HOLDER_GAP 24 /* between holders */
 #define SHELF_Y 194   /* the top of the holder's floor board */
 
 typedef struct { int x, w; } Cart;
@@ -257,7 +256,7 @@ static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int fi
 enum {
     P_SKY, P_NEAR, P_WINDOW1, P_POSTER, P_WINDOW2,
     P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PILE, P_NOTE,
-    P_SEARCH, P_TOY1, P_TOY2, P_TOY3, P_TOY4,
+    P_SEARCH,
     P_BAG, P_HOMEWORK, P_MITT, P_CASSETTE, P_DINO, P_CARS, P_COMICS, P_GLOBE, P_LAMP, P_BOOKS, P_CLOCK,
     P_COUNT
 };
@@ -265,7 +264,7 @@ enum {
 static const char *const FILES[P_COUNT] = {
     "sky", "near", "window_plant", "poster_space", "window",
     "crt", "can", "chest", "chest_open", "pile", "consoles",
-    "search", "toy1", "toy2", "toy3", "toy4",
+    "search",
     "bag", "homework", "mitt", "cassette", "dino", "cars", "comics", "globe", "lamp", "books", "clock",
 };
 static Image *pic[P_COUNT];
@@ -426,8 +425,6 @@ static void twinkle(int cx, int cy, const int sparks[4][3])
     }
 }
 
-static int toy_left(int n, const Image *toy);
-
 void desk_things(const Level *lv)
 {
     load();
@@ -454,18 +451,6 @@ void desk_things(const Level *lv)
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;
     for (int n = 0; n < holder_count; n++)
         draw_holder(lv, &holders[n], &carts[n * PER_HOLDER], n * PER_HOLDER, lit, entering);
-    for (int n = 0; n + 1 < holder_count; n++) {
-        Image *toy = pic[P_TOY1 + n % TOYS];
-        if (toy) put(P_TOY1 + n % TOYS, toy_left(n, toy) - cam, GROUND_Y + 2 - image_h(toy));
-    }
-}
-
-/* A toy stands halfway between two holders. */
-static int toy_left(int n, const Image *toy)
-{
-    const Holder *a = &holders[n], *b = &holders[n + 1];
-    int middle = a->wall[a->count] + b->wall[0]; /* half-size, doubled: screen pixels */
-    return (middle - image_w(toy) / 2) & ~1;
 }
 
 int desk_extras(DeskPlatform *out, int max)
@@ -481,16 +466,6 @@ int desk_extras(DeskPlatform *out, int max)
     };
     int n = 0;
     for (size_t i = 0; i < sizeof fixed / sizeof fixed[0] && n < max; i++) out[n++] = fixed[i];
-
-    load();
-    for (int i = 0; i + 1 < holder_count && n < max; i++) {
-        Image *toy = pic[P_TOY1 + i % TOYS];
-        if (!toy) continue;
-        /* the flat-ish top of each: the duck's head, the lid, the nose, the yo-yo */
-        static const int top[TOYS][2] = {{42, 80}, {0, 64}, {18, 48}, {6, 46}};
-        int x = toy_left(i, toy);
-        out[n++] = (DeskPlatform){x + top[i % TOYS][0], x + top[i % TOYS][1], GROUND_Y + 2 - image_h(toy)};
-    }
     return n;
 }
 

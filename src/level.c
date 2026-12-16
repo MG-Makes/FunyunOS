@@ -50,6 +50,9 @@ static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLO
 #define DIE_ISLAND 150 /* the die's island, above the ground: needs a double jump to reach */
 #define DIE_ROLL 0.6f
 #define HEAD_TOP 64                 /* from the feet to the top of the head */
+#define MONITOR_TOP 24              /* the top of the CRT on the desk */
+#define HEADROOM 100                /* the camera looks up to keep your feet this low */
+#define LIFT_MAX 90
 #define SIGN_ICON 1.6f              /* ... and on top of a world's sign */
 
 /* ---- building ----------------------------------------------------------- */
@@ -306,7 +309,9 @@ void level_build_hub(Level *lv, const Library *lib)
         d->console = c;
         snprintf(d->label, sizeof d->label, "%s", lib->consoles[c].label);
         d->count = lib->consoles[c].count;
+        add_platform(lv, x - half, x + half, top); /* you can stand on it */
     }
+    add_platform(lv, 30, 264, MONITOR_TOP); /* and on the monitor */
     lv->edge = end + DESK_PAST_HOLDER;
     lv->width = lv->edge + 200; /* a bit of room beyond, to see the drop */
     finish(lv);
@@ -867,7 +872,10 @@ Action level_update(Level *lv, const Input *in, float dt)
         for (int i = 0; i < lv->spot_count; i++) {
             const Spot *s = &lv->spots[i];
             int bottom = s->y - die_above(lv);
-            if (s->kind == SPOT_DIE && fabsf(p->x - s->x) < 30 && head <= bottom && head > bottom - 28) {
+            /* On the desk only a jump straight up into it rolls it: moving,
+             * you go past, and can climb the die and then the monitor. */
+            bool past = lv->kind == LEVEL_HUB && fabsf(p->vx) > 60;
+            if (s->kind == SPOT_DIE && !past && fabsf(p->x - s->x) < 30 && head <= bottom && head > bottom - 28) {
                 p->vy = 120; /* bonk */
                 p->punch_t = 0.5f;
                 lv->die_t = 0;
@@ -879,7 +887,8 @@ Action level_update(Level *lv, const Input *in, float dt)
     }
 
     /* Jumping into the magnifier opens search */
-    if (p->on_ground) lv->search_touched = false;
+    /* dropping down past the button from the top of the monitor doesn't count */
+    if (p->on_ground) lv->search_touched = lv->kind == LEVEL_HUB && p->y <= MONITOR_TOP;
     if (!p->on_ground && !player_busy(p) && !lv->search_touched) {
         int my = lv->kind == LEVEL_HUB ? DESK_BUTTON_Y : magnifier_y();
         for (int i = 0; i < lv->spot_count; i++) {
@@ -1114,17 +1123,20 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
     int bump = rolling ? (int)(-12 * sinf(fminf(1, lv->die_t * 4) * 3.14159f)) : 0;
     int face = rolling ? 1 + (int)(platform_time() * 16) % 6 : 1 + (int)(platform_time() / 1.4) % 6;
     int floor_y = lv->spots[index].y;
-    int x = sx - DIE_SIZE / 2, y = floor_y - die_above(lv) - DIE_SIZE + bump;
+    /* on the 2x2 grid, so every dot comes out the same shape wherever the
+     * camera is */
+    int x = (sx - DIE_SIZE / 2) & ~1, y = (floor_y - die_above(lv) - DIE_SIZE + bump) & ~1;
     if (lv->kind != LEVEL_HUB) fill_ellipse(sx, floor_y + 2, 16, 3, darker(scenery_tint(0x6CC04A), 0.3f));
     if (lit) fill_round_rect(x - 5, y - 5, DIE_SIZE + 10, DIE_SIZE + 10, 12, GOLD);
     box(x, y, DIE_SIZE, DIE_SIZE, 9, CREAM);
-    /* pips on a 3x3 grid: bit k = cell k, row by row */
+    /* dots on a 3x3 grid: bit k = cell k, row by row */
     static const int faces[7] = {0, 0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};
     for (int k = 0; k < 9; k++) {
         if (!((faces[face] >> k) & 1)) continue;
-        int px = sx + (k % 3 - 1) * 11, py = y + DIE_SIZE / 2 - 1 + (k / 3 - 1) * 11;
-        fill_round_rect(px - 4, py - 4, 8, 8, 3, OUTLINE);
-        fill_round_rect(px - 3, py - 3, 6, 6, 2, face == 1 ? 0xE04462 : 0x3A2A48);
+        int px = x + 4 + (k % 3) * 12, py = y + 4 + (k / 3) * 12;
+        /* 8x8 with the corners off: round at this size */
+        draw_rect(px + 2, py, 4, 8, OUTLINE);
+        draw_rect(px, py + 2, 8, 4, OUTLINE);
     }
     /* on the desk the label would cover the CRT's note: only when you're at it */
     if (lv->kind != LEVEL_HUB || lit || rolling) plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
@@ -1350,6 +1362,22 @@ static void sd_shape(int x, int y, int w, int h, Color c)
     draw_rect(x + 2, y + h - 2, w - 4, 2, c);
 }
 
+/* A game's picture on its card, with a thin dark frame. */
+static void draw_art(const Level *lv, const Spot *s, int ix, int iy, int iw, int ih, int sx)
+{
+    draw_rect(ix - 2, iy - 2, iw + 4, ih + 4, OUTLINE);
+    if (s->art) {
+        draw_image(s->art, ix, iy);
+    } else {
+        /* No box art: a label in the console's colours with its head on it */
+        const Console *c = &lv->lib->consoles[s->console];
+        Theme t = theme_for(c->id);
+        draw_rect(ix, iy, iw, ih, t.sky_top);
+        draw_rect(ix, iy + ih - 22, iw, 22, t.ground);
+        console_icon_draw(c->id, sx, iy + ih - 26, 1.0f);
+    }
+}
+
 /* A game is a floating SD card with its box art for a label. */
 static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool flash)
 {
@@ -1361,7 +1389,7 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
     int art_bottom = s->y - stand - lift + bob;
 
     int iw = s->art ? image_w(s->art) : ART_W, ih = s->art ? image_h(s->art) : ART_H;
-    int ix = sx - iw / 2, iy = art_bottom - ih;
+    int ix = (sx - iw / 2) & ~1, iy = (art_bottom - ih) & ~1;
     int x = ix - SD_SIDE, y = iy - SD_TOP, w = iw + 2 * SD_SIDE, h = ih + SD_TOP + SD_FOOT;
     bool fav = spot_game(lv, s)->favorite;
     Color body = focused ? (fav ? GOLD_LIGHT : GOLD) : (fav ? 0xD9A21E : SD_BODY);
@@ -1383,22 +1411,24 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
         draw_rect(cx, y + 2, 6, 6, focused ? CREAM : GOLD_LIGHT);
     }
 
-    draw_rect(ix - 2, iy - 2, iw + 4, ih + 4, OUTLINE);
-    if (s->art) {
-        draw_image(s->art, ix, iy);
-    } else {
-        /* No box art: a label in the console's colours with its head on it */
-        const Console *c = &lv->lib->consoles[s->console];
-        Theme t = theme_for(c->id);
-        draw_rect(ix, iy, iw, ih, t.sky_top);
-        draw_rect(ix, iy + ih - 22, iw, 22, t.ground);
-        console_icon_draw(c->id, sx, iy + ih - 26, 1.0f);
+    /* The art, its frame and the flash stay inside the card's cut corner:
+     * the rows beside the slant are drawn one at a time, each clipped where
+     * the card's body ends, and the last pass draws all the rows below. */
+    for (int row = iy - 2; ; row += 2) {
+        bool slant = row < y + SD_CUT;
+        if (slant) draw_clip_rect(0, row, x + w - SD_CUT + (row - y), 2);
+        else draw_clip_rect(0, row, SCREEN_W, SCREEN_H);
+        draw_art(lv, s, ix, iy, iw, ih, sx);
+        if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
+        if (!slant) break;
     }
-    if (flash && ((int)(platform_time() * 20)) % 2 == 0) draw_rect(ix, iy, iw, ih, 0xFFFFFF);
-    /* cut the art's top right corner, following the card's */
+    draw_clip_off();
+    /* cut the art's top right corner, parallel to the card's */
     for (int i = 0; i < SD_CLIP; i += 2) {
         int edge = ix + iw - SD_CLIP + i; /* where this row of art now ends */
-        draw_rect(edge, iy + i - 2, ix + iw + 2 - edge, 2, body);
+        int row = iy + i - 2, end = ix + iw + 2;
+        if (row < y + SD_CUT && end > x + w - SD_CUT + (row - y)) end = x + w - SD_CUT + (row - y);
+        draw_rect(edge, row, end - edge, 2, body);
         draw_rect(edge, iy + i, 2, 2, OUTLINE);
     }
     if (fav) icon_draw(ICON_STAR, x - 5, y + 4, 2);
@@ -1864,6 +1894,12 @@ void level_draw(Level *lv)
     manage_assets(lv);
     scenery_begin(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES);
     draw_background(lv);
+    /* On the desk, high up, the camera looks up: the room stays put and
+     * everything on the desk slides down. */
+    if (lv->kind == LEVEL_HUB) {
+        int up = HEADROOM - (int)lv->player.y;
+        draw_lift((up < 0 ? 0 : up > LIFT_MAX ? LIFT_MAX : up) & ~1);
+    }
     draw_ground_span(lv, 0, SCREEN_W);
 
     int cam = (int)lv->player.camera;
@@ -1930,6 +1966,7 @@ void level_draw(Level *lv)
             draw_folder(lv, s, s->x - cam, true, 1 - (lv->exit_t - 0.55f) / 0.45f, true);
         }
     }
+    draw_lift(0);
     draw_card(lv);
 
     draw_top_left(lv);

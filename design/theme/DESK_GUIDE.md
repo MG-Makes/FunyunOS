@@ -37,7 +37,7 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - More room between the CRT, can, chest and pile, and between cartridges and holders.
 - The truck is mirrored (cab left) so its deck is as close to the cube as the other steps are.
 - The alphabet blocks and the note's two blocks can be stood on.
-- Toys between the holders (`toys.py`): rubber duck, jack-in-the-box, rocket, yo-yo. They can be stood on. They replace the toy car.
+- No toys between the holders (taken out Dec 16). The cartridges and the monitor can be stood on; high up, the camera looks up.
 - The way back from a console world or favorites is the same cartridge or chest, with a small CRT on top.
 - Games are floating SD cards with the box art as the label, in every level.
 - A world's search button is the CRT's button with the same glow and twinkle.
@@ -62,7 +62,7 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - **Recent games** is one pile with five standing places, 32 px apart in height: a pickup truck (stand in the bed), a wooden cube with a round hole, a jar of marbles with a metal lid, a slightly crooked stack of books and a cassette, and a robot (stand on its head). Two alphabet blocks behind the right end.
 - **"My Consoles / No touching!" note** taped to two blocks (was the "Consoles" sign).
 - **Console doors are cartridges.** Width, height, shell colour, label colour and notch vary by console. The console name is on the label and the console sits on top. The whole front face swings open.
-- **Cartridge holders:** open slotted-wood shelves with a back panel and no front. Dividers come up about 1/3. Three or more holders, at most 6 consoles each. Small toys on the desk between holders.
+- **Cartridge holders:** open slotted-wood shelves with a back panel and no front. Dividers come up about 1/3. Three or more holders, at most 6 consoles each.
 - **USB pipes** stay as they are.
 - Subfolder doors inside console worlds stay as they are.
 
