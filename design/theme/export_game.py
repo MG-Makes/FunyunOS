@@ -31,7 +31,8 @@ def save(im, name, shift=0):
 
 
 def crt_picture():
-    """The monitor on its books with the empty note: the game writes on it, and twinkles."""
+    """The monitor on its books. The game draws the taped note on it (it sizes itself to
+    what's written, see draw_note in src/desk.c), and twinkles."""
     im, d = canvas()
     crt.twinkle = lambda *a: None
     two = [((90, 140, 220), 0, 16), ((236, 110, 90), 6, 14)]
@@ -44,9 +45,6 @@ def crt_picture():
     layer = Image.new("RGBA", (lw, 7))
     crt.text(ImageDraw.Draw(layer), 0, 0, label, (150, 138, 112, 255))
     im.alpha_composite(layer, ((x0 + margin + x1) // 2 - lw // 2, base - 28))
-    sheet = Image.new("RGBA", (180, 82))
-    crt.note2(ImageDraw.Draw(sheet), 12, 12, ink=False)
-    im.alpha_composite(sheet.rotate(crt.NOTE_ANGLE, resample=Image.NEAREST, center=(12, 12)), (x1 - 72 - 12, top + 9 - 12))
     print("note sheet at half px", x1 - 72 - margin, top + 9, "; button at", x1 - 24 - margin)
     save(im, "crt", -margin)
 
@@ -78,10 +76,11 @@ def main():
         l, r, edge = P[fn](im, d, x)
         stands.append((l + r) // 2)
         x = edge + 4
-    # A sticks out to the right of the robot, with B on top and to the left: two steps up
-    P["abc"](im, d, x + 56, GROUND, "A", (240, 96, 84), (190, 64, 60), (255, 246, 220))
-    P["abc"](im, d, x + 42, GROUND - 27, "B", (90, 150, 220), (60, 100, 170), (255, 220, 100))
-    print("blocks A at game px", (x + 56) * 2, "- B at", (x + 42) * 2)
+    # C and A side by side to the right of the robot, with B resting across both
+    P["abc"](im, d, x + 46, GROUND, "C", (110, 180, 100), (74, 130, 72), (255, 246, 220))
+    P["abc"](im, d, x + 74, GROUND, "A", (240, 96, 84), (190, 64, 60), (255, 246, 220))
+    P["abc"](im, d, x + 60, GROUND - 27, "B", (90, 150, 220), (60, 100, 170), (255, 220, 100))
+    print("blocks C at game px", (x + 46) * 2, "- A at", (x + 74) * 2, "- B at", (x + 60) * 2)
     l, r, edge = P["robot"](im, d, x + 2)
     stands.append((l + r) // 2)
     print("pile stands at game px", [s * 2 for s in stands])

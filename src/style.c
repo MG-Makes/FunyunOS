@@ -270,6 +270,16 @@ static const Icon ICONS[] = {
                     0xE0523E, CREAM, 0x8A5A2E, 0, 0},
 };
 
+int icon_width(IconId id, int scale)
+{
+    int w = 0;
+    for (int r = 0; r < 10 && ICONS[id].rows[r]; r++) {
+        int n = (int)strlen(ICONS[id].rows[r]);
+        if (n > w) w = n;
+    }
+    return w * scale;
+}
+
 int icon_draw(IconId id, int x, int cy, int scale)
 {
     const Icon *ic = &ICONS[id];

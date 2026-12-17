@@ -64,8 +64,8 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - **CRT monitor** starts off the left edge, about 2/3 visible. A paper note is taped to its top right with one piece of tape in the middle. It says CHORES, crossed out, then the numbers the old sign showed. It replaces the sign.
 - **Search** is the CRT's power button, low on the bezel. Jump into it. The search screen opens as if the CRT were booting.
 - **PC Cola can** right next to the CRT, with the die block floating above it. It squishes a little when you land.
-- **Favorites** is a treasure chest with a star. It opens and you hop in the same way as a cartridge.
-- **Recent games** is one pile with five standing places, 32 px apart in height: a pickup truck (stand in the bed), a wooden cube with a round hole, a jar of marbles with a metal lid, a slightly crooked stack of books and a cassette, and a robot (stand on its head). Two alphabet blocks behind the right end.
+- **Favorites** is a treasure chest with a star, square like a trunk: a flat rectangular lid (also when open, never domed), boards running level and metal straps up both sides. It opens and you hop in the same way as a cartridge.
+- **Recent games** is one pile with five standing places, 32 px apart in height: a pickup truck (stand in the bed), a wooden cube with a round hole, a jar of marbles with a metal lid, a slightly crooked stack of books and a cassette, and a robot (stand on its head). Three alphabet blocks behind the right end: C and A on the desk with B resting across them.
 - **"My Consoles / No touching!" note** taped to two blocks (was the "Consoles" sign).
 - **Console doors are cartridges.** Width, height, shell colour, label colour and notch vary by console. The console name is on the label and the console sits on top. The whole front face swings open.
 - **Cartridge holders:** open slotted-wood shelves with a back panel and no front. Dividers come up about 1/3. Three or more holders, at most 6 consoles each.

@@ -192,8 +192,8 @@ static void fill_stats(Sign *s, const Library *lib, int games, int consoles, int
     if (!lib->has_play_data || played == 0) return;
     fmt_count(played, a, sizeof a);
     int pct = games > 0 ? (played * 100 + games / 2) / games : 0;
-    if (pct == 0) snprintf(b, sizeof b, "<1%%");
-    else snprintf(b, sizeof b, "%d%%", pct);
+    if (pct == 0) snprintf(b, sizeof b, "(<1%%)");
+    else snprintf(b, sizeof b, "(%d%%)", pct);
     add_stat(s, ICON_PLAYED, a, b);
     fmt_time(secs, a, sizeof a);
     add_stat(s, ICON_TIME, a, NULL);
@@ -1139,7 +1139,12 @@ static void draw_die(const Level *lv, int index, int sx, bool lit)
         draw_rect(px, py + 2, 8, 4, OUTLINE);
     }
     /* on the desk the label would cover the CRT's note: only when you're at it */
-    if (lv->kind != LEVEL_HUB || lit || rolling) plate("Random", FONT_SMALL, sx, y - 30, lit || rolling);
+    if (lv->kind != LEVEL_HUB || lit || rolling) {
+        /* plain outlined text, like the names over the SD cards */
+        Text *t = text_render("Random", FONT_SMALL, CREAM);
+        if (t) draw_text(t, sx - text_w(t) / 2, y - 28);
+        text_free(t);
+    }
 }
 
 /* ---- drawing: folders ------------------------------------------------------

@@ -80,7 +80,7 @@ def note(d, x0, y0):
             d.line([(ix + 3, yy + 2), (ix + 3, yy + 4), (ix + 5, yy + 4)], fill=PENCIL)
         text(d, ix + 10, yy + 1, s, PENCIL)
     # tape: a see-through strip across the top middle, a little tilted
-    tx = x0 + 58
+    tx = x0 + w // 2
     d.polygon([(tx - 9, y0 - 4), (tx + 9, y0 - 3), (tx + 9, y0 + 4), (tx - 9, y0 + 3)], fill=TAPE)
     d.line([(tx - 9, y0 - 4), (tx - 9, y0 + 3)], fill=shade(TAPE, -40))
     d.line([(tx + 9, y0 - 3), (tx + 9, y0 + 4)], fill=shade(TAPE, -40))
@@ -243,7 +243,7 @@ def note2(d, x0, y0, most="Pocket Racer DX", paper=True, ink=True, lift=lambda x
     stats two to a row with the sign's icons, then the most played game with the trophy.
     paper: the sheet and its lines. ink: writing, icons and tape, each moved up by lift(x)
     so it follows a turned sheet while its own pixels stay straight."""
-    w, h = 148, 57
+    w, h = 116, 57
     if paper:
         d.rectangle([x0, y0, x0 + w, y0 + h], fill=PAPER, outline=OUT)
         d.line([(x0 + 1, y0 + h - 1), (x0 + w - 1, y0 + h - 1)], fill=shade(PAPER, -18))
@@ -257,7 +257,7 @@ def note2(d, x0, y0, most="Pocket Racer DX", paper=True, ink=True, lift=lambda x
     ex = text(d, x0 + 13, y, "CHORES", PENCIL)
     d.line([(x0 + 12, y + 3), (ex, y + 2)], fill=RED)
     d.line([(x0 + 12, y + 4), (ex, y + 3)], fill=RED)
-    gx = x0 + 13 + 35 + 6
+    gx = x0 + w // 2 + 14
     gy = y0 + 4 + L(gx + 14)
     text(d, gx, gy, "GOALS", RED)
     d.line([(gx, gy + 8), (gx + 28, gy + 8)], fill=RED)
@@ -272,7 +272,7 @@ def note2(d, x0, y0, most="Pocket Racer DX", paper=True, ink=True, lift=lambda x
     cy = y0 + 47 + L(x0 + 40)
     iw = icon(d, "trophy", x0 + 14, cy)
     text(d, x0 + 14 + iw + 3, cy - 3, most, PENCIL)
-    tx = x0 + 58
+    tx = x0 + w // 2
     ty = y0 + L(tx)
     d.rectangle([tx - 10, ty - 3, tx + 10, ty + 4], fill=TAPE)
     d.line([(tx - 10, ty - 3), (tx - 10, ty + 4)], fill=shade(TAPE, -40))
@@ -287,7 +287,7 @@ def note_tilted(im, x0, y0):
     with the sheet. (x0, y0) is where the sheet's top-left corner lands."""
     import math
     M = 12
-    tmp = Image.new("RGBA", (148 + 2 * M + 1, 57 + 2 * M + 1))
+    tmp = Image.new("RGBA", (116 + 2 * M + 1, 57 + 2 * M + 1))
     note2(ImageDraw.Draw(tmp), M, M, ink=False)
     rot = tmp.rotate(NOTE_ANGLE, resample=Image.NEAREST, center=(M, M))
     im.alpha_composite(rot, (x0 - M, y0 - M))

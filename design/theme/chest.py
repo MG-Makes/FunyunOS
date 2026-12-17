@@ -118,7 +118,7 @@ def chest_b(im, d, x0, open_):
     return x0 + w // 2
 
 
-# ---------- C: small and tall, domed lid with a star stud, iron corners ----------
+# ---------- C: a square trunk: flat rectangular lid, level boards, iron up both sides ----------
 def chest_c(im, d, x0, open_, k=1.0):
     """k scales everything but the 1 px outlines (the desk uses 1.5)."""
     S = lambda v: round(v * k)
@@ -126,20 +126,29 @@ def chest_c(im, d, x0, open_, k=1.0):
     wood = (204, 150, 92)
     iron = (110, 110, 130)
     top = GROUND - body
-    if open_:
-        d.polygon([(x0 + 2, top), (x0 + 2, top - S(28)), (x0 + w - 2, top - S(28)), (x0 + w - 2, top)], fill=shade(wood, -45), outline=OUT)
+    side = S(5)
+
+    def straps(y0, y1):
+        for sx in (x0, x0 + w - side):
+            d.rectangle([sx, y0, sx + side, y1], fill=iron, outline=OUT)
+            d.line([sx + 1, y0 + 1, sx + 1, y1 - 1], fill=shade(iron, 40))
+            for ry in (y0 + S(3), y1 - S(3)):
+                d.point([sx + side // 2 + 1, ry], fill=shade(iron, 70))
+
+    if open_:  # the lid swung back: a rectangle, seen from inside
+        planks(d, x0, top - S(28), x0 + w, top, shade(wood, -45), S(7))
+        straps(top - S(28), top)
         d.rectangle([x0 + 1, top - S(3), x0 + w - 1, top + S(2)], fill=INSIDE, outline=OUT)
-        glow_inside(d, x0, x0 + w, top - S(2), k)
+        for i, c in enumerate(GLOW):  # flat bands of light coming out of the mouth
+            d.rectangle([x0 + side + 3 + i * 5, top - S(10 - i * 4), x0 + w - side - 3 - i * 5, top - S(3)], fill=c)
+        for sx, sy in ((x0 + S(14), top - S(16)), (x0 + w - S(16), top - S(13)), (x0 + w // 2, top - S(21))):
+            d.line([sx - 2, sy, sx + 2, sy], fill=(255, 250, 220)); d.line([sx, sy - 2, sx, sy + 2], fill=(255, 250, 220))
     planks(d, x0, top, x0 + w, GROUND, wood, S(7))
-    c = S(7)
-    for cx, cy in ((x0, top), (x0 + w - c, top), (x0, GROUND - c), (x0 + w - c, GROUND - c)):
-        d.rectangle([cx, cy, cx + c, cy + c], fill=iron, outline=OUT)
-        d.point([cx + c // 2, cy + c // 2], fill=shade(iron, 60))
+    straps(top, GROUND)
     if not open_:
-        d.chord([x0, top - S(18), x0 + w, top + S(18)], 180, 360, fill=wood, outline=OUT)
-        d.line([x0, top, x0 + w, top], fill=OUT)
-        d.arc([x0 + 3, top - S(15), x0 + w - 3, top + S(15)], 200, 250, fill=shade(wood, 30))
-        star(d, x0 + w // 2, top - S(8), S(7), GOLD)
+        planks(d, x0, top - S(18), x0 + w, top, wood, S(7))
+        straps(top - S(18), top)
+        star(d, x0 + w // 2, top - S(9), S(7), GOLD)
     d.rounded_rectangle([x0 + w // 2 - S(6), top + S(4), x0 + w // 2 + S(6), top + S(16)], 2, fill=iron, outline=OUT)
     d.rectangle([x0 + w // 2 - S(1), top + S(9), x0 + w // 2 + (1 if k > 1 else 0), top + S(12)], fill=OUT)
     return x0 + w // 2

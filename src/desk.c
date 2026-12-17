@@ -422,22 +422,71 @@ void desk_top(const Level *lv, int x0, int x1)
 #define NOTE_Y 21
 #define PENCIL 0x464060
 #define NOTE_RED 0xE04640
+#define NOTE_EDGE 0x4A3048 /* the art's outline colour */
+#define NOTE_H 57
 
 /* The sheet is turned 1.5 degrees: the writing stays straight and steps up with it. */
 static int up(int dx) { return (int)lroundf(dx * 0.0262f); }
+
+/* How far write() moves for a string. */
+static int written(const char *s) { return *s ? font_width(s) + 1 : 0; }
+
+/* The lined sheet, column by column so it leans with up(). */
+static void note_paper(int x0, int y0, int w)
+{
+    for (int x = x0; x <= x0 + w; x++) {
+        int top = y0 - up(x - x0), bottom = top + NOTE_H;
+        if (x == x0 || x == x0 + w) { R(x, top, x, bottom, NOTE_EDGE); continue; }
+        R(x, top, x, bottom, 0xFFFAE8);
+        R(x, bottom - 1, x, bottom - 1, 0xEDE8D6);
+        for (int k = 0; k < 4 && x > x0 + 1 && x < x0 + w - 1; k++)
+            R(x, top + 15 + k * 12, x, top + 15 + k * 12, 0xBED6EC);
+        if (x == x0 + 10) R(x, top + 1, x, bottom - 1, 0xF4AAAA); /* margin */
+        R(x, top, x, top, NOTE_EDGE);
+        R(x, bottom, x, bottom, NOTE_EDGE);
+    }
+}
+
+/* One stat: icon, gap, number, and the smaller note after it. */
+static int stat_width(const Sign *s, int i)
+{
+    int w = icon_width((IconId)s->stats[i].icon, 2) / 2 + 3 + written(s->stats[i].text);
+    if (s->stats[i].extra[0]) w += 2 + written(s->stats[i].extra);
+    return w;
+}
 
 static void draw_note(const Sign *s)
 {
     load();
     int x0 = NOTE_X, y0 = NOTE_Y;
     int y = y0 + 6 - up(30);
-    /* "MATT'S CHORES": only CHORES is crossed out. GOALS follows it in red.
-     * The sheet is wide enough for 8 of the widest letters. */
     char mine[24] = "";
     if (owner[0]) {
         snprintf(mine, sizeof mine, "%s'S ", owner);
         for (char *c = mine; *c; c++) *c = (char)toupper((unsigned char)*c);
     }
+    char name[18] = "";
+    if (s && s->most[0]) {
+        if (strlen(s->most) > 15) snprintf(name, sizeof name, "%.13s..", s->most);
+        else snprintf(name, sizeof name, "%s", s->most);
+    }
+
+    /* the sheet is as wide as the widest thing on it */
+    int left = 0, right = 0; /* the two columns of stats */
+    for (int i = 0; s && i < s->stat_count; i++) {
+        int *col = i % 2 ? &right : &left;
+        if (stat_width(s, i) > *col) *col = stat_width(s, i);
+    }
+    int col2 = 14 + left + 6;
+    int end = 13 + written(mine) + written("CHORES") + 6 + written("GOALS");
+    if (right && col2 + right > end) end = col2 + right;
+    if (14 + left > end) end = 14 + left;
+    if (name[0] && 14 + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name) > end)
+        end = 14 + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name);
+    int w = end + 4;
+    note_paper(x0, y0, w);
+
+    /* "MATT'S CHORES": only CHORES is crossed out. GOALS follows it in red. */
     int cx0 = write(x0 + 13, y, mine, PENCIL);
     int ex = write(cx0, y, "CHORES", PENCIL);
     R(cx0 - 1, y + 3, ex, y + 4, NOTE_RED);
@@ -445,21 +494,20 @@ static void draw_note(const Sign *s)
     write(gx, gy, "GOALS", NOTE_RED);
     R(gx, gy + 8, gx + 28, gy + 8, NOTE_RED);
     for (int i = 0; s && i < s->stat_count; i++) {
-        int cx = x0 + 14 + (i % 2) * 50;
+        int cx = x0 + (i % 2 ? col2 : 14);
         int cy = y0 + 22 + (i / 2) * 12 - up(cx + 20 - x0);
-        int w = icon_draw((IconId)s->stats[i].icon, cx * 2 - cam, cy * 2, 2) / 2;
-        int tx = write(cx + w + 3, cy - 3, s->stats[i].text, PENCIL);
+        int iw = icon_draw((IconId)s->stats[i].icon, cx * 2 - cam, cy * 2, 2) / 2;
+        int tx = write(cx + iw + 3, cy - 3, s->stats[i].text, PENCIL);
         if (s->stats[i].extra[0]) write(tx + 2, cy - 3, s->stats[i].extra, 0x968CAA);
     }
-    if (s && s->most[0]) {
+    if (name[0]) {
         int cy = y0 + 47 - up(40);
-        int w = icon_draw(ICON_TROPHY, (x0 + 14) * 2 - cam, cy * 2, 2) / 2;
-        char name[18];
-        if (strlen(s->most) > 15) snprintf(name, sizeof name, "%.13s..", s->most);
-        else snprintf(name, sizeof name, "%s", s->most);
-        write(x0 + 14 + w + 3, cy - 3, name, PENCIL);
+        int iw = icon_draw(ICON_TROPHY, (x0 + 14) * 2 - cam, cy * 2, 2) / 2;
+        write(x0 + 14 + iw + 3, cy - 3, name, PENCIL);
     }
-    int tx = x0 + 58, ty = y0 - up(58);
+    /* taped in the middle, or left of GOALS where that would cover it */
+    int mid = w / 2 < gx - x0 - 13 ? w / 2 : gx - x0 - 13;
+    int tx = x0 + mid, ty = y0 - up(mid);
     R(tx - 10, ty - 3, tx + 10, ty + 4, 0xFAECAA);
     R(tx - 10, ty - 3, tx - 10, ty + 4, 0xD2C482);
     R(tx + 10, ty - 3, tx + 10, ty + 4, 0xD2C482);
@@ -504,7 +552,7 @@ void desk_things(const Level *lv)
     bool entering = lv->exit_t >= 0;
 
     put(P_CRT, -134 - cam, 24);
-    if (cam < 400) {
+    if (cam < 480) {
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
         twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     }
@@ -528,11 +576,11 @@ void desk_things(const Level *lv)
 int desk_extras(DeskPlatform *out, int max)
 {
     /* the books under the monitor, the alphabet blocks behind the robot (B,
-     * then A), and the note's two blocks */
+     * then C and A under it), and the note's two blocks */
     static const DeskPlatform fixed[] = {
         {30, 268, GROUND_Y - 60},
-        {DESK_PILE_X + 610, DESK_PILE_X + 668, GROUND_Y - 108},
-        {DESK_PILE_X + 636, DESK_PILE_X + 700, GROUND_Y - 56},
+        {DESK_PILE_X + 646, DESK_PILE_X + 704, GROUND_Y - 108}, /* B */
+        {DESK_PILE_X + 616, DESK_PILE_X + 736, GROUND_Y - 56},  /* C and A */
         {DESK_NOTE_X, DESK_NOTE_X + 90, GROUND_Y - 80},
         {DESK_NOTE_X + 90, DESK_NOTE_X + 208, GROUND_Y - 92},
     };
