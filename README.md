@@ -84,7 +84,7 @@ Copy your songs into `App/FunyunOS/music/` on the SD card. FunyunOS reads that f
 
 - It plays `.ogg` (Ogg Vorbis) and `.xm` (tracker) files. Mono or stereo and any normal sample rate work. The file name must end in lowercase `.ogg` or `.xm` and be shorter than 64 characters.
 - The name shown when you press Y comes from the file name: `my_cool_song.ogg` shows as "My Cool Song".
-- Songs are in alphabetical order, with "Napping on a Cloud" first if it is there. Y goes to the next song, then to music off after the last one.
+- The included songs play in a set order (Napping on a Cloud, Baby Bear, Magic Crystal, Sippy Pop, Strap Yourselves In, Escalate, Two Left Socks, Along the Way, Heckin' Crows, Headscratcher). Your own songs come after them in alphabetical order. Y goes to the next song, then to music off after the last one.
 - The limit is 32 songs.
 - MP3 and WAV files are ignored. Convert them to Ogg first, for example with ffmpeg: `ffmpeg -i song.mp3 -ac 1 -ar 22050 -c:a libvorbis -q:a 1 song.ogg`. Mono at 22 kHz keeps the file small.
 - Loudness is not adjusted. The included songs were set to the same level by hand, so a loud file will play louder than they do.

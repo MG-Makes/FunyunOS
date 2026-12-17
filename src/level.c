@@ -1620,7 +1620,7 @@ static void card_open_door(Level *lv, int spot)
         card_line(lv, 7, ICON_CONSOLES, buf, CREAM);
     } else if (is_favorites(lv, s)) {
         lv->card_pic = PIC_STAR;
-        kicker = "Your";
+        kicker = "My";
         name = "Favorites";
         for (int i = 0; i < lib->favorite_count; i++)
             if (lib->favorites[i].console >= 0) add_game(&t, lib, lib->favorites[i].console, lib->favorites[i].game);
@@ -1880,10 +1880,10 @@ static float hints_drop(const Level *lv)
 static void draw_hints(const Level *lv)
 {
     hint_bar_drop(hints_drop(lv));
-    const char *hub[] = {"A", "Jump", "Y", "Track", "UP", "In", "L2/R2", "Console", "SELECT", "Search", NULL};
-    const char *sections[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "L1/R1", "Section", "B", "Back", NULL};
-    const char *entrance[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", NULL};
-    const char *small[] = {"A", "Jump", "UP", "Play", "B", "Back", "L2/R2", "Consoles", NULL};
+    const char *hub[] = {"Y", "Track", "B", "Back", "UP", "In", "L2/R2", "Console", "SEL", "Search", "MENU", "Exit", NULL};
+    const char *sections[] = {"UP", "Play", "DOWN", "Pipe", "L1/R1", "Section", "B", "Back", "MENU", "Exit", NULL};
+    const char *entrance[] = {"UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", "MENU", "Exit", NULL};
+    const char *small[] = {"UP", "Play", "B", "Back", "L2/R2", "Consoles", "MENU", "Exit", NULL};
     if (lv->kind == LEVEL_HUB) hint_bar(hub);
     else if (section_at(lv, lv->player.x) >= 0) hint_bar(sections);
     else if (lv->section_count) hint_bar(entrance);

@@ -458,9 +458,25 @@ static void make_title(const char *file, char *out, size_t size)
     }
 }
 
+/* The included songs play in this order; any songs you add come after them,
+ * alphabetically. */
+static const char *const ORDER[] = {
+    "napping_on_a_cloud.xm", "baby_bear.ogg", "magic_crystal.ogg", "sippy_pop.ogg",
+    "strap_yourselves_in.ogg", "escalate.ogg", "two_left_socks.ogg", "along_the_way.ogg",
+    "heckin_crows.ogg", "headscratcher.ogg",
+};
+
+static int rank_of(const char *file)
+{
+    for (size_t i = 0; i < sizeof ORDER / sizeof ORDER[0]; i++)
+        if (!strcmp(file, ORDER[i])) return (int)i;
+    return (int)(sizeof ORDER / sizeof ORDER[0]);
+}
+
 static int by_file(const void *a, const void *b)
 {
-    return strcmp(((const char *)a), ((const char *)b));
+    int ra = rank_of((const char *)a), rb = rank_of((const char *)b);
+    return ra != rb ? ra - rb : strcmp((const char *)a, (const char *)b);
 }
 
 int music_scan(const char *dir)
@@ -481,13 +497,6 @@ int music_scan(const char *dir)
     }
     closedir(d);
     qsort(names, (size_t)n, sizeof names[0], by_file);
-    for (int i = 1; i < n; i++) { /* "Napping on a Cloud" goes first, the rest stay in order */
-        if (strcmp(names[i], "napping_on_a_cloud.xm")) continue;
-        char keep[64];
-        snprintf(keep, sizeof keep, "%s", names[i]);
-        memmove(names[1], names[0], sizeof names[0] * (size_t)i);
-        snprintf(names[0], sizeof names[0], "%s", keep);
-    }
     for (int i = 0; i < n; i++) {
         snprintf(songs[i].file, sizeof songs[i].file, "%s", names[i]);
         snprintf(songs[i].path, sizeof songs[i].path, "%s/%s", dir, names[i]);

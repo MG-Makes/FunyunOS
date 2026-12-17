@@ -166,12 +166,25 @@ void hint_bar(const char *const *pairs)
     if (y >= SCREEN_H) return;
     draw_rect(0, y, SCREEN_W, 30, PANEL);
     draw_rect(0, y, SCREEN_W, 2, OUTLINE);
+    /* the gap between pairs shrinks (down to 4 px) until everything fits */
+    int total = 10, n = 0;
+    for (int i = 0; pairs[i] && pairs[i + 1]; i += 2, n++) {
+        const char *b = pairs[i];
+        bool pad = !strcmp(b, "UP") || !strcmp(b, "DOWN") || strlen(b) == 1;
+        Text *tb = text_render(b, FONT_SMALL, CREAM), *tl = text_render(pairs[i + 1], FONT_SMALL, CREAM);
+        total += (pad ? 22 : text_w(tb) + 10) + 4 + text_w(tl);
+        text_free(tb);
+        text_free(tl);
+    }
+    int gap = n > 0 ? (SCREEN_W - 10 - total) / n : 14;
+    if (gap > 14) gap = 14;
+    if (gap < 4) gap = 4;
     int x = 10;
     for (int i = 0; pairs[i] && pairs[i + 1]; i += 2) {
         x += button_icon(pairs[i], x, y + 16) + 4;
         Text *t = text_render(pairs[i + 1], FONT_SMALL, CREAM);
         draw_text(t, x, y + 16 - text_h(t) / 2 + 2);
-        x += text_w(t) + 14;
+        x += text_w(t) + gap;
         text_free(t);
     }
 }
