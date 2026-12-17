@@ -14,9 +14,9 @@
 #define DESK_CAN_X       436
 #define DESK_CAN_TOP     (GROUND_Y - 128)
 #define DESK_DIE_ABOVE    96  /* the die's bottom, above the can's top */
-#define DESK_CHEST_X     724  /* the chest is 176 px wide; the Faves sign stands left of it */
+#define DESK_CHEST_X     644  /* the chest is 176 px wide */
 #define DESK_CHEST_MOUTH (GROUND_Y - 96)
-#define DESK_PILE_X      892  /* the left end of the recent games pile */
+#define DESK_PILE_X      812  /* the left end of the recent games pile */
 #define DESK_NOTE_X     (DESK_PILE_X + 784) /* and of the two blocks with the "My Consoles" note */
 #define DESK_STANDS        5  /* places to stand on the recent games pile */
 #define DESK_EXTRAS_MAX   24  /* room for the block platforms */

@@ -56,8 +56,8 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 ## Changes after playing it (Dec 17)
 
 - The chest is 1.5x bigger (176 px wide closed). `chest.py` takes a scale `k` and `export_game.py` uses 1.5; the mouth you drop into is now `GROUND_Y - 96`.
-- A wooden "Faves" sign on a post stands to the left of the chest, and a "Recents" plate is on the side of the truck's bed (`signpost` and `desk_things` in `desk.c`).
-- More room: about 50 px from the can to the sign, 30 px from the sign to the chest, 80 px from the chest to the truck. Everything to the right moved 172 px (pile, note and the cartridge holders); the stands and the note are now written relative to `DESK_PILE_X`.
+- A note on the same lined paper as the "My Consoles" note (blue lines, red margin line, pencil, one piece of tape, sheet turned 1.5 degrees) says "Faves" on the chest (between the iron corners, over the left edge of the lock) and "Recents" taped half way down the left side of the wooden cube with the hole, mostly on the cube with its left end over the back of the truck; one line tall, trimmed on the right. Pictures `faves.png` and `recents.png`, made by `small_note` in `collection.py`. Rejected: a wooden sign on a post beside the chest, a wooden plate on the truck, and a plain yellow sticky note.
+- More room: about 80 px from the can to the chest and from the chest to the truck. Everything to the right moved 92 px (pile, note and the cartridge holders); the stands and the note are now written relative to `DESK_PILE_X`.
 
 ## Things on the desk, left to right
 

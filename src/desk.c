@@ -31,7 +31,7 @@ Color desk_stand_color(int x)
  * In half-size pixels, like the art scripts: double them for the screen. */
 #define MAX_CARTS 128
 #define PER_HOLDER 6
-#define FIRST_CART 990
+#define FIRST_CART 950
 #define CART_GAP 28   /* between cartridges, with a divider in the middle */
 #define HOLDER_GAP 24 /* between holders */
 #define SHELF_Y 194   /* the top of the holder's floor board */
@@ -256,7 +256,7 @@ static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int fi
 /* The props (from P_BAG) are in the order a longer hub adds them. */
 enum {
     P_SKY, P_NEAR, P_WINDOW1, P_POSTER, P_WINDOW2,
-    P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PILE, P_NOTE,
+    P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PILE, P_NOTE, P_FAVES, P_RECENTS,
     P_SEARCH,
     P_BAG, P_HOMEWORK, P_MITT, P_CASSETTE, P_DINO, P_CARS, P_COMICS, P_GLOBE, P_LAMP, P_BOOKS, P_CLOCK,
     P_COUNT
@@ -264,7 +264,7 @@ enum {
 
 static const char *const FILES[P_COUNT] = {
     "sky", "near", "window_plant", "poster_space", "window",
-    "crt", "can", "chest", "chest_open", "pile", "consoles",
+    "crt", "can", "chest", "chest_open", "pile", "consoles", "faves", "recents",
     "search",
     "bag", "homework", "mitt", "cassette", "dino", "cars", "comics", "globe", "lamp", "books", "clock",
 };
@@ -426,22 +426,16 @@ static void twinkle(int cx, int cy, const int sparks[4][3])
     }
 }
 
-/* The chest, standing on the desk with its middle at x. All the pictures end
- * at the ground, so the top follows from their height. */
+/* The chest, standing on the desk with its middle at x, with its note. All
+ * the pictures end at the ground, so the top follows from their height. */
 #define CHEST_HALF_W 88
 static void put_chest(int x, bool open)
 {
     const Image *im = pic[open ? P_CHEST_OPEN : P_CHEST];
     if (im) draw_image(im, x - image_w(im) / 2 - cam, GROUND_Y + 2 - image_h(im));
-}
-
-/* A wooden sign on a post, standing on the desk with its middle at x. */
-static void signpost(int x, const char *label)
-{
-    int sx = x - cam;
-    draw_rect(sx - 6, GROUND_Y - 62, 12, 62, OUTLINE);
-    draw_rect(sx - 4, GROUND_Y - 62, 8, 62, WOOD_DARK);
-    plate(label, FONT_SMALL, sx, GROUND_Y - 84, false);
+    /* a note between the iron corners, over the left edge of the lock. The
+     * picture starts 10 px above the paper (the tape), see export_game.py. */
+    put(P_FAVES, x - CHEST_HALF_W + 6 - cam, 326);
 }
 
 void desk_things(const Level *lv)
@@ -464,9 +458,8 @@ void desk_things(const Level *lv)
     bool open = at && at->kind == SPOT_DOOR && at->console < 0;
     put_chest(DESK_CHEST_X, open);
     if (!open) twinkle(DESK_CHEST_X / 2, 164, CHEST_SPARKS);
-    signpost(DESK_CHEST_X - CHEST_HALF_W - 30 - 38, "Faves");
     put(P_PILE, DESK_PILE_X - cam, 204);
-    plate("Recents", FONT_SMALL, DESK_PILE_X + 112 - cam, 354, false); /* on the truck's side */
+    put(P_RECENTS, DESK_PILE_X + 134 - cam, 364); /* taped half way down the cube's left side, mostly on the cube, its left end over the back of the truck */
     put(P_NOTE, DESK_NOTE_X - cam, 312);
 
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;

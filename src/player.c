@@ -141,7 +141,8 @@ static void land(Player *p, float impact)
     p->stretch = -0.12f - impact * 0.25f;
     p->stretch_v = 0;
     p->land_t = impact > 0.15f ? 0.22f : 0;
-    if (impact > 0.15f) sound_play(SND_LAND);
+    if (impact > 0.15f && p->land_cue <= 0) sound_play(SND_LAND); /* unless it already played early */
+    p->land_cue = 0;
     if (impact > 0.3f) {
         puff(p, p->x - 10, p->y - 4, 6 + impact * 4, -60);
         puff(p, p->x + 10, p->y - 4, 6 + impact * 4, 60);
@@ -450,6 +451,7 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
 
     if (!p->on_ground) {
         float prev = p->y;
+        if (p->land_cue > 0) p->land_cue -= dt;
         p->vy += GRAVITY * dt;
         if (p->vy > MAX_FALL) p->vy = MAX_FALL;
         p->y += p->vy * dt;
@@ -457,6 +459,18 @@ void player_update(Player *p, const Input *in, float dt, const Stop *stops, int 
             float impact = p->vy / MAX_FALL;
             p->vy = 0;
             land(p, impact);
+        } else if (p->vy > 0 && p->land_cue <= 0) {
+            /* Sound takes a moment to reach the ears, so if he'll touch down
+             * within LAND_SOUND_LEAD, play the landing sound now. */
+            Player ahead = *p;
+            float vy = p->vy + GRAVITY * LAND_SOUND_LEAD;
+            if (vy > MAX_FALL) vy = MAX_FALL;
+            ahead.x += p->vx * LAND_SOUND_LEAD;
+            ahead.y += (p->vy + vy) * 0.5f * LAND_SOUND_LEAD;
+            if (vy / MAX_FALL > 0.15f && fall_onto(&ahead, p->y, plats, plat_count)) {
+                sound_play(SND_LAND);
+                p->land_cue = 2 * LAND_SOUND_LEAD;
+            }
         }
     }
 

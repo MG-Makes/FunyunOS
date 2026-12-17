@@ -27,6 +27,7 @@
 #define JUMP_SPEED        700.0f
 #define JUMP_CUT            0.45f /* letting go of jump early keeps this much of the upward speed */
 #define MAX_FALL         1100.0f
+#define LAND_SOUND_LEAD     0.05f /* the landing sound starts this long before he touches down, so it meets the eye */
 #define DOUBLE_JUMP         0.85f /* the second jump's speed, compared with the first */
 
 /* Camera */

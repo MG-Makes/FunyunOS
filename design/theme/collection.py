@@ -53,6 +53,33 @@ def note(im, x0, y0, angle=ANGLE):
     sheet(ImageDraw.Draw(im), x0, y0, paper=False, lift=lambda dx: round(dx * t))
 
 
+def small_sheet(d, x0, y0, w, h, word, paper=True, lift=lambda dx: 0, text_y=6, line_y=14, tape_top=5):
+    """A short note with one word on it: the same paper, blue lines, red margin line,
+    pencil and tape as the "My Consoles" note."""
+    if paper:
+        d.rectangle([x0, y0, x0 + w, y0 + h], fill=PAPER, outline=OUT)
+        d.line([x0 + 1, y0 + h - 1, x0 + w - 1, y0 + h - 1], fill=shade(PAPER, -18))
+        for ly in range(y0 + line_y, y0 + h - 1, 7):
+            d.line([x0 + 2, ly, x0 + w - 2, ly], fill=PAPER_LINE)
+        d.line([x0 + 4, y0 + 1, x0 + 4, y0 + h - 1], fill=(244, 170, 170))
+        return
+    L = lambda x: -lift(x - x0)
+    text(d, x0 + 7, y0 + text_y + L(x0 + w // 2), word, PENCIL)
+    tx = x0 + w // 2; ty = y0 + L(tx)
+    d.rectangle([tx - 9, ty - tape_top, tx + 9, ty + 2], fill=TAPE)
+    d.line([tx - 9, ty - tape_top, tx - 9, ty + 2], fill=shade(TAPE, -40))
+    d.line([tx + 9, ty - tape_top, tx + 9, ty + 2], fill=shade(TAPE, -40))
+
+
+def small_note(im, x0, y0, w, h, word, angle=ANGLE, **kw):
+    M = 10
+    tmp = Image.new("RGBA", (w + 2 * M + 1, h + 2 * M + 1))
+    small_sheet(ImageDraw.Draw(tmp), M, M, w, h, word, **kw)
+    im.alpha_composite(tmp.rotate(angle, resample=Image.NEAREST, center=(M, M)), (x0 - M, y0 - M))
+    t = math.tan(math.radians(angle))
+    small_sheet(ImageDraw.Draw(im), x0, y0, w, h, word, paper=False, lift=lambda dx: round(dx * t), **kw)
+
+
 def opt_a(im, d, x):
     """Two blocks side by side, note across both."""
     wood_block(d, x, GROUND, 44, 40, (214, 160, 100))

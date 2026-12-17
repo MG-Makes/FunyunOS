@@ -42,6 +42,7 @@ typedef struct {
     float skid_t;     /* seconds spent braking; 0 when not */
     float rebound_t;  /* seconds left straightening up after a skid */
     float land_t;     /* seconds left in the landing squash */
+    float land_cue;   /* seconds left since the landing sound played early; 0 = not played */
     float stretch, stretch_v; /* squash and stretch, with a little spring */
     float blink_timer;
     float idle;       /* seconds standing still, for breathing and looking around */

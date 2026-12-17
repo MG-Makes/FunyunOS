@@ -84,6 +84,11 @@ def main():
     im, d = canvas()
     collection.opt_a(im, d, note_x)
     save(im, "consoles")
+    for name, word, w, h, kw in (("faves", "Faves", 38, 22, {}), ("recents", "Recents", 47, 15, {"text_y": 4, "line_y": 12, "tape_top": 2})):
+        im, d = canvas()
+        collection.small_note(im, 100, 100, w, h, word, **kw)
+        save(im, name)  # the sheet's top-left corner is at game px 200, 200
+
     print("note blocks start at game px", note_x * 2, "; first cartridge at", (note_x + 146) * 2)
 
 
