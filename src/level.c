@@ -1880,7 +1880,7 @@ static float hints_drop(const Level *lv)
 static void draw_hints(const Level *lv)
 {
     hint_bar_drop(hints_drop(lv));
-    const char *hub[] = {"A", "Jump", "UP", "Go in", "L2/R2", "Consoles", "SELECT", "Search", NULL};
+    const char *hub[] = {"A", "Jump", "Y", "Track", "UP", "In", "L2/R2", "Console", "SELECT", "Search", NULL};
     const char *sections[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "L1/R1", "Section", "B", "Back", NULL};
     const char *entrance[] = {"A", "Jump", "UP", "Play", "DOWN", "Pipe", "B", "Back", "SELECT", "Search", NULL};
     const char *small[] = {"A", "Jump", "UP", "Play", "B", "Back", "L2/R2", "Consoles", NULL};

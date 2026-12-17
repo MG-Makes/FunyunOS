@@ -481,6 +481,13 @@ int music_scan(const char *dir)
     }
     closedir(d);
     qsort(names, (size_t)n, sizeof names[0], by_file);
+    for (int i = 1; i < n; i++) { /* "Napping on a Cloud" goes first, the rest stay in order */
+        if (strcmp(names[i], "napping_on_a_cloud.xm")) continue;
+        char keep[64];
+        snprintf(keep, sizeof keep, "%s", names[i]);
+        memmove(names[1], names[0], sizeof names[0] * (size_t)i);
+        snprintf(names[0], sizeof names[0], "%s", keep);
+    }
     for (int i = 0; i < n; i++) {
         snprintf(songs[i].file, sizeof songs[i].file, "%s", names[i]);
         snprintf(songs[i].path, sizeof songs[i].path, "%s/%s", dir, names[i]);

@@ -97,6 +97,12 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - Rejected: a maths sheet propped up, a standing mitt, a standing cassette player, a curled corner on the poster.
 - Only some of the props show in a 12-console hub. That is intended; more appear with many more consoles. The foreground covering them is fine.
 
+## Dec 17 additions
+
+- The monitor is named RetroNAV: the name is on the shell strip below the glass, centred between the vent lines and the search button, in the same 5x7 font size as the CHORES note (drawn in `crt_picture` in `export_game.py`).
+- The overworld shows no place name at the top left (`draw_top_left` skips the hub).
+- The overworld button bar reads A Jump, Y Track, Up In, L2/R2 Console, Select Search. Y changes the song (see `src/music.c` in CLAUDE.md).
+
 ## Rules and open points
 
 - Reaching a game must not be slower than the stock menu.

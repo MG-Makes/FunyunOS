@@ -240,7 +240,7 @@ static void start_music(void)
     music_select(pick);
 }
 
-/* Y: the next song, then off, then the first song again. */
+/* Y: the next song, then off after the last one, then the first again. */
 static void next_song(void)
 {
     int n = music_count();
