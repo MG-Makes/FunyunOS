@@ -5,6 +5,7 @@
 #include "desk.h"
 
 #include <math.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -253,6 +254,31 @@ static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int fi
 
 /* ---- the pictures ------------------------------------------------------- */
 
+static char owner[16]; /* from name.txt, see load_name */
+
+/* Your name on the backpack: just the letters, in the star patch's off-white,
+ * centred on the blank panel. */
+static void draw_name_tag(int cx, int cy)
+{
+    /* capitals, drawn straight from the font bitmaps with each pixel doubled
+     * sideways (double weight), no outline; each font pixel is 2x2 */
+    char up[16];
+    size_t n = strlen(owner);
+    for (size_t i = 0; i <= n; i++) up[i] = (char)toupper((unsigned char)owner[i]);
+    const int S = 2;
+    int w = 0;
+    for (const char *q = up; *q; q++) w += (font_glyph((unsigned char)*q)->w + 2) * S;
+    w -= S; /* no gap after the last letter */
+    int x = (cx - w / 2) & ~1, y = (cy - 7 * S / 2) & ~1;
+    for (const char *q = up; *q; q++) {
+        const Glyph *g = font_glyph((unsigned char)*q);
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < g->w; c++)
+                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * S, 2 * S, S, 0xFDF6E5);
+        x += (g->w + 2) * S;
+    }
+}
+
 /* The props (from P_BAG) are in the order a longer hub adds them. */
 enum {
     P_SKY, P_NEAR, P_WINDOW1, P_POSTER, P_WINDOW2,
@@ -270,11 +296,33 @@ static const char *const FILES[P_COUNT] = {
 };
 static Image *pic[P_COUNT];
 
+/* Your name, from App/FunyunOS/name.txt (first line, up to 15 characters). It
+ * goes on a label on the backpack. No file, an empty one or YOURNAME (the template in
+ * device/): no name. */
+#define NAME_FILE SDCARD "/App/FunyunOS/name.txt"
+
+static void load_name(void)
+{
+    FILE *f = fopen(NAME_FILE, "r");
+    if (!f) return;
+    if (fgets(owner, sizeof owner, f)) {
+        owner[strcspn(owner, "\r\n")] = 0;
+        for (char *c = owner; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        for (size_t n = strlen(owner); n > 0 && owner[n - 1] == ' '; n--) owner[n - 1] = 0;
+        /* the file as it ships says YOURNAME: that means no name yet */
+        char up[16] = "";
+        for (size_t i = 0; owner[i]; i++) up[i] = (char)toupper((unsigned char)owner[i]);
+        if (!strcmp(up, "YOURNAME")) owner[0] = 0;
+    }
+    fclose(f);
+}
+
 static void load(void)
 {
     static bool tried = false;
     if (tried) return;
     tried = true;
+    load_name();
     for (int i = 0; i < P_COUNT; i++) {
         char path[64];
         snprintf(path, sizeof path, "desk/%s.png", FILES[i]);
@@ -344,6 +392,7 @@ bool desk_background(const Level *lv)
         if (k < 4) {
             x = placed[k] > x ? placed[k] : x;
             put(i, at + placed[k], GROUND_Y - image_h(pic[i]) + 2);
+            if (i == P_BAG && owner[0]) draw_name_tag(at + placed[k] + 142, GROUND_Y - image_h(pic[i]) + 2 + 154);
             if (placed[k] + image_w(pic[i]) > x) x = placed[k] + image_w(pic[i]);
             continue;
         }
@@ -379,11 +428,20 @@ static int up(int dx) { return (int)lroundf(dx * 0.0262f); }
 
 static void draw_note(const Sign *s)
 {
+    load();
     int x0 = NOTE_X, y0 = NOTE_Y;
     int y = y0 + 6 - up(30);
-    int ex = write(x0 + 13, y, "CHORES", PENCIL);
-    R(x0 + 12, y + 3, ex, y + 4, NOTE_RED);
-    int gx = x0 + 72, gy = y0 + 4 - up(86);
+    /* "MATT'S CHORES": only CHORES is crossed out. GOALS follows it in red.
+     * The sheet is wide enough for 8 of the widest letters. */
+    char mine[24] = "";
+    if (owner[0]) {
+        snprintf(mine, sizeof mine, "%s'S ", owner);
+        for (char *c = mine; *c; c++) *c = (char)toupper((unsigned char)*c);
+    }
+    int cx0 = write(x0 + 13, y, mine, PENCIL);
+    int ex = write(cx0, y, "CHORES", PENCIL);
+    R(cx0 - 1, y + 3, ex, y + 4, NOTE_RED);
+    int gx = ex + 6, gy = y0 + 4 - up(gx - x0 + 14);
     write(gx, gy, "GOALS", NOTE_RED);
     R(gx, gy + 8, gx + 28, gy + 8, NOTE_RED);
     for (int i = 0; s && i < s->stat_count; i++) {

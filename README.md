@@ -30,6 +30,8 @@ Back up your SD card before you try it.
 - Search drops you in front of the game you typed.
 - A die picks a random game.
 - A timer shows how long it took you to choose.
+- You can [put your name on the desk](#putting-your-name-on-the-desk).
+- Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
 
 The character and scenery are original. The repo includes no sprites or logos from other games or consoles.
 
@@ -39,9 +41,12 @@ Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/r
 
 1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
 2. Copy `funyunos.sh` into `.tmp_update/startup` on the card. That folder is hidden on a Mac. Press Command + Shift + . in Finder to see it. Make the `startup` folder if it isn't there.
-3. Eject the card, start the Miyoo and open FunyunOS from Apps.
+3. To put your name on the desk, open `App/FunyunOS/name.txt` on the card, replace `YOURNAME` with your name and save.
+4. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
 To start the Miyoo in FunyunOS, choose Tweaks > System > Startup > Application > AdvanceMENU. The startup script puts FunyunOS in AdvanceMENU's place so you come back to it after a game, which means you can't use AdvanceMENU while it's installed. To remove FunyunOS, delete the folder and the script, then restart.
+
+To update, copy the new files over the old ones. The download includes a fresh `name.txt`, so keep a copy of yours, and of any songs you added.
 
 ## Building
 
@@ -92,6 +97,19 @@ Copy your songs into `App/FunyunOS/music/` on the SD card. FunyunOS reads that f
 - This works on the Miyoo only. The browser version has the ten included songs built in.
 
 I have not tried adding a file on the Miyoo yet.
+
+## Putting your name on the desk
+
+Open `App/FunyunOS/name.txt` on the SD card. It contains `YOURNAME`. Replace that with your name, save the file and start FunyunOS again.
+
+Your name shows in two places in the overworld:
+
+- on the backpack, in capital letters
+- on the note on the monitor, as "YOUR NAME'S CHORES GOALS", with "CHORES" crossed out
+
+Names of 2 to 8 characters fit best. Anything longer than 15 characters is cut off, and a long name can run off the note.
+
+If the file still says `YOURNAME`, is empty or is missing, the backpack stays plain and the note says "CHORES GOALS".
 
 ## Credits
 

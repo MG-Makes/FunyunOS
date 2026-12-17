@@ -44,7 +44,7 @@ def crt_picture():
     layer = Image.new("RGBA", (lw, 7))
     crt.text(ImageDraw.Draw(layer), 0, 0, label, (150, 138, 112, 255))
     im.alpha_composite(layer, ((x0 + margin + x1) // 2 - lw // 2, base - 28))
-    sheet = Image.new("RGBA", (141, 82))
+    sheet = Image.new("RGBA", (180, 82))
     crt.note2(ImageDraw.Draw(sheet), 12, 12, ink=False)
     im.alpha_composite(sheet.rotate(crt.NOTE_ANGLE, resample=Image.NEAREST, center=(12, 12)), (x1 - 72 - 12, top + 9 - 12))
     print("note sheet at half px", x1 - 72 - margin, top + 9, "; button at", x1 - 24 - margin)
