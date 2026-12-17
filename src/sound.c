@@ -39,9 +39,9 @@ void sound_play(Sound s)
 {
     audio_lock();
     switch (s) {
-    case SND_JUMP: add(WAVE_SQUARE, 330, 660, 0.09f, 0, 0.16f); break;
-    case SND_JUMP2: add(WAVE_SQUARE, 520, 1040, 0.09f, 0, 0.14f); break;
-    case SND_LAND: add(WAVE_NOISE, 900, 300, 0.05f, 0, 0.12f); break;
+    case SND_JUMP: add(WAVE_SQUARE, 330, 660, 0.09f, 0, 0.08f); break;
+    case SND_JUMP2: add(WAVE_SQUARE, 520, 1040, 0.09f, 0, 0.07f); break;
+    case SND_LAND: add(WAVE_NOISE, 900, 300, 0.05f, 0, 0.08f); break;
     case SND_TICK: add(WAVE_TRIANGLE, 1320, 1320, 0.03f, 0, 0.18f); break;
     case SND_DOOR:
         add(WAVE_TRIANGLE, 784, 784, 0.10f, 0, 0.30f);
