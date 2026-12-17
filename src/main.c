@@ -29,6 +29,7 @@
  * you quit the game. Device only. */
 #define STATE_FILE SDCARD "/App/FunyunOS/state.txt"
 #define LAST_FILE SDCARD "/App/FunyunOS/last_time.txt"
+#define MUSIC_FILE SDCARD "/App/FunyunOS/music.txt" /* the song you chose, by file name, or "off" */
 
 #define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
 #define TOAST_TIME 1.6f /* browser: how long "Starting ..." shows */
@@ -53,6 +54,8 @@ static double picked_time;
 static float flash;       /* counts down while the time flashes */
 static int picked_console = -1, picked_game = -1;
 static float toast;       /* browser: counts down while "Starting ..." shows */
+static float song_toast;  /* counts down while the song name shows after pressing Y */
+#define SONG_TOAST_TIME 2.0f
 
 static float wipe;        /* 1 = screen covered, counts down to 0 */
 /* The shape the new level opens out of: it says where you've arrived. */
@@ -179,6 +182,88 @@ static void restore_state(void)
     }
     fclose(f);
 #endif
+}
+
+/* ---- the music ------------------------------------------------------------ */
+
+/* The choice is kept in music.txt on the device and in the browser's local
+ * storage in the browser (where it can be turned off, then nothing is kept). */
+static bool read_song(char *out, size_t size)
+{
+#ifdef __EMSCRIPTEN__
+    const char *v = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_music')||''}catch(e){return ''}})()");
+    if (!v || !v[0]) return false;
+    snprintf(out, size, "%s", v);
+    return true;
+#else
+    FILE *f = fopen(MUSIC_FILE, "r");
+    if (!f) return false;
+    bool ok = fgets(out, (int)size, f) != NULL;
+    fclose(f);
+    out[strcspn(out, "\r\n")] = 0;
+    return ok && out[0];
+#endif
+}
+
+static void save_song(const char *file)
+{
+#ifdef __EMSCRIPTEN__
+    char js[160];
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_music','%s')}catch(e){}", file);
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(MUSIC_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", file);
+    fclose(f);
+#endif
+}
+
+/* The song you chose last time, or "Napping on a Cloud" the first time. */
+static void start_music(void)
+{
+    int n = music_scan("music");
+    if (n == 0) return;
+    char saved[64] = "";
+    int pick = -2;
+    if (read_song(saved, sizeof saved)) {
+        if (!strcmp(saved, "off")) pick = -1;
+        for (int i = 0; i < n; i++)
+            if (!strcmp(music_file(i), saved)) pick = i;
+    }
+    if (pick == -2) {
+        pick = 0;
+        for (int i = 0; i < n; i++)
+            if (!strcmp(music_file(i), "napping_on_a_cloud.xm")) pick = i;
+    }
+    music_select(pick);
+}
+
+/* Y: the next song, then off, then the first song again. */
+static void next_song(void)
+{
+    int n = music_count();
+    if (n == 0) return;
+    int next = music_current() + 1;
+    if (next >= n) next = -1;
+    music_select(next);
+    save_song(music_current() >= 0 ? music_file(music_current()) : "off");
+    song_toast = SONG_TOAST_TIME;
+}
+
+static void draw_song_toast(void)
+{
+    if (song_toast <= 0) return;
+    char line[100];
+    if (music_current() >= 0) snprintf(line, sizeof line, "Music: %s", music_title(music_current()));
+    else snprintf(line, sizeof line, "Music: off");
+    Text *t = text_render(line, FONT_SMALL, CREAM);
+    int w = text_w(t) + 24;
+    int cx = SCREEN_W / 2 + 40; /* between the place name on the left and the timer on the right */
+    panel(cx - w / 2, 8, w, 30, false);
+    draw_text(t, cx - text_w(t) / 2, 15);
+    text_free(t);
 }
 
 /* ---- picking and launching ---------------------------------------------- */
@@ -502,6 +587,7 @@ static bool step(const Input *in, float dt)
     if (flash <= 0) clock_now += dt;
     if (wipe > 0) wipe -= dt * 4.0f;
     if (toast > 0) toast -= dt;
+    if (song_toast > 0) song_toast -= dt;
 
     if (flash > 0) {
         flash -= dt;
@@ -529,6 +615,8 @@ static bool step(const Input *in, float dt)
         }
         return true;
     }
+
+    if (in->pressed[BTN_Y]) next_song();
 
     /* L2/R2: straight to the previous or next console's world. */
     if ((in->pressed[BTN_L2] || in->pressed[BTN_R2]) && !player_busy(&top()->player) && top()->exit_t < 0) {
@@ -588,6 +676,7 @@ static void draw(void)
     if (!searching) draw_timer();
     draw_flash();
     draw_toast();
+    draw_song_toast();
     draw_wipe();
     platform_present();
 }
@@ -632,9 +721,10 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_frames(int frames, int held_mask)
     printf("DRAW rects=%ld blits=%ld\n", rect_count, blit_count);
     const Level *lv = top();
     printf("TEST depth=%d level=%s x=%.0f y=%.0f vx=%.0f ground=%d focus=%d searching=%d hits=%d "
-           "picked=%d time=%.1f\n",
+           "picked=%d time=%.1f music=%s\n",
            depth, lv->title, lv->player.x, lv->player.y, lv->player.vx, lv->player.on_ground, lv->focus,
-           searching, searching ? search.hit_count : 0, picked_game, picked_time);
+           searching, searching ? search.hit_count : 0, picked_game, picked_time,
+           music_current() >= 0 ? music_file(music_current()) : "off");
 }
 
 /* For tests: pretend it's this hour of the day (-1 for the real clock). */
@@ -660,7 +750,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Could not start graphics\n");
         return 1;
     }
-    music_load("music/napping_on_a_cloud.xm");
+    start_music();
     double load_start = platform_time();
     library_load(&lib, SDCARD);
     printf("FunyunOS: read the card in %.2f s\n", platform_time() - load_start);

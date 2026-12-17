@@ -1853,6 +1853,7 @@ static float top_left_shown(const Level *lv, const char *line)
 
 static void draw_top_left(const Level *lv)
 {
+    if (lv->kind == LEVEL_HUB) return; /* the desk needs no name */
     char line[160];
     int sec = section_at(lv, lv->player.x);
     if (sec >= 0) snprintf(line, sizeof line, "%s / %s", lv->title, lv->sections[sec].label);

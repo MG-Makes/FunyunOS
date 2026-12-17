@@ -1,5 +1,7 @@
 #include "music.h"
 
+#include <ctype.h>
+#include <dirent.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7,6 +9,9 @@
 #include <string.h>
 
 #include "platform.h"
+
+#define STB_VORBIS_HEADER_ONLY
+#include "../third-party/stb_vorbis/stb_vorbis.c" /* the declarations; vorbis.c has the code */
 
 #define MAX_CH 32
 #define MAX_PAT 256
@@ -170,7 +175,17 @@ static bool parse(const uint8_t *d, size_t n)
     return true;
 }
 
-bool music_load(const char *path)
+static void xm_free(void)
+{
+    for (int i = 0; i < MAX_PAT; i++) { free(song.pat[i]); song.pat[i] = NULL; }
+    for (int i = 0; i < MAX_INST; i++) {
+        for (int k = 0; k < song.inst[i].nsmp; k++) free(song.inst[i].smp[k].data);
+        free(song.inst[i].smp);
+    }
+    memset(&song, 0, sizeof song);
+}
+
+static bool xm_open(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
@@ -181,8 +196,7 @@ bool music_load(const char *path)
     bool ok = d && fread(d, 1, (size_t)n, f) == (size_t)n && parse(d, (size_t)n);
     fclose(f);
     free(d);
-    if (!ok) return false;
-    audio_lock();
+    if (!ok) { xm_free(); return false; }
     speed = song.speed;
     bpm = song.bpm;
     cur_order = 0;
@@ -190,8 +204,6 @@ bool music_load(const char *path)
     cur_tick = 0;
     tick_left = 0;
     memset(voices, 0, sizeof voices);
-    loaded = true;
-    audio_unlock();
     return true;
 }
 
@@ -312,9 +324,8 @@ static void run_tick(int rate)
     }
 }
 
-float music_sample(int rate)
+static float xm_sample(int rate)
 {
-    if (!loaded) return 0;
     if (tick_left <= 0) {
         run_tick(rate);
         tick_left += rate * 2.5 / bpm;
@@ -339,4 +350,182 @@ float music_sample(int rate)
         }
     }
     return sum * MUSIC_GAIN;
+}
+
+/* ---- Ogg Vorbis songs ---------------------------------------------------- */
+
+typedef struct {
+    stb_vorbis *v;
+    int channels;
+    double step;       /* file samples per output sample */
+    double frac;       /* between cur and next */
+    float cur, next;
+    short buf[2048];
+    int n, pos;        /* frames in buf, and how many are used */
+    bool done;
+} Ogg;
+
+static Ogg *ogg;
+
+static float ogg_next(Ogg *o)
+{
+    if (o->pos >= o->n) {
+        int frames = stb_vorbis_get_samples_short_interleaved(o->v, o->channels, o->buf, (int)(sizeof o->buf / sizeof o->buf[0]) / o->channels * o->channels);
+        if (frames == 0) { /* the end: start again */
+            stb_vorbis_seek_start(o->v);
+            frames = stb_vorbis_get_samples_short_interleaved(o->v, o->channels, o->buf, (int)(sizeof o->buf / sizeof o->buf[0]) / o->channels * o->channels);
+        }
+        o->n = frames;
+        o->pos = 0;
+        if (frames == 0) { o->done = true; return 0; }
+    }
+    float sum = 0;
+    for (int c = 0; c < o->channels; c++) sum += (float)o->buf[o->pos * o->channels + c];
+    o->pos++;
+    return sum / (32768.0f * (float)o->channels);
+}
+
+static Ogg *ogg_open(const char *path)
+{
+    int err = 0;
+    stb_vorbis *v = stb_vorbis_open_filename(path, &err, NULL);
+    if (!v) return NULL;
+    stb_vorbis_info info = stb_vorbis_get_info(v);
+    Ogg *o = calloc(1, sizeof *o);
+    if (!o || info.channels < 1 || info.channels > 2 || info.sample_rate < 8000) {
+        stb_vorbis_close(v);
+        free(o);
+        return NULL;
+    }
+    o->v = v;
+    o->channels = info.channels;
+    o->step = (double)info.sample_rate; /* divided by the output rate when playing */
+    o->cur = ogg_next(o);
+    o->next = ogg_next(o);
+    return o;
+}
+
+static void ogg_close(Ogg *o)
+{
+    if (!o) return;
+    stb_vorbis_close(o->v);
+    free(o);
+}
+
+static float ogg_sample(Ogg *o, int rate)
+{
+    float out = o->cur + (o->next - o->cur) * (float)o->frac;
+    o->frac += o->step / rate;
+    while (o->frac >= 1 && !o->done) {
+        o->frac -= 1;
+        o->cur = o->next;
+        o->next = ogg_next(o);
+    }
+    return out;
+}
+
+/* ---- the song list and switching ----------------------------------------- */
+
+#define MAX_SONGS 32
+static struct { char file[64], title[48], path[128]; bool xm; } songs[MAX_SONGS];
+static int song_count, current = -1;
+static char music_dir[96];
+
+/* "baby_bear" -> "Baby Bear"; short words stay small, like "the" and "on" */
+static void make_title(const char *file, char *out, size_t size)
+{
+    static const struct { const char *file, *title; } NAMES[] = {
+        {"heckin_crows", "Heckin' Crows"},
+    };
+    char stem[64];
+    snprintf(stem, sizeof stem, "%s", file);
+    char *dot = strrchr(stem, '.');
+    if (dot) *dot = 0;
+    for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++)
+        if (!strcmp(stem, NAMES[i].file)) { snprintf(out, size, "%s", NAMES[i].title); return; }
+    size_t k = 0;
+    bool start = true;
+    for (const char *c = stem; *c && k + 1 < size; c++) {
+        if (*c == '_') { out[k++] = ' '; start = true; continue; }
+        out[k++] = start ? (char)toupper((unsigned char)*c) : *c;
+        start = false;
+    }
+    out[k] = 0;
+    static const char *const SMALL[] = {" On ", " The ", " In ", " A "};
+    for (size_t i = 0; i < sizeof SMALL / sizeof SMALL[0]; i++) {
+        char *at = strstr(out, SMALL[i]);
+        if (at) at[1] = (char)tolower((unsigned char)at[1]);
+    }
+}
+
+static int by_file(const void *a, const void *b)
+{
+    return strcmp(((const char *)a), ((const char *)b));
+}
+
+int music_scan(const char *dir)
+{
+    snprintf(music_dir, sizeof music_dir, "%s", dir);
+    song_count = 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    static char names[MAX_SONGS][64];
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) && n < MAX_SONGS) {
+        size_t len = strlen(e->d_name);
+        if (len < 4 || len >= sizeof names[0]) continue;
+        const char *ext = e->d_name + len - 3;
+        if (strcmp(ext, ".xm") && strcmp(ext, "ogg")) continue;
+        snprintf(names[n++], sizeof names[0], "%s", e->d_name);
+    }
+    closedir(d);
+    qsort(names, (size_t)n, sizeof names[0], by_file);
+    for (int i = 0; i < n; i++) {
+        snprintf(songs[i].file, sizeof songs[i].file, "%s", names[i]);
+        snprintf(songs[i].path, sizeof songs[i].path, "%s/%s", dir, names[i]);
+        songs[i].xm = names[i][strlen(names[i]) - 1] == 'm';
+        make_title(names[i], songs[i].title, sizeof songs[i].title);
+    }
+    song_count = n;
+    return n;
+}
+
+int music_count(void) { return song_count; }
+const char *music_file(int i) { return i >= 0 && i < song_count ? songs[i].file : ""; }
+const char *music_title(int i) { return i >= 0 && i < song_count ? songs[i].title : ""; }
+int music_current(void) { return current; }
+
+bool music_select(int i)
+{
+    /* Open the new song first, away from the audio callback; the callback
+     * only ever sees a finished song, or none. */
+    Ogg *next_ogg = NULL;
+    bool next_xm = false;
+    if (i >= 0 && i < song_count) {
+        if (songs[i].xm) {
+            audio_lock();
+            loaded = false;
+            audio_unlock();
+            xm_free();
+            next_xm = xm_open(songs[i].path);
+        } else {
+            next_ogg = ogg_open(songs[i].path);
+        }
+    }
+    audio_lock();
+    Ogg *old = ogg;
+    ogg = next_ogg;
+    loaded = next_xm;
+    audio_unlock();
+    ogg_close(old);
+    if (!next_xm && !next_ogg) { current = -1; return false; }
+    current = i;
+    return true;
+}
+
+float music_sample(int rate)
+{
+    if (ogg) return ogg_sample(ogg, rate);
+    return loaded ? xm_sample(rate) : 0;
 }

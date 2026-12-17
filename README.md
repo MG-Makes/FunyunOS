@@ -72,6 +72,7 @@ make sdcard
 | B | Z | Go back |
 | L1 and R1 | Q and W | Previous and next letter section |
 | L2 and R2 | 1 and 2 | Previous and next console |
+| Y | C | Next song, then music off |
 | Select | S | Search |
 | Menu | | Quit to Onion's menu |
 
@@ -79,7 +80,25 @@ You can also jump into the die for a random game, or into the round search butto
 
 ## Credits
 
-Music: ["Napping on a Cloud"](https://opengameart.org/content/napping-on-a-cloud) by congusbongus, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The file is in `web/music/`.
+Music: all ten songs are by congusbongus, from OpenGameArt. They are in `web/music/`. I turned the Ogg and MP3 files into mono, 22 kHz files and changed their volume so they play at the same level. The XM file is unchanged.
+
+Released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/):
+- ["Napping on a Cloud"](https://opengameart.org/content/napping-on-a-cloud)
+- ["Heckin' Crows"](https://opengameart.org/content/heckin-crows)
+- ["Two Left Socks"](https://opengameart.org/content/two-left-socks)
+
+Released under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+- ["Sippy Pop"](https://opengameart.org/content/sippy-pop)
+- ["Magic Crystal"](https://opengameart.org/content/magic-crystal)
+- ["Along the way"](https://opengameart.org/content/along-the-way)
+- ["Baby Bear"](https://opengameart.org/content/baby-bear)
+- ["Strap Yourselves In"](https://opengameart.org/content/strap-yourselves-in)
+- ["Headscratcher"](https://opengameart.org/content/headscratcher) (from its MP3)
+
+Released under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/):
+- ["Escalate"](https://opengameart.org/content/escalate)
+
+Ogg decoder: [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett, public domain. It is in `third-party/stb_vorbis/`.
 
 ## License
 

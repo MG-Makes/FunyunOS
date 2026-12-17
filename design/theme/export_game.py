@@ -37,6 +37,13 @@ def crt_picture():
     two = [((90, 140, 220), 0, 16), ((236, 110, 90), 6, 14)]
     x0, w, margin = -61, int(142 * 1.3) // 2 * 2, 80
     x1, top = crt.crt_b(d, x0 + margin, crt.books(d, x0 - 6 + margin, x0 + w + 4 + margin, two), 1.3)
+    # the computer's name, centred on the shell strip below the glass (the note may cover part)
+    base = top + 160
+    label = "RetroNAV"
+    lw = len(label) * 6 - 1
+    layer = Image.new("RGBA", (lw, 7))
+    crt.text(ImageDraw.Draw(layer), 0, 0, label, (150, 138, 112, 255))
+    im.alpha_composite(layer, ((x0 + margin + x1) // 2 - lw // 2, base - 28))
     sheet = Image.new("RGBA", (141, 82))
     crt.note2(ImageDraw.Draw(sheet), 12, 12, ink=False)
     im.alpha_composite(sheet.rotate(crt.NOTE_ANGLE, resample=Image.NEAREST, center=(12, 12)), (x1 - 72 - 12, top + 9 - 12))

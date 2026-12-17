@@ -1,17 +1,26 @@
-/* A small player for XM tracker files (what MilkyTracker saves). It supports
- * what chiptune songs use: looped sample waves, the volume column, volume
- * envelopes with sustain and loop, fade out, auto-vibrato, note cut (ECx) and
- * note delay (EDx). Other effects are ignored. The song repeats forever. */
+/* The background music. A song is an XM tracker file (played by our own small
+ * player) or an Ogg Vorbis file (decoded as it plays). Every song repeats
+ * forever. The player handles what the songs in web/music/ use in XM files:
+ * looped sample waves, the volume column, volume envelopes with sustain and
+ * loop, fade out, auto-vibrato, note cut (ECx) and note delay (EDx). Other XM
+ * effects are ignored. */
 #ifndef FUNYUN_MUSIC_H
 #define FUNYUN_MUSIC_H
 
 #include <stdbool.h>
 
-/* Reads the song from a file. Returns false if the file is missing or not an
- * XM file; then music_sample() stays silent. */
-bool music_load(const char *path);
+/* Looks in dir for .xm and .ogg files, sorted by name. Returns how many. */
+int music_scan(const char *dir);
+int music_count(void);
+const char *music_file(int i);  /* the file name, like "baby_bear.ogg" */
+const char *music_title(int i); /* like "Baby Bear" */
 
-/* The next mono sample of the song, from -1 to 1, at rate samples a second.
+/* Plays song i from the beginning, or stops the music for i < 0. Returns
+ * false if it can't be played (then the music is off). */
+bool music_select(int i);
+int music_current(void); /* -1 when off */
+
+/* The next mono sample of the music, from -1 to 1, at rate samples a second.
  * Called from the audio callback. */
 float music_sample(int rate);
 
