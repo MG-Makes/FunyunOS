@@ -55,7 +55,7 @@ def main():
     save(im, "can")
     for is_open, name in ((False, "chest"), (True, "chest_open")):
         im, d = canvas()
-        chest.chest_c(im, d, 201, is_open)
+        chest.chest_c(im, d, 201, is_open, 1.5)  # 1.5x: room for the Faves sign beside it
         save(im, name)
 
     im, d = canvas()

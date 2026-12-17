@@ -77,6 +77,10 @@ make sdcard
 
 You can also jump into the die for a random game, or into the round search button. Search has an on-screen keyboard you move around with the D-pad. In the browser you can type.
 
+## Credits
+
+Music: ["Napping on a Cloud"](https://opengameart.org/content/napping-on-a-cloud) by congusbongus, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The file is in `web/music/`.
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).

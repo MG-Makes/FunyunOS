@@ -800,9 +800,9 @@ Action level_update(Level *lv, const Input *in, float dt)
         lv->exit_t += dt / exit_time(lv);
         if (lv->exit_t >= 1) {
             lv->exit_t = 1;
-            lv->player.force_anim = -1;
             lv->player.fade = 255;
-            animate_exit(lv);
+            animate_exit(lv); /* puts him at the end spot; it also sets the pose, so clear that after */
+            lv->player.force_anim = -1;
             lv->player.fade = 255;
             lv->exit_t = -1;
             return (Action){lv->exit_act, lv->exit_spot};

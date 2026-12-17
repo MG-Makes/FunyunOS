@@ -53,6 +53,12 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - **SD cards (picked):** navy card with a deep cut corner, three gold contacts and thin sides; the box art fills it and has its own top right corner cut to match ("2, bigger clip" in `design/sd_clip_options.png`). Rejected: art as the card, card behind the art, chunky toy card, outline only (`design/sd_options.png`).
 - A recent game's shadow is a darker shade of the pile thing under it.
 
+## Changes after playing it (Dec 17)
+
+- The chest is 1.5x bigger (176 px wide closed). `chest.py` takes a scale `k` and `export_game.py` uses 1.5; the mouth you drop into is now `GROUND_Y - 96`.
+- A wooden "Faves" sign on a post stands to the left of the chest, and a "Recents" plate is on the side of the truck's bed (`signpost` and `desk_things` in `desk.c`).
+- More room: about 50 px from the can to the sign, 30 px from the sign to the chest, 80 px from the chest to the truck. Everything to the right moved 172 px (pile, note and the cartridge holders); the stands and the note are now written relative to `DESK_PILE_X`.
+
 ## Things on the desk, left to right
 
 - **CRT monitor** starts off the left edge, about 2/3 visible. A paper note is taped to its top right with one piece of tape in the middle. It says CHORES, crossed out, then the numbers the old sign showed. It replaces the sign.

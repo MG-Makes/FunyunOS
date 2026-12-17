@@ -35,9 +35,9 @@ GLOW = [(255, 236, 170), (255, 222, 130)]
 INSIDE = (70, 40, 40)
 
 
-def planks(d, x0, y0, x1, y1, wood):
+def planks(d, x0, y0, x1, y1, wood, step=7):
     d.rectangle([x0, y0, x1, y1], fill=wood, outline=OUT)
-    for y in range(y0 + 7, y1 - 2, 7):
+    for y in range(y0 + step, y1 - 2, step):
         d.line([x0 + 1, y, x1 - 1, y], fill=shade(wood, -35))
     d.line([x0 + 1, y0 + 1, x1 - 1, y0 + 1], fill=shade(wood, 28))
     d.rectangle([x1 - 3, y0 + 1, x1 - 1, y1 - 1], fill=shade(wood, -40))
@@ -57,11 +57,12 @@ def lock(d, cx, y, col):
     star(d, cx, y + 3, 7, (255, 246, 200))
 
 
-def glow_inside(d, x0, x1, y):
+def glow_inside(d, x0, x1, y, k=1.0):
     """Light coming up out of the open chest, in front of the lid's inside."""
+    S = lambda v: round(v * k)
     for i, c in enumerate(GLOW):
-        d.chord([x0 + 5 + i * 6, y - 20 + i * 7, x1 - 5 - i * 6, y + 20 - i * 7], 180, 360, fill=c)
-    for sx, sy in ((x0 + 14, y - 24), (x1 - 16, y - 20), ((x0 + x1) // 2, y - 30)):
+        d.chord([x0 + S(5 + i * 6), y - S(20 - i * 7), x1 - S(5 + i * 6), y + S(20 - i * 7)], 180, 360, fill=c)
+    for sx, sy in ((x0 + S(14), y - S(24)), (x1 - S(16), y - S(20)), ((x0 + x1) // 2, y - S(30))):
         d.line([sx - 2, sy, sx + 2, sy], fill=(255, 250, 220)); d.line([sx, sy - 2, sx, sy + 2], fill=(255, 250, 220))
 
 
@@ -118,26 +119,29 @@ def chest_b(im, d, x0, open_):
 
 
 # ---------- C: small and tall, domed lid with a star stud, iron corners ----------
-def chest_c(im, d, x0, open_):
-    w, body = 58, 32
+def chest_c(im, d, x0, open_, k=1.0):
+    """k scales everything but the 1 px outlines (the desk uses 1.5)."""
+    S = lambda v: round(v * k)
+    w, body = S(58), S(32)
     wood = (204, 150, 92)
     iron = (110, 110, 130)
     top = GROUND - body
     if open_:
-        d.polygon([(x0 + 2, top), (x0 + 2, top - 28), (x0 + w - 2, top - 28), (x0 + w - 2, top)], fill=shade(wood, -45), outline=OUT)
-        d.rectangle([x0 + 1, top - 3, x0 + w - 1, top + 2], fill=INSIDE, outline=OUT)
-        glow_inside(d, x0, x0 + w, top - 2)
-    planks(d, x0, top, x0 + w, GROUND, wood)
-    for cx, cy in ((x0, top), (x0 + w - 7, top), (x0, GROUND - 7), (x0 + w - 7, GROUND - 7)):
-        d.rectangle([cx, cy, cx + 7, cy + 7], fill=iron, outline=OUT)
-        d.point([cx + 3, cy + 3], fill=shade(iron, 60))
+        d.polygon([(x0 + 2, top), (x0 + 2, top - S(28)), (x0 + w - 2, top - S(28)), (x0 + w - 2, top)], fill=shade(wood, -45), outline=OUT)
+        d.rectangle([x0 + 1, top - S(3), x0 + w - 1, top + S(2)], fill=INSIDE, outline=OUT)
+        glow_inside(d, x0, x0 + w, top - S(2), k)
+    planks(d, x0, top, x0 + w, GROUND, wood, S(7))
+    c = S(7)
+    for cx, cy in ((x0, top), (x0 + w - c, top), (x0, GROUND - c), (x0 + w - c, GROUND - c)):
+        d.rectangle([cx, cy, cx + c, cy + c], fill=iron, outline=OUT)
+        d.point([cx + c // 2, cy + c // 2], fill=shade(iron, 60))
     if not open_:
-        d.chord([x0, top - 18, x0 + w, top + 18], 180, 360, fill=wood, outline=OUT)
+        d.chord([x0, top - S(18), x0 + w, top + S(18)], 180, 360, fill=wood, outline=OUT)
         d.line([x0, top, x0 + w, top], fill=OUT)
-        d.arc([x0 + 3, top - 15, x0 + w - 3, top + 15], 200, 250, fill=shade(wood, 30))
-        star(d, x0 + w // 2, top - 8, 7, GOLD)
-    d.rounded_rectangle([x0 + w // 2 - 6, top + 4, x0 + w // 2 + 6, top + 16], 2, fill=iron, outline=OUT)
-    d.rectangle([x0 + w // 2 - 1, top + 9, x0 + w // 2, top + 12], fill=OUT)
+        d.arc([x0 + 3, top - S(15), x0 + w - 3, top + S(15)], 200, 250, fill=shade(wood, 30))
+        star(d, x0 + w // 2, top - S(8), S(7), GOLD)
+    d.rounded_rectangle([x0 + w // 2 - S(6), top + S(4), x0 + w // 2 + S(6), top + S(16)], 2, fill=iron, outline=OUT)
+    d.rectangle([x0 + w // 2 - S(1), top + S(9), x0 + w // 2 + (1 if k > 1 else 0), top + S(12)], fill=OUT)
     return x0 + w // 2
 
 

@@ -12,6 +12,7 @@
 #include "launch.h"
 #include "level.h"
 #include "library.h"
+#include "music.h"
 #include "platform.h"
 #include "scenery.h"
 #include "search.h"
@@ -659,6 +660,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Could not start graphics\n");
         return 1;
     }
+    music_load("music/napping_on_a_cloud.xm");
     double load_start = platform_time();
     library_load(&lib, SDCARD);
     printf("FunyunOS: read the card in %.2f s\n", platform_time() - load_start);

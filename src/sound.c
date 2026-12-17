@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "music.h"
 #include "platform.h"
 
 typedef enum { WAVE_SQUARE, WAVE_TRIANGLE, WAVE_NOISE } Wave;
@@ -67,7 +68,7 @@ void sound_mix(int16_t *out, int frames, int rate)
 {
     float dt = 1.0f / (float)rate;
     for (int i = 0; i < frames; i++) {
-        float sum = 0;
+        float sum = music_sample(rate);
         for (int k = 0; k < VOICES; k++) {
             Voice *v = &voices[k];
             if (!v->on) continue;

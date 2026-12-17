@@ -12,7 +12,8 @@
 #include "style.h"
 #include "tuning.h"
 
-const int DESK_STAND_X[DESK_STANDS] = {840, 934, 1026, 1144, 1290};
+const int DESK_STAND_X[DESK_STANDS] = {DESK_PILE_X + 120, DESK_PILE_X + 214, DESK_PILE_X + 306, DESK_PILE_X + 424,
+                                       DESK_PILE_X + 570};
 const int DESK_STAND_Y[DESK_STANDS] = {GROUND_Y - 48, GROUND_Y - 80, GROUND_Y - 112, GROUND_Y - 144,
                                        GROUND_Y - 176};
 const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
@@ -30,7 +31,7 @@ Color desk_stand_color(int x)
  * In half-size pixels, like the art scripts: double them for the screen. */
 #define MAX_CARTS 128
 #define PER_HOLDER 6
-#define FIRST_CART 904
+#define FIRST_CART 990
 #define CART_GAP 28   /* between cartridges, with a divider in the middle */
 #define HOLDER_GAP 24 /* between holders */
 #define SHELF_Y 194   /* the top of the holder's floor board */
@@ -408,7 +409,7 @@ static void draw_note(const Sign *s)
 
 /* Gold sparkles, one at a time: x and y from the middle, and when. */
 static const int BUTTON_SPARKS[4][3] = {{-15, -12, 0}, {14, -14, 5}, {17, 9, 10}, {-13, 13, 14}};
-static const int CHEST_SPARKS[4][3] = {{-30, -14, 2}, {24, -22, 7}, {33, 6, 12}, {-12, -26, 17}};
+static const int CHEST_SPARKS[4][3] = {{-45, -21, 2}, {36, -33, 7}, {50, 9, 12}, {-18, -39, 17}};
 
 /* (cx, cy): the middle of the thing that sparkles, half-size. */
 static void twinkle(int cx, int cy, const int sparks[4][3])
@@ -423,6 +424,24 @@ static void twinkle(int cx, int cy, const int sparks[4][3])
         R(x, y - s, x, y + s, 0xF0AA28);
         if (s >= 2) R(x, y, x, y, 0xFFFFFF);
     }
+}
+
+/* The chest, standing on the desk with its middle at x. All the pictures end
+ * at the ground, so the top follows from their height. */
+#define CHEST_HALF_W 88
+static void put_chest(int x, bool open)
+{
+    const Image *im = pic[open ? P_CHEST_OPEN : P_CHEST];
+    if (im) draw_image(im, x - image_w(im) / 2 - cam, GROUND_Y + 2 - image_h(im));
+}
+
+/* A wooden sign on a post, standing on the desk with its middle at x. */
+static void signpost(int x, const char *label)
+{
+    int sx = x - cam;
+    draw_rect(sx - 6, GROUND_Y - 62, 12, 62, OUTLINE);
+    draw_rect(sx - 4, GROUND_Y - 62, 8, 62, WOOD_DARK);
+    plate(label, FONT_SMALL, sx, GROUND_Y - 84, false);
 }
 
 void desk_things(const Level *lv)
@@ -443,9 +462,11 @@ void desk_things(const Level *lv)
     put(P_CAN, DESK_CAN_X - 40 - cam, 250);
 
     bool open = at && at->kind == SPOT_DOOR && at->console < 0;
-    put(open ? P_CHEST_OPEN : P_CHEST, DESK_CHEST_X - 58 - cam, open ? 272 : 304);
-    if (!open) twinkle(DESK_CHEST_X / 2, 176, CHEST_SPARKS);
+    put_chest(DESK_CHEST_X, open);
+    if (!open) twinkle(DESK_CHEST_X / 2, 164, CHEST_SPARKS);
+    signpost(DESK_CHEST_X - CHEST_HALF_W - 30 - 38, "Faves");
     put(P_PILE, DESK_PILE_X - cam, 204);
+    plate("Recents", FONT_SMALL, DESK_PILE_X + 112 - cam, 354, false); /* on the truck's side */
     put(P_NOTE, DESK_NOTE_X - cam, 312);
 
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;
@@ -476,7 +497,7 @@ void desk_way_back(const Level *lv, int x, int console, bool lit, bool entering)
     load();
     cam = (int)lv->player.camera & ~1;
     if (console < 0) { /* the chest */
-        put(lit ? P_CHEST_OPEN : P_CHEST, x - 58 - cam, lit ? 272 : 304);
+        put_chest(x, lit);
         return;
     }
     int cx, half, top;

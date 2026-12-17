@@ -11,7 +11,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/library.c src/level.c src/player.c src/search.c \
-	src/desk.c src/character.c src/launch.c src/font.c src/style.c src/scenery.c src/sound.c src/sprites.c
+	src/desk.c src/character.c src/launch.c src/font.c src/style.c src/scenery.c src/sound.c src/music.c src/sprites.c
 HEADERS := $(wildcard src/*.h)
 
 EMSDK := tools/emsdk
@@ -25,14 +25,14 @@ export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
 	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search,_funyun_test_hour -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
-	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk \
+	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk --embed-file web/music@/music \
 	--shell-file web/shell.html
 
 .PHONY: web device serve sdcard dump test clean
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) $(HEADERS) web/shell.html $(wildcard web/desk/*.png) test/sdcard/Roms/recentlist.json build/web/sqlite3.o
+build/web/index.html: $(SRC) $(HEADERS) web/shell.html $(wildcard web/desk/*.png) $(wildcard web/music/*) test/sdcard/Roms/recentlist.json build/web/sqlite3.o
 	@mkdir -p build/web
 	"$(CURDIR)/$(EMCC)" $(SRC) build/web/sqlite3.o $(WEB_FLAGS) -o $@
 
@@ -60,6 +60,7 @@ device: $(SRC) $(HEADERS) third-party/sqlite3/sqlite3.c
 	$(CROSS_COMPILE)strip $(DEVICE)/App/FunyunOS/funyunos
 	cp device/App/FunyunOS/* $(DEVICE)/App/FunyunOS/
 	cp -r web/desk $(DEVICE)/App/FunyunOS/desk
+	cp -r web/music $(DEVICE)/App/FunyunOS/music
 	cp device/.tmp_update/startup/funyunos.sh $(DEVICE)/.tmp_update/startup/
 	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
 	rm -rf $(DEVICE)/obj
