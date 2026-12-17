@@ -78,6 +78,21 @@ make sdcard
 
 You can also jump into the die for a random game, or into the round search button. Search has an on-screen keyboard you move around with the D-pad. In the browser you can type.
 
+## Adding your own music
+
+Copy your songs into `App/FunyunOS/music/` on the SD card. FunyunOS reads that folder every time it starts, so you don't need to rebuild anything.
+
+- It plays `.ogg` (Ogg Vorbis) and `.xm` (tracker) files. Mono or stereo and any normal sample rate work. The file name must end in lowercase `.ogg` or `.xm` and be shorter than 64 characters.
+- The name shown when you press Y comes from the file name: `my_cool_song.ogg` shows as "My Cool Song".
+- Songs are in alphabetical order, with "Napping on a Cloud" first if it is there. Y goes to the next song, then to music off after the last one.
+- The limit is 32 songs.
+- MP3 and WAV files are ignored. Convert them to Ogg first, for example with ffmpeg: `ffmpeg -i song.mp3 -ac 1 -ar 22050 -c:a libvorbis -q:a 1 song.ogg`. Mono at 22 kHz keeps the file small.
+- Loudness is not adjusted. The included songs were set to the same level by hand, so a loud file will play louder than they do.
+- An XM file that uses effects the player doesn't support (it handles the common ones) may sound wrong.
+- This works on the Miyoo only. The browser version has the ten included songs built in.
+
+I have not tried adding a file on the Miyoo yet.
+
 ## Credits
 
 Music: all ten songs are by congusbongus, from OpenGameArt. They are in `web/music/`. I turned the Ogg and MP3 files into mono, 22 kHz files and changed their volume so they play at the same level. The XM file is unchanged.
