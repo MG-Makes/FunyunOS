@@ -489,6 +489,7 @@ int music_scan(const char *dir)
     int n = 0;
     struct dirent *e;
     while ((e = readdir(d)) && n < MAX_SONGS) {
+        if (e->d_name[0] == '.') continue; /* a Mac leaves ._name files beside songs */
         size_t len = strlen(e->d_name);
         if (len < 4 || len >= sizeof names[0]) continue;
         const char *ext = e->d_name + len - 3;
