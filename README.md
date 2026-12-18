@@ -113,6 +113,14 @@ The name is saved in `App/FunyunOS/name.txt`. You can also edit that file on a c
 
 If the file still says `YOURNAME`, is empty or is missing, the backpack stays plain and the note says "CHORES GAMES".
 
+## Feedback and discussion
+
+The first posts about FunyunOS are on Reddit:
+
+- [r/RedOnionOfficial](https://www.reddit.com/r/RedOnionOfficial/comments/1ynlzk4/funyunos_launcher_navigate_your_mm_favourites/)
+- [r/MiyooMini](https://www.reddit.com/r/MiyooMini/comments/1ynm3os/funyunos_launcher_navigate_your_mm_favourites/)
+- [r/SBCGaming](https://www.reddit.com/r/SBCGaming/comments/1ynwiuz/funyunos_launcher_navigate_your_mm_favourites/)
+
 ## Credits
 
 Music: all ten songs are by congusbongus, from OpenGameArt. They are in `web/music/`. I turned the Ogg and MP3 files into mono, 22 kHz files and changed their volume so they play at the same level. The XM file is unchanged.
