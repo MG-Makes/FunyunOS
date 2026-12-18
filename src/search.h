@@ -30,6 +30,9 @@ typedef struct {
     SearchHit hits[SEARCH_MAX_RESULTS];
     int hit_count;
     int total;     /* matches found, before cutting to SEARCH_MAX_RESULTS */
+    bool naming;   /* typing your name: no games, a short limit, OK saves */
+    char bonk;     /* the key that didn't fit in your name: it flashes red */
+    double bonk_at;
     bool typed;    /* a real keyboard was used: Up/Down then pick results */
     int prefer_console; /* the console you're in ranks first on ties, or -1 */
 } Search;
@@ -37,6 +40,9 @@ typedef struct {
 typedef enum { SEARCH_STAY, SEARCH_CANCEL, SEARCH_GO } SearchOutcome;
 
 void search_open(Search *s, const Library *lib, int prefer_console);
+/* The same keyboard for your name, starting with the current one. SEARCH_GO
+ * then means: save s->query. */
+void search_open_name(Search *s, const char *current);
 void search_close(Search *s);
 
 /* On SEARCH_GO, *console and *game say which game was picked. */

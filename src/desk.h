@@ -11,6 +11,8 @@
 #define DESK_START       250
 #define DESK_BUTTON_X    198  /* the CRT's power button: jump into it to search */
 #define DESK_BUTTON_Y    294
+#define DESK_NAME_X      150  /* the button beside it: jump into it to set your name */
+#define NAME_TYPED_MAX     8  /* letters you can type; name.txt may hold 15 */
 #define DESK_CAN_X       436
 #define DESK_CAN_TOP     (GROUND_Y - 128)
 #define DESK_DIE_ABOVE    96  /* the die's bottom, above the can's top */
@@ -18,6 +20,9 @@
 #define DESK_CHEST_MOUTH (GROUND_Y - 96)
 #define DESK_PILE_X      812  /* the left end of the recent games pile */
 #define DESK_NOTE_X     (DESK_PILE_X + 784) /* and of the two blocks with the "My Consoles" note */
+/* The shortest desk. The cassette player and its headphones sit further back and
+ * scroll slowly; on a shorter desk they would stick out past its end. */
+#define DESK_MIN_EDGE  3580
 #define DESK_STANDS        5  /* places to stand on the recent games pile */
 #define DESK_EXTRAS_MAX   24  /* room for the block platforms */
 
@@ -45,6 +50,10 @@ void desk_way_back(const Level *lv, int x, int console, bool lit, bool entering)
 
 /* The CRT's search button with its twinkle, centred at screen (sx, sy). */
 void desk_search_button(int sx, int sy);
+
+/* The name on the backpack and the note ("" for none), and saving a new one. */
+const char *desk_name(void);
+void desk_set_name(const char *name);
 
 /* The room behind the desk. False if the pictures aren't there. */
 bool desk_background(const Level *lv);

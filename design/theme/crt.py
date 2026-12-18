@@ -330,10 +330,9 @@ def search_button(d, cx, cy, t, led=True):
     """Search: a round button with a magnifying glass, like the Miyoo's own search.
     It pulses: a soft halo grows and fades, and the face brightens."""
     halo = [(252, 232, 172), (248, 238, 206)]   # softer than before
-    r = 13                     # steady glow
     if True:
-        d.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=halo[1])
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=halo[0])
+        d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=halo[1])   # a thin halo
+        d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=halo[0])
     face = (255, 226, 120)
     d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=(200, 192, 170), outline=OUT)
     d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=face, outline=OUT)
@@ -348,6 +347,18 @@ def search_button(d, cx, cy, t, led=True):
 
 
 TWINKLE_I = 0
+
+
+def name_button(d, cx, cy):
+    """Your name: the same button with a head and shoulders."""
+    d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(248, 238, 206))
+    d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(252, 232, 172))
+    d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=(200, 192, 170), outline=OUT)
+    d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=(255, 226, 120), outline=OUT)
+    d.rectangle([cx - 1, cy - 5, cx + 1, cy - 2], fill=OUT)     # head
+    d.rectangle([cx - 2, cy - 4, cx + 2, cy - 3], fill=OUT)
+    d.rectangle([cx - 2, cy, cx + 2, cy], fill=OUT)             # shoulders
+    d.rectangle([cx - 3, cy + 1, cx + 3, cy + 3], fill=OUT)
 # sparkles around the button: (dx, dy, first frame); each lives 6 frames: small, big, big, small
 SPARKS = [(-15, -12, 0), (14, -14, 5), (17, 9, 10), (-13, 13, 14)]
 
@@ -374,6 +385,7 @@ def crt_b(d, x0, base, k):
     d.line([(x0 + 16, top + 2), (x1 - 16, top + 2)], fill=shade(BEIGE, 14))
     d.line([(x0 + 16, base - 11), (x1 - 16, base - 11)], fill=shade(BEIGE, -24))
     screen(d, x0 + 12, top + 12, x1 - 14, base - 44, 16)
+    name_button(d, x1 - 48, base - 25)
     search_button(d, x1 - 24, base - 25, GLOW_T)
     for j in range(3):
         d.line([(x0 + 16, base - 30 + j * 4), (x0 + 40, base - 30 + j * 4)], fill=shade(BEIGE, -40))

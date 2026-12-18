@@ -15,6 +15,7 @@
 #include "music.h"
 #include "platform.h"
 #include "scenery.h"
+#include "desk.h"
 #include "search.h"
 #include "sound.h"
 #include "style.h"
@@ -607,6 +608,10 @@ static bool step(const Input *in, float dt)
         if (out == SEARCH_CANCEL) {
             search_close(&search);
             searching = false;
+        } else if (out == SEARCH_GO && search.naming) {
+            desk_set_name(search.query);
+            search_close(&search);
+            searching = false;
         } else if (out == SEARCH_GO) {
             search_close(&search);
             searching = false;
@@ -650,6 +655,12 @@ static bool step(const Input *in, float dt)
     case ACT_SEARCH:
         search_from(top());
         search_open(&search, &lib, top()->console);
+        searching = true;
+        sound_play(SND_OPEN);
+        break;
+    case ACT_NAME:
+        search_from(top());
+        search_open_name(&search, desk_name());
         searching = true;
         sound_play(SND_OPEN);
         break;

@@ -15,6 +15,7 @@ typedef enum {
     SND_PICK,   /* a game chosen: four rising notes */
     SND_DIE,    /* the die rolling: quick clicks */
     SND_OPEN,   /* search opens */
+    SND_BONK,   /* a letter that doesn't fit in your name */
     SND_COUNT
 } Sound;
 

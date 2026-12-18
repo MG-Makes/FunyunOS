@@ -20,8 +20,8 @@
 #include "player.h"
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE, LEVEL_FAVORITES } LevelKind;
-typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_HUB, SPOT_DIE, SPOT_UP } SpotKind;
-typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
+typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_NAME, SPOT_HUB, SPOT_DIE, SPOT_UP } SpotKind;
+typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_NAME, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
 
 typedef struct {
     SpotKind kind;

@@ -6,6 +6,8 @@
 #include <strings.h>
 
 #include "character.h"
+#include "desk.h"
+#include "sound.h"
 #include "style.h"
 
 /* The same layout and buttons as Onion's own keyboard (kbinput in Onion's
@@ -99,7 +101,7 @@ static void run_query(Search *s)
     s->selected = 0;
     char q[64];
     normalize(s->query, q, sizeof q);
-    if (!q[0]) return;
+    if (!q[0] || s->naming) return;
     for (int c = 0; c < s->lib->count; c++) {
         const Console *con = &s->lib->consoles[c];
         for (int g = 0; g < con->count; g++) {
@@ -132,6 +134,14 @@ void search_open(Search *s, const Library *lib, int prefer_console)
     platform_text_mode(true);
 }
 
+void search_open_name(Search *s, const char *current)
+{
+    search_open(s, NULL, -1);
+    s->naming = true;
+    snprintf(s->query, sizeof s->query, "%s", current);
+    s->len = s->cur = (int)strlen(s->query);
+}
+
 void search_close(Search *s)
 {
     free_thumbs(s);
@@ -154,12 +164,16 @@ static void type_char(Search *s, char c)
         memmove(s->query + s->cur - 1, s->query + s->cur, (size_t)(s->len - s->cur + 1));
         s->cur--;
         s->len--;
-    } else if (s->len < (int)sizeof s->query - 1) {
+    } else if (s->len < (s->naming ? NAME_TYPED_MAX : (int)sizeof s->query - 1)) {
         memmove(s->query + s->cur + 1, s->query + s->cur, (size_t)(s->len - s->cur + 1));
         s->query[s->cur++] = c;
         s->len++;
         /* a one-letter shift ends after the letter */
         if (s->shift == 1 && c != ' ') { s->shift = 0; if (s->layer == 1) s->layer = 0; }
+    } else if (s->naming) { /* full: say so */
+        s->bonk = c;
+        s->bonk_at = platform_time();
+        sound_play(SND_BONK);
     }
     run_query(s);
 }
@@ -197,7 +211,7 @@ static bool press_key(Search *s, char k)
 SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
 {
     for (int i = 0; i < in->text_len; i++) {
-        s->typed = true;
+        if (!s->naming) s->typed = true;
         type_char(s, in->text[i]);
     }
 
@@ -244,6 +258,7 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
         if (in->pressed[BTN_B]) return SEARCH_CANCEL;
     }
 
+    if (go && s->naming) return SEARCH_GO;
     if (go && s->hit_count > 0) {
         *console = s->hits[s->selected].console;
         *game = s->hits[s->selected].game;
@@ -252,12 +267,15 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
     return SEARCH_STAY;
 }
 
-static void key_cell(int x, int y, int w, int h, const char *label, bool on)
+#define BONK_TIME 0.35
+#define BONK_RED 0xE04640
+
+static void key_cell(int x, int y, int w, int h, const char *label, bool on, bool bonk)
 {
-    fill_round_rect(x - 2, y - 2, w + 4, h + 4, 7, on ? GOLD : OUTLINE);
-    fill_round_rect(x, y, w, h, 5, on ? GOLD_LIGHT : PANEL_LIGHT);
-    draw_rect(x + 4, y + h - 3, w - 8, 2, on ? GOLD : PANEL);
-    Text *t = text_render(label, FONT_SMALL, on ? INK : CREAM);
+    fill_round_rect(x - 2, y - 2, w + 4, h + 4, 7, bonk ? BONK_RED : on ? GOLD : OUTLINE);
+    fill_round_rect(x, y, w, h, 5, bonk ? BONK_RED : on ? GOLD_LIGHT : PANEL_LIGHT);
+    draw_rect(x + 4, y + h - 3, w - 8, 2, bonk ? BONK_RED : on ? GOLD : PANEL);
+    Text *t = text_render(label, FONT_SMALL, bonk ? CREAM : on ? INK : CREAM);
     draw_text(t, x + w / 2 - text_w(t) / 2, y + h / 2 - text_h(t) / 2 + 2);
     text_free(t);
 }
@@ -268,13 +286,18 @@ void search_draw(Search *s)
 
     /* Query box with a magnifier */
     panel(16, 12, SCREEN_W - 32, 38, true);
-    fill_ellipse(38, 29, 10, 10, OUTLINE);
-    fill_ellipse(38, 29, 8, 8, ORANGE);
-    fill_ellipse(38, 29, 5, 5, GLASS);
-    for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
+    if (s->naming) { /* a head and shoulders */
+        fill_ellipse(38, 24, 6, 6, ORANGE);
+        fill_round_rect(28, 32, 20, 12, 6, ORANGE);
+    } else {
+        fill_ellipse(38, 29, 10, 10, OUTLINE);
+        fill_ellipse(38, 29, 8, 8, ORANGE);
+        fill_ellipse(38, 29, 5, 5, GLASS);
+        for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
+    }
     char line[80];
     bool caret = ((int)(platform_time() * 2)) % 2 == 0;
-    if (s->len == 0) draw_text_now("Type part of a name", FONT_MEDIUM, 0x8A86A0, 62, 16);
+    if (s->len == 0) draw_text_now(s->naming ? "Type your name" : "Type part of a name", FONT_MEDIUM, 0x8A86A0, 62, 16);
     else draw_text_now(s->query, FONT_MEDIUM, CREAM, 62, 16);
     if (caret || s->len == 0) { /* a bar at the cursor */
         snprintf(line, sizeof line, "%.*s", s->cur, s->query);
@@ -286,7 +309,9 @@ void search_draw(Search *s)
 
     /* Results */
     int y = 64;
-    if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_SMALL, 0x9A96B0, 28, y + 8);
+    if (s->naming)
+        draw_text_now("Your name can have up to 8 characters. Hit OK to save it!", FONT_SMALL, 0x9A96B0, 28, y + 8);
+    else if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_SMALL, 0x9A96B0, 28, y + 8);
     for (int i = 0; i < s->hit_count; i++) {
         const SearchHit *h = &s->hits[i];
         const Console *c = &s->lib->consoles[h->console];
@@ -327,12 +352,17 @@ void search_draw(Search *s)
             else if (k == K_OK) label = "OK";
             bool on = !s->typed && !s->in_results && s->row == r && s->col >= c && s->col < c + span;
             bool lit = k == K_SHIFT && s->shift; /* shift is on: the key stays gold-edged */
-            key_cell(KB_X + c * UNIT, KB_Y + r * (KEY_H + 4), span * UNIT - 6, KEY_H, label, on || lit);
+            key_cell(KB_X + c * UNIT, KB_Y + r * (KEY_H + 4), span * UNIT - 6, KEY_H, label, on || lit,
+                     k == s->bonk && platform_time() - s->bonk_at < BONK_TIME);
         }
     }
 
     const char *pad[] = {"A", "Type", "X", "Space", "Y", "Del", "L2", "Shift", "START", "Go", "B", "Close", NULL};
     const char *list[] = {"A", "Go", "UP", "Pick", "B", "Keyboard", NULL};
     const char *keys[] = {"UP", "Pick", "DOWN", "Pick", "ENTER", "Go", "ESC", "Close", NULL};
+    if (s->naming) {
+        pad[9] = "Save";
+        keys[0] = "ENTER"; keys[1] = "Save"; keys[2] = "ESC"; keys[3] = "Close"; keys[4] = NULL;
+    }
     hint_bar(s->typed ? keys : s->in_results ? list : pad);
 }

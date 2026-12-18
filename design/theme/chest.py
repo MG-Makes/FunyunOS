@@ -139,9 +139,11 @@ def chest_c(im, d, x0, open_, k=1.0):
         planks(d, x0, top - S(28), x0 + w, top, shade(wood, -45), S(7))
         straps(top - S(28), top)
         d.rectangle([x0 + 1, top - S(3), x0 + w - 1, top + S(2)], fill=INSIDE, outline=OUT)
-        for i, c in enumerate(GLOW):  # flat bands of light coming out of the mouth
-            d.rectangle([x0 + side + 3 + i * 5, top - S(10 - i * 4), x0 + w - side - 3 - i * 5, top - S(3)], fill=c)
-        for sx, sy in ((x0 + S(14), top - S(16)), (x0 + w - S(16), top - S(13)), (x0 + w // 2, top - S(21))):
+        mid, base = x0 + w // 2, top - S(3)
+        for i, c in enumerate(GLOW):  # flat half circles of light coming out of the mouth
+            r = w // 2 - side - 3 - i * 8
+            d.pieslice([mid - r, base - r, mid + r, base + r], 180, 360, fill=c)
+        for sx, sy in ((x0 + S(11), top - S(23)), (x0 + w - S(11), top - S(20)), (x0 + w // 2, top - S(26))):
             d.line([sx - 2, sy, sx + 2, sy], fill=(255, 250, 220)); d.line([sx, sy - 2, sx, sy + 2], fill=(255, 250, 220))
     planks(d, x0, top, x0 + w, GROUND, wood, S(7))
     straps(top, GROUND)

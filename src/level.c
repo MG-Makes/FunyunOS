@@ -263,6 +263,7 @@ void level_build_hub(Level *lv, const Library *lib)
     lv->start_x = DESK_START;
     int end = desk_layout(lib);
     add_spot(lv, SPOT_SEARCH, DESK_BUTTON_X); /* the CRT's power button */
+    add_spot(lv, SPOT_NAME, DESK_NAME_X);     /* and the one for your name */
     /* the numbers, written on the note taped to the CRT */
     Sign *note = new_sign(lv, 0, 0, "The RetrOverworld");
     if (note) {
@@ -313,6 +314,7 @@ void level_build_hub(Level *lv, const Library *lib)
     }
     add_platform(lv, 30, 264, MONITOR_TOP); /* and on the monitor */
     lv->edge = end + DESK_PAST_HOLDER;
+    if (lv->edge < DESK_MIN_EDGE) lv->edge = DESK_MIN_EDGE; /* with few consoles */
     lv->width = lv->edge + 200; /* a bit of room beyond, to see the drop */
     finish(lv);
 }
@@ -588,7 +590,11 @@ static int spot_near(const Level *lv, float x, float y, float range)
     int best = -1;
     float best_d = range;
     for (int i = 0; i < lv->spot_count; i++) {
-        if (fabsf(lv->spots[i].y - y) > 2.0f) continue;
+        /* the monitor's buttons also count from the books under it */
+        SpotKind k = lv->spots[i].kind;
+        bool books = lv->kind == LEVEL_HUB && (k == SPOT_SEARCH || k == SPOT_NAME) &&
+                     fabsf(y - (GROUND_Y - 60)) <= 2.0f;
+        if (!books && fabsf(lv->spots[i].y - y) > 2.0f) continue;
         float d = fabsf(lv->spots[i].x - x);
         if (d <= best_d) { best_d = d; best = i; }
     }
@@ -893,10 +899,10 @@ Action level_update(Level *lv, const Input *in, float dt)
         int my = lv->kind == LEVEL_HUB ? DESK_BUTTON_Y : magnifier_y();
         for (int i = 0; i < lv->spot_count; i++) {
             const Spot *s = &lv->spots[i];
-            if (s->kind == SPOT_SEARCH && fabsf(p->x - s->x) < 26 && p->y - 64 < my + 14 && p->y > my) {
+            if ((s->kind == SPOT_SEARCH || s->kind == SPOT_NAME) && fabsf(p->x - s->x) < 24 && p->y - 64 < my + 14 && p->y > my) {
                 lv->search_touched = true;
                 if (p->vy < 0) p->vy = 0; /* bonk, then fall back down */
-                return (Action){ACT_SEARCH, i};
+                return (Action){s->kind == SPOT_NAME ? ACT_NAME : ACT_SEARCH, i};
             }
         }
     }
@@ -1938,6 +1944,7 @@ void level_draw(Level *lv)
             /* the folder you're at tips its front open a little */
             draw_folder(lv, s, sx, focused, mine ? fmaxf(0.3f, fminf(1, lv->exit_t * 3)) : focused ? 0.3f : 0, false);
             break;
+        case SPOT_NAME: break; /* drawn with the monitor */
         case SPOT_SEARCH:
             if (!desk) draw_magnifier(sx, focused);
             break;

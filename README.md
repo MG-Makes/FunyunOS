@@ -41,12 +41,11 @@ Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/r
 
 1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
 2. Copy `funyunos.sh` into `.tmp_update/startup` on the card. That folder is hidden on a Mac. Press Command + Shift + . in Finder to see it. Make the `startup` folder if it isn't there.
-3. To put your name on the desk, open `App/FunyunOS/name.txt` on the card, replace `YOURNAME` with your name and save.
-4. Eject the card, start the Miyoo and open FunyunOS from Apps.
+3. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
 To start the Miyoo in FunyunOS, choose Tweaks > System > Startup > Application > AdvanceMENU. The startup script puts FunyunOS in AdvanceMENU's place so you come back to it after a game, which means you can't use AdvanceMENU while it's installed. To remove FunyunOS, delete the folder and the script, then restart.
 
-To update, copy the new files over the old ones. The download includes a fresh `name.txt`, so keep a copy of yours, and of any songs you added.
+To update, copy the new files over the old ones. Your name is kept. Keep a copy of any songs you added.
 
 ## Building
 
@@ -100,16 +99,16 @@ I have not tried adding a file on the Miyoo yet.
 
 ## Putting your name on the desk
 
-Open `App/FunyunOS/name.txt` on the SD card. It contains `YOURNAME`. Replace that with your name, save the file and start FunyunOS again.
+In the overworld, jump into the button with a head on it, on the monitor. Type your name (up to 8 letters) and choose OK. Until you set a name, the button sparkles.
 
 Your name shows in two places in the overworld:
 
 - on the backpack, in capital letters
-- on the note on the monitor, as "YOUR NAME'S CHORES GOALS", with "CHORES" crossed out
+- on the note on the monitor, as "YOUR NAME'S CHORES GAMES", with "CHORES" crossed out
 
-Names of 2 to 8 characters fit best. Anything longer than 15 characters is cut off, and a long name can run off the note.
+The name is saved in `App/FunyunOS/name.txt`. You can also edit that file on a computer. Anything longer than 15 characters is cut off, and a long name can run off the backpack and the note.
 
-If the file still says `YOURNAME`, is empty or is missing, the backpack stays plain and the note says "CHORES GOALS".
+If the file still says `YOURNAME`, is empty or is missing, the backpack stays plain and the note says "CHORES GAMES".
 
 ## Credits
 

@@ -4,6 +4,10 @@
  * after design/theme/cart.py. */
 #include "desk.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include <math.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -265,16 +269,17 @@ static void draw_name_tag(int cx, int cy)
     char up[16];
     size_t n = strlen(owner);
     for (size_t i = 0; i <= n; i++) up[i] = (char)toupper((unsigned char)owner[i]);
-    const int S = 2;
+    /* twice as tall as wide-dot letters; 1.5 wide while the name is short */
+    const int S = strlen(up) <= NAME_TYPED_MAX ? 3 : 2, H = 4;
     int w = 0;
     for (const char *q = up; *q; q++) w += (font_glyph((unsigned char)*q)->w + 2) * S;
     w -= S; /* no gap after the last letter */
-    int x = (cx - w / 2) & ~1, y = (cy - 7 * S / 2) & ~1;
+    int x = (cx - w / 2) & ~1, y = (cy - 7 * H / 2) & ~1;
     for (const char *q = up; *q; q++) {
         const Glyph *g = font_glyph((unsigned char)*q);
         for (int r = 0; r < 7; r++)
             for (int c = 0; c < g->w; c++)
-                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * S, 2 * S, S, 0xFDF6E5);
+                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * H, 2 * S, H, 0xFDF6E5);
         x += (g->w + 2) * S;
     }
 }
@@ -301,19 +306,35 @@ static Image *pic[P_COUNT];
  * device/): no name. */
 #define NAME_FILE SDCARD "/App/FunyunOS/name.txt"
 
+/* Cuts spaces off both ends. The file as it ships says YOURNAME: that means
+ * no name yet. */
+static void tidy_name(void)
+{
+    for (char *c = owner; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+    size_t lead = strspn(owner, " ");
+    memmove(owner, owner + lead, strlen(owner + lead) + 1);
+    for (size_t n = strlen(owner); n > 0 && owner[n - 1] == ' '; n--) owner[n - 1] = 0;
+    char up[16] = "";
+    for (size_t i = 0; owner[i]; i++) up[i] = (char)toupper((unsigned char)owner[i]);
+    if (!strcmp(up, "YOURNAME")) owner[0] = 0;
+}
+
+/* From name.txt. In the browser a name typed in the game is kept in local
+ * storage and wins over the file on the fake card. */
 static void load_name(void)
 {
+#ifdef __EMSCRIPTEN__
+    const char *v = emscripten_run_script_string(
+        "(function(){try{var n=localStorage.getItem('funyunos_name');return n===null?'\\n':n}catch(e){return '\\n'}})()");
+    if (v && v[0] != '\n') {
+        snprintf(owner, sizeof owner, "%s", v);
+        tidy_name();
+        return;
+    }
+#endif
     FILE *f = fopen(NAME_FILE, "r");
     if (!f) return;
-    if (fgets(owner, sizeof owner, f)) {
-        owner[strcspn(owner, "\r\n")] = 0;
-        for (char *c = owner; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
-        for (size_t n = strlen(owner); n > 0 && owner[n - 1] == ' '; n--) owner[n - 1] = 0;
-        /* the file as it ships says YOURNAME: that means no name yet */
-        char up[16] = "";
-        for (size_t i = 0; owner[i]; i++) up[i] = (char)toupper((unsigned char)owner[i]);
-        if (!strcmp(up, "YOURNAME")) owner[0] = 0;
-    }
+    if (fgets(owner, sizeof owner, f)) tidy_name();
     fclose(f);
 }
 
@@ -328,6 +349,31 @@ static void load(void)
         snprintf(path, sizeof path, "desk/%s.png", FILES[i]);
         pic[i] = image_load(path);
     }
+}
+
+const char *desk_name(void) { load(); return owner; }
+
+void desk_set_name(const char *name)
+{
+    load();
+    snprintf(owner, sizeof owner, "%s", name);
+    tidy_name();
+#ifdef __EMSCRIPTEN__
+    char safe[2 * sizeof owner], js[128];
+    size_t n = 0;
+    for (const char *c = owner; *c; c++) {
+        if (*c == '\'' || *c == '\\') safe[n++] = '\\';
+        safe[n++] = *c;
+    }
+    safe[n] = 0;
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_name','%s')}catch(e){}", safe);
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(NAME_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", owner);
+    fclose(f);
+#endif
 }
 
 static void put(int i, int x, int y)
@@ -478,7 +524,7 @@ static void draw_note(const Sign *s)
         if (stat_width(s, i) > *col) *col = stat_width(s, i);
     }
     int col2 = 14 + left + 6;
-    int end = 13 + written(mine) + written("CHORES") + 6 + written("GOALS");
+    int end = 13 + written(mine) + written("CHORES") + 6 + written("GAMES");
     if (right && col2 + right > end) end = col2 + right;
     if (14 + left > end) end = 14 + left;
     if (name[0] && 14 + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name) > end)
@@ -486,12 +532,12 @@ static void draw_note(const Sign *s)
     int w = end + 4;
     note_paper(x0, y0, w);
 
-    /* "MATT'S CHORES": only CHORES is crossed out. GOALS follows it in red. */
+    /* "<NAME>'S CHORES": only CHORES is crossed out. GAMES follows it in red. */
     int cx0 = write(x0 + 13, y, mine, PENCIL);
     int ex = write(cx0, y, "CHORES", PENCIL);
     R(cx0 - 1, y + 3, ex, y + 4, NOTE_RED);
     int gx = ex + 6, gy = y0 + 4 - up(gx - x0 + 14);
-    write(gx, gy, "GOALS", NOTE_RED);
+    write(gx, gy, "GAMES", NOTE_RED);
     R(gx, gy + 8, gx + 28, gy + 8, NOTE_RED);
     for (int i = 0; s && i < s->stat_count; i++) {
         int cx = x0 + (i % 2 ? col2 : 14);
@@ -505,7 +551,7 @@ static void draw_note(const Sign *s)
         int iw = icon_draw(ICON_TROPHY, (x0 + 14) * 2 - cam, cy * 2, 2) / 2;
         write(x0 + 14 + iw + 3, cy - 3, name, PENCIL);
     }
-    /* taped in the middle, or left of GOALS where that would cover it */
+    /* taped in the middle, or left of GAMES where that would cover it */
     int mid = w / 2 < gx - x0 - 13 ? w / 2 : gx - x0 - 13;
     int tx = x0 + mid, ty = y0 - up(mid);
     R(tx - 10, ty - 3, tx + 10, ty + 4, 0xFAECAA);
@@ -544,6 +590,14 @@ static void put_chest(int x, bool open)
     put(P_FAVES, x - CHEST_HALF_W + 6 - cam, 326);
 }
 
+/* Plain outlined text over a button, like "Random" over the die. */
+static void button_label(const char *s, int cx)
+{
+    Text *t = text_render(s, FONT_SMALL, CREAM);
+    if (t) draw_text(t, cx - text_w(t) / 2, DESK_BUTTON_Y - 48);
+    text_free(t);
+}
+
 void desk_things(const Level *lv)
 {
     load();
@@ -556,8 +610,12 @@ void desk_things(const Level *lv)
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
         twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     }
+    /* the name button twinkles until you've set a name */
+    if (cam < 480 && !owner[0]) twinkle(DESK_NAME_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
-        plate("Search", FONT_SMALL, DESK_BUTTON_X - cam, DESK_BUTTON_Y - 46, true);
+        button_label("Search", DESK_BUTTON_X - cam);
+    if (at && at->kind == SPOT_NAME && lv->card_spot < 0)
+        button_label("Name", DESK_NAME_X - cam);
 
     put(P_CAN, DESK_CAN_X - 40 - cam, 250);
 

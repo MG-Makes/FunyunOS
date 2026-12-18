@@ -35,17 +35,21 @@ static void add(Wave w, float f0, float f1, float len, float delay, float vol)
     voices[pick] = v;
 }
 
+/* All effects together, against the music (which this leaves alone). */
+#define SFX_VOLUME 0.6f
+
 void sound_play(Sound s)
 {
     audio_lock();
     switch (s) {
+    case SND_BONK: add(WAVE_SQUARE, 180, 90, 0.12f, 0, 0.16f); break;
     case SND_JUMP: add(WAVE_SQUARE, 330, 660, 0.09f, 0, 0.08f); break;
     case SND_JUMP2: add(WAVE_SQUARE, 520, 1040, 0.09f, 0, 0.07f); break;
     case SND_LAND: add(WAVE_NOISE, 900, 300, 0.05f, 0, 0.08f); break;
     case SND_TICK: add(WAVE_TRIANGLE, 1320, 1320, 0.03f, 0, 0.18f); break;
     case SND_DOOR:
-        add(WAVE_TRIANGLE, 784, 784, 0.10f, 0, 0.30f);
-        add(WAVE_TRIANGLE, 1047, 1047, 0.16f, 0.08f, 0.30f);
+        add(WAVE_TRIANGLE, 784, 784, 0.10f, 0, 0.16f);
+        add(WAVE_TRIANGLE, 1047, 1047, 0.16f, 0.08f, 0.16f);
         break;
     case SND_PIPE: add(WAVE_SQUARE, 700, 140, 0.22f, 0, 0.12f); break;
     case SND_PICK: {
@@ -89,7 +93,7 @@ void sound_mix(int16_t *out, int frames, int rate)
                 break;
             }
             float env = (1 - u) * (t < 0.004f ? t / 0.004f : 1); /* quick attack, fade out */
-            sum += s * v->n.vol * env;
+            sum += s * v->n.vol * env * SFX_VOLUME;
         }
         if (sum > 1) sum = 1;
         if (sum < -1) sum = -1;
