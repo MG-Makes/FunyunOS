@@ -66,6 +66,10 @@ typedef struct {
 /* Reads everything under root (normally SDCARD). Consoles with no games
  * are left out, as in Onion's menu. */
 void library_load(Library *lib, const char *root);
+/* Makes the game a favorite, or stops it being one, in Onion's list.
+ * 1: now a favorite, 0: not one, -1: couldn't save. */
+int library_toggle_favorite(Library *lib, const char *root, int console, int game);
+
 void library_free(Library *lib);
 
 /* Puts a game at the front of the in-memory recents list (after launching it). */

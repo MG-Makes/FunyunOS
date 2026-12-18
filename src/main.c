@@ -645,6 +645,14 @@ static bool step(const Input *in, float dt)
         pick(s->console, s->game);
         break;
     }
+    case ACT_FAVORITE: {
+        const Spot *s = &top()->spots[act.spot];
+        int now = library_toggle_favorite(&lib, SDCARD, s->console, s->game);
+        if (now < 0) { sound_play(SND_BONK); break; }
+        sound_play(now ? SND_OPEN : SND_TICK);
+        for (int i = 0; i < depth; i++) level_favorites_changed(&levels[i]);
+        break;
+    }
     case ACT_DOOR: {
         const Spot *s = &top()->spots[act.spot];
         if (top()->kind == LEVEL_HUB && s->console < 0) push_favorites();
@@ -744,6 +752,9 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_hour(float hour)
     scenery_set_test_hour(hour);
     funyun_test_frames(1, 0);
 }
+
+/* For tests: the battery the toy robot shows. */
+EMSCRIPTEN_KEEPALIVE void funyun_test_battery(int percent) { desk_test_battery(percent); }
 
 /* For tests: types a search query (the search screen must be open). */
 EMSCRIPTEN_KEEPALIVE void funyun_test_search(const char *q)

@@ -138,6 +138,8 @@ void search_open_name(Search *s, const char *current)
 {
     search_open(s, NULL, -1);
     s->naming = true;
+    s->shift = 2; /* names are shown in capitals: start with caps lock on */
+    s->layer = 1;
     snprintf(s->query, sizeof s->query, "%s", current);
     s->len = s->cur = (int)strlen(s->query);
 }

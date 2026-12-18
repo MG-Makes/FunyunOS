@@ -1,6 +1,7 @@
 #define _DEFAULT_SOURCE /* d_type in directory listings */
 #define _DARWIN_C_SOURCE
 #include "library.h"
+#include "launch.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -16,6 +17,8 @@
 #define PATH_MAX_LEN 1024
 
 /* ---- small helpers ------------------------------------------------------ */
+
+void sync(void); /* unistd.h would clash with dup() here */
 
 static char *dup(const char *s)
 {
@@ -433,6 +436,22 @@ static void find_game(const Library *lib, const char *rompath, int *console, int
     }
 }
 
+/* A list entry's rompath as the library spells it. */
+static void fix_rompath(const char *root, char *rom, size_t size)
+{
+    /* "launch.sh:rom" when the game has its own launch script (Onion's
+     * runtime.sh splits it the same way) */
+    char *colon = strchr(rom, ':');
+    if (colon) memmove(rom, colon + 1, strlen(colon + 1) + 1);
+    /* Onion writes "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/x.gba": take out
+     * the ".." so it matches the library's paths */
+    char fixed[PATH_MAX_LEN];
+    if (!strncmp(rom, SDCARD "/", strlen(SDCARD) + 1)) {
+        snprintf(fixed, sizeof fixed, "%s%s", root, rom + strlen(SDCARD));
+        resolve(".", fixed, rom, size);
+    }
+}
+
 /* Onion writes one JSON object per line, newest first. Onion's own paths
  * start with /mnt/SDCARD; they're rewritten to start with root, so the
  * fake card and a card read on a computer work too. Every entry found in
@@ -458,17 +477,8 @@ static int load_list(Library *lib, const char *root, const char *file, const cha
         if (!json_string(line, "rompath", rom, sizeof rom)) continue;
         if (!json_string(line, "launch", launch, sizeof launch)) continue;
         bool has_img = json_string(line, "imgpath", img, sizeof img);
-        /* "launch.sh:rom" when the game has its own launch script (Onion's
-         * runtime.sh splits it the same way) */
-        char *colon = strchr(rom, ':');
-        if (colon) memmove(rom, colon + 1, strlen(colon + 1) + 1);
-        /* Onion writes "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/x.gba": take out
-         * the ".." so it matches the library's paths */
+        fix_rompath(root, rom, sizeof rom);
         char fixed[PATH_MAX_LEN];
-        if (!strncmp(rom, SDCARD "/", strlen(SDCARD) + 1)) {
-            snprintf(fixed, sizeof fixed, "%s%s", root, rom + strlen(SDCARD));
-            resolve(".", fixed, rom, sizeof rom);
-        }
         if (has_img && !strncmp(img, SDCARD "/", strlen(SDCARD) + 1)) {
             snprintf(fixed, sizeof fixed, "%s%s", root, img + strlen(SDCARD));
             resolve(".", fixed, img, sizeof img);
@@ -501,6 +511,60 @@ static void load_lists(Library *lib, const char *root)
                                   lib->recents, MAX_RECENTS, false);
     lib->favorite_count = load_list(lib, root, "favourite.json", NULL,
                                     lib->favorites, MAX_FAVORITES, true);
+}
+
+/* Adds the game to Roms/favourite.json or takes it out. Every other line is
+ * copied as it is, and the new file replaces the old one only once it is
+ * completely written. Returns 1 if it's now a favorite, 0 if not, -1 if
+ * nothing could be changed. */
+int library_toggle_favorite(Library *lib, const char *root, int console, int game)
+{
+    Console *con = &lib->consoles[console];
+    Game *g = &con->games[game];
+    bool add = !g->favorite;
+    char path[PATH_MAX_LEN], tmp[PATH_MAX_LEN + 8];
+    snprintf(path, sizeof path, "%s/Roms/favourite.json", root);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    struct stat st;
+    char *text = read_file(path);
+    if (!text && stat(path, &st) == 0 && st.st_size > 0) return -1; /* there but unreadable */
+    FILE *f = fopen(tmp, "wb");
+    if (!f) { free(text); return -1; }
+    bool newline = true; /* whether what's written so far ends a line */
+    for (char *line = text, *next; line && *line; line = next) {
+        char *end = strchr(line, '\n');
+        next = end ? end + 1 : line + strlen(line);
+        size_t len = (size_t)(next - line);
+        if (!add) {
+            char rom[PATH_MAX_LEN], held = line[len];
+            line[len] = 0;
+            bool same = false;
+            if (json_string(line, "rompath", rom, sizeof rom)) {
+                fix_rompath(root, rom, sizeof rom);
+                same = !strcmp(rom, g->path);
+            }
+            line[len] = held;
+            if (same) continue;
+        }
+        fwrite(line, 1, len, f);
+        newline = line[len - 1] == '\n';
+    }
+    if (add) {
+        char entry[4096];
+        launch_recent_entry(con, g, entry, sizeof entry); /* the same format */
+        fprintf(f, "%s%s\n", newline ? "" : "\n", entry);
+    }
+    free(text);
+    bool ok = !ferror(f);
+    if (fclose(f) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) { remove(tmp); return -1; }
+    sync();
+
+    for (int i = 0; i < lib->favorite_count; i++) free_recent(&lib->favorites[i]);
+    g->favorite = 0;
+    lib->favorite_count = load_list(lib, root, "favourite.json", NULL,
+                                    lib->favorites, MAX_FAVORITES, true);
+    return g->favorite;
 }
 
 /* ---- play time ---------------------------------------------------------- */

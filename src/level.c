@@ -538,6 +538,18 @@ void level_build_favorites(Level *lv, const Library *lib)
 
 static void card_close(Level *lv);
 
+void level_favorites_changed(Level *lv)
+{
+    int n = 0;
+    for (int i = 0; i < lv->lib->favorite_count; i++)
+        if (lv->lib->favorites[i].console >= 0) n++;
+    for (int i = 0; i < lv->spot_count; i++) {
+        Spot *s = &lv->spots[i];
+        if (lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0) s->count = n;
+    }
+    card_close(lv); /* it opens again with the new words */
+}
+
 void level_free(Level *lv)
 {
     card_close(lv);
@@ -845,6 +857,8 @@ Action level_update(Level *lv, const Input *in, float dt)
         if (near >= 0) {
             Spot *s = &lv->spots[near];
             bool up = in->pressed[BTN_UP] || in->pressed[BTN_X];
+            /* at a game, X is for favorites; Up plays it */
+            if (s->kind == SPOT_GAME && in->pressed[BTN_X]) return (Action){ACT_FAVORITE, near};
             if (s->kind == SPOT_PIPE && in->pressed[BTN_DOWN]) {
                 p->x = (float)s->x;
                 player_warp(p, (float)s->dest_x, PIPE_TOP, true);
@@ -1793,20 +1807,36 @@ static void draw_card(const Level *lv)
         ty += text_h(t);
     }
 
-    /* how to use it, top right (nothing else reaches there): Up or X */
-    Text *verb = text_render(lv->card_verb ? lv->card_verb : "Play", FONT_SMALL, CREAM);
-    Text *or_ = text_render("/", FONT_SMALL, CREAM);
-    int by = y + 24;
-    int bx = CARD_X + CARD_W - 16 - text_w(verb);
-    draw_text(verb, bx, by - text_h(verb) / 2 + 2);
-    bx -= 6 + button_icon("X", 0, -1000); /* width only */
-    button_icon("X", bx, by);
-    bx -= 2 + text_w(or_);
-    draw_text(or_, bx, by - text_h(or_) / 2 + 2);
-    bx -= 4 + 22;
-    button_icon("UP", bx, by);
-    text_free(verb);
-    text_free(or_);
+    /* how to use it, top right (nothing else reaches there) */
+    const Spot *on = &lv->spots[lv->card_spot];
+    if (on->kind == SPOT_GAME) { /* Up plays, X is for favorites */
+        const char *words[] = {lv->card_verb ? lv->card_verb : "Play",
+                               spot_game(lv, on)->favorite ? "Unfavorite" : "Favorite"};
+        const char *keys[] = {"UP", "X"};
+        for (int i = 0; i < 2; i++) {
+            Text *t = text_render(words[i], FONT_SMALL, CREAM);
+            int by = i ? y + CARD_H - 24 : y + 24; /* X sits low: long names run across the top */
+            int bx = CARD_X + CARD_W - 16 - text_w(t);
+            draw_text(t, bx, by - text_h(t) / 2 + 2);
+            bx -= 6 + (i ? button_icon("X", 0, -1000) : 22);
+            button_icon(keys[i], bx, by);
+            text_free(t);
+        }
+    } else { /* a door: Up or X */
+        Text *verb = text_render(lv->card_verb ? lv->card_verb : "Play", FONT_SMALL, CREAM);
+        Text *or_ = text_render("/", FONT_SMALL, CREAM);
+        int by = y + 24;
+        int bx = CARD_X + CARD_W - 16 - text_w(verb);
+        draw_text(verb, bx, by - text_h(verb) / 2 + 2);
+        bx -= 6 + button_icon("X", 0, -1000); /* width only */
+        button_icon("X", bx, by);
+        bx -= 2 + text_w(or_);
+        draw_text(or_, bx, by - text_h(or_) / 2 + 2);
+        bx -= 4 + 22;
+        button_icon("UP", bx, by);
+        text_free(verb);
+        text_free(or_);
+    }
 }
 
 /* ---- drawing: the HUD ------------------------------------------------------ */

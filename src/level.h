@@ -21,7 +21,7 @@
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE, LEVEL_FAVORITES } LevelKind;
 typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_NAME, SPOT_HUB, SPOT_DIE, SPOT_UP } SpotKind;
-typedef enum { ACT_NONE, ACT_PLAY, ACT_DOOR, ACT_SEARCH, ACT_NAME, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
+typedef enum { ACT_NONE, ACT_PLAY, ACT_FAVORITE, ACT_DOOR, ACT_SEARCH, ACT_NAME, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
 
 typedef struct {
     SpotKind kind;
@@ -118,6 +118,8 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
 /* The favorites room, behind the tunnel in the hub. */
 void level_build_favorites(Level *lv, const Library *lib);
 void level_free(Level *lv);
+/* After favorites changed: the chest's count and the open panel. */
+void level_favorites_changed(Level *lv);
 
 Action level_update(Level *lv, const Input *in, float dt);
 void level_draw(Level *lv);

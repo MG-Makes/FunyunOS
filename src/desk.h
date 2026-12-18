@@ -55,6 +55,9 @@ void desk_search_button(int sx, int sy);
 const char *desk_name(void);
 void desk_set_name(const char *name);
 
+/* Browser tests: pretend this battery level (500: charging, -1: full). */
+void desk_test_battery(int percent);
+
 /* The room behind the desk. False if the pictures aren't there. */
 bool desk_background(const Level *lv);
 /* The desk top, between screen x0 and x1. */

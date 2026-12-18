@@ -598,6 +598,63 @@ static void button_label(const char *s, int cx)
     text_free(t);
 }
 
+/* ---- the battery in the toy robot's chest ------------------------------- */
+
+#define ROBOT_X (DESK_PILE_X + 528) /* its place in the pile picture, see export_game.py */
+#define BATTERY_CHARGING 500
+
+static int test_battery = -1; /* browser tests only */
+void desk_test_battery(int percent) { test_battery = percent; }
+
+/* 0-100, BATTERY_CHARGING while plugged in, or -1 if not known. Onion's batmon
+ * keeps it in /tmp/percBat. The browser has no battery: full, or the test's. */
+static int battery(void)
+{
+#ifdef __EMSCRIPTEN__
+    return test_battery < 0 ? 100 : test_battery;
+#else
+    static int value = -1;
+    static double read_at = -10;
+    if (platform_time() - read_at < 5) return value;
+    read_at = platform_time();
+    FILE *f = fopen("/tmp/percBat", "r");
+    value = -1;
+    if (f) {
+        if (fscanf(f, "%d", &value) != 1) value = -1;
+        fclose(f);
+    }
+    return value;
+#endif
+}
+
+/* Five cells, a fifth each. At the last one it turns red and the antenna glows. */
+static void draw_battery(void)
+{
+    int percent = battery(), x = ROBOT_X - cam;
+    if (percent < 0 || x > SCREEN_W || x + 100 < 0) return;
+    if (percent == BATTERY_CHARGING) { /* the level isn't known then: a bolt */
+        static const int BOLT[7][2] = {{5, 4}, {4, 4}, {3, 4}, {2, 6}, {4, 4}, {3, 4}, {2, 4}}; /* x, width */
+        for (int r = 0; r < 7; r++)
+            draw_rect(x + 32 + BOLT[r][0] * 2, GROUND_Y - 88 + r * 6, BOLT[r][1] * 2, 6, 0xFFD640);
+        return;
+    }
+    int cells = percent > 80 ? 5 : percent > 60 ? 4 : percent > 40 ? 3 : percent > 20 ? 2 : 1;
+    for (int k = 0; k < cells; k++)
+        draw_rect(x + 32, GROUND_Y - 60 - k * 8, 22, 6, cells == 1 ? 0xE1463C : 0x60C85A);
+    if (cells > 1) return;
+    /* the bulb on its antenna lights up and pulses */
+    float pulse = 0.5f + 0.5f * sinf((float)platform_time() * 4.0f);
+    int cx = x + 90, cy = GROUND_Y - 194;
+    draw_blend_begin();
+    draw_blend_layer(50 + (int)(70 * pulse));
+    fill_ellipse(cx, cy, 18, 18, 0xFF5A46);
+    draw_blend_layer(90 + (int)(90 * pulse));
+    fill_ellipse(cx, cy, 12, 12, 0xFF5A46);
+    draw_blend_end();
+    fill_ellipse(cx, cy, 6, 6, 0xFF3C28);
+    fill_ellipse(cx - 2, cy - 2, 2, 2, 0xFFD2C8);
+}
+
 void desk_things(const Level *lv)
 {
     load();
@@ -623,6 +680,7 @@ void desk_things(const Level *lv)
     put_chest(DESK_CHEST_X, open);
     if (!open) twinkle(DESK_CHEST_X / 2, 164, CHEST_SPARKS);
     put(P_PILE, DESK_PILE_X - cam, 204);
+    draw_battery();
     put(P_RECENTS, DESK_PILE_X + 134 - cam, 364); /* taped half way down the cube's left side, mostly on the cube, its left end over the back of the truck */
     put(P_NOTE, DESK_NOTE_X - cam, 312);
 

@@ -71,7 +71,8 @@ make sdcard
 | --- | --- | --- |
 | D-pad left and right | Arrow keys | Run |
 | A | Space | Jump, and jump again in the air |
-| Up or X | Up or X | Play a game or go into something |
+| Up | Up | Play a game or go into something |
+| X | X | At a game, add it to favorites or take it out. At a door, go in |
 | Down | Down | Go through a plug, or drop off a ledge |
 | B | Z | Go back |
 | L1 and R1 | Q and W | Previous and next letter section |

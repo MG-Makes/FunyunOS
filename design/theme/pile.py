@@ -171,10 +171,9 @@ def robot(im, d, x0):
     for rx in (x0 + 5, x0 + 36):
         for ry in (GROUND - 50, GROUND - 27):
             d.point([rx, ry], fill=shade(tin, -60))
-    d.rectangle([x0 + 9, GROUND - 47, x0 + 31, GROUND - 32], fill=(250, 220, 120), outline=OUT)
-    for i, c in enumerate([(220, 90, 80), (110, 190, 110), (90, 150, 230)]):
-        d.rectangle([x0 + 12 + i * 6, GROUND - 43, x0 + 15 + i * 6, GROUND - 36], fill=c, outline=OUT)
-    d.rectangle([x0 + 10, GROUND - 30, x0 + 30, GROUND - 28], fill=shade(tin, -40))   # grille
+    # an empty battery standing in the chest; the game fills its five cells (src/desk.c)
+    d.rectangle([x0 + 18, GROUND - 52, x0 + 24, GROUND - 49], fill=(214, 180, 90), outline=OUT)
+    d.rectangle([x0 + 14, GROUND - 49, x0 + 28, GROUND - 26], fill=(74, 52, 44), outline=OUT)
     # wind-up key on its side (behind the body), and two arms with claw hands
     d.rectangle([x0 - 6, GROUND - 42, x0 + 2, GROUND - 40], fill=(214, 180, 90), outline=OUT)
     for sx in (-1, 1):

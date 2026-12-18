@@ -82,8 +82,10 @@ def main():
     P["abc"](im, d, x + 60, GROUND - 27, "B", (90, 150, 220), (60, 100, 170), (255, 220, 100))
     print("blocks C at game px", (x + 46) * 2, "- A at", (x + 74) * 2, "- B at", (x + 60) * 2)
     l, r, edge = P["robot"](im, d, x + 2)
+    robot_x = x + 2
     stands.append((l + r) // 2)
     print("pile stands at game px", [s * 2 for s in stands])
+    print("robot at game px", (robot_x - im.getbbox()[0]) * 2, "from the pile picture, ground", GROUND * 2, "head top", (GROUND - M.pile.TOPS[4]) * 2 if hasattr(M, "pile") else "")
     save(im, "pile")
 
     note_x = x + 130
