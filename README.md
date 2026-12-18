@@ -18,7 +18,7 @@ The screenshots use made-up games.
 
 ## Status
 
-This is an early version. It runs on my Miyoo Mini Plus with stock Onion 4.3.1. I haven't tried it on RedOnion, the original Miyoo Mini or the Mini Flip. You can download it from the [releases page](https://github.com/MG-Makes/FunyunOS/releases).
+This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I haven't tried it on the Mini Flip. You can download it from the [releases page](https://github.com/MG-Makes/FunyunOS/releases).
 
 Back up your SD card before you try it.
 
@@ -31,6 +31,7 @@ Back up your SD card before you try it.
 - A die picks a random game.
 - A timer shows how long it took you to choose.
 - You can [put your name on the desk](#putting-your-name-on-the-desk).
+- Start on boot is optional. If you turn it on, the Miyoo starts in FunyunOS and returns to it after games.
 - Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
 
 The character and scenery are original. The repo includes no sprites or logos from other games or consoles.
@@ -48,7 +49,7 @@ If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a s
 
 To remove FunyunOS, turn Start on boot off, delete the folder and restart.
 
-To update, copy the new `FunyunOS` folder over the old one. Your name is kept. Keep a copy of any songs you added.
+To update, copy the new `FunyunOS` folder over the old one. If you're updating from 0.1.0 and had set Tweaks > System > Startup > Application to AdvanceMENU for FunyunOS, set it back to MainUI. Your name is kept. Keep a copy of any songs you added.
 
 ## Building
 
@@ -103,7 +104,7 @@ I have not tried adding a file on the Miyoo yet.
 
 ## Putting your name on the desk
 
-In the overworld, jump into the button with a head on it, on the monitor. Type your name (up to 8 letters) and choose OK. Until you set a name, the button sparkles.
+In the overworld, jump into the Profile button, the one with a head on it on the monitor. Choose Your name, type it (up to 8 letters) and choose OK. Until you set a name, the button sparkles.
 
 Your name shows in two places in the overworld:
 
