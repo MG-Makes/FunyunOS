@@ -429,17 +429,22 @@ bool desk_background(const Level *lv)
     if (pic[P_POSTER]) put(P_POSTER, off + (x1 + ww + x2 - image_w(pic[P_POSTER])) / 2, 88);
 
     /* The things further back on the desk. The first four are placed as in the
-     * signed-off picture; a longer hub adds more to their right. */
+     * signed-off picture; a longer hub adds more to their right. Anything that
+     * would stick out past the end of a short desk is left out. */
     static const int placed[] = {140, 464, 356, 600};
+#define CASSETTE_CLEAR 760
     int at = -(int)(c * 0.13f) & ~1, room = layer_span(lv, 0.13f) - 190, x = 0;
     for (int i = P_BAG; i < P_COUNT; i++) {
         if (!pic[i]) continue;
         int k = i - P_BAG;
         if (k < 4) {
-            x = placed[k] > x ? placed[k] : x;
-            put(i, at + placed[k], GROUND_Y - image_h(pic[i]) + 2);
-            if (i == P_BAG && owner[0]) draw_name_tag(at + placed[k] + 142, GROUND_Y - image_h(pic[i]) + 2 + 154);
-            if (placed[k] + image_w(pic[i]) > x) x = placed[k] + image_w(pic[i]);
+            int left = placed[k];
+            if (left + image_w(pic[i]) > room) continue;
+            /* the cassette player moves clear of the mitt where the desk has room */
+            if (i == P_CASSETTE) left = room - image_w(pic[i]) < CASSETTE_CLEAR ? room - image_w(pic[i]) : CASSETTE_CLEAR;
+            put(i, at + left, GROUND_Y - image_h(pic[i]) + 2);
+            if (i == P_BAG && owner[0]) draw_name_tag(at + left + 142, GROUND_Y - image_h(pic[i]) + 2 + 154);
+            if (left + image_w(pic[i]) > x) x = left + image_w(pic[i]);
             continue;
         }
         if (k == 4) x += 60;

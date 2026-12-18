@@ -22,7 +22,7 @@ Nothing repeats. The two windows are placed by the hub's length, one at the star
 
 ## The end of the desk (built, browser and device code)
 
-The desk stops 170 px past the last cartridge holder. It is never shorter than `DESK_MIN_EDGE` (3580 px), so with only a few consoles the cassette player and headphones still sit on the desk. Running into the edge stops you, teetering. Jumping off, or holding right for 0.8 s, drops you off and you land back at the start. He wobbles first, and after 0.3 s of holding right it turns into a panic. The fall still uses the jump drawing.
+The desk stops 170 px past the last cartridge holder. With few consoles the desk is short, and background things that would stick out past its end (the cassette player and headphones first) are left out. Running into the edge stops you, teetering. Jumping off, or holding right for 0.8 s, drops you off and you land back at the start. He wobbles first, and after 0.3 s of holding right it turns into a panic. The fall still uses the jump drawing.
 
 The sky follows the clock, as it does now. Layers may need to be baked into repeating strips instead of drawn as rectangles (speed on the device).
 

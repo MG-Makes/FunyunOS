@@ -314,7 +314,6 @@ void level_build_hub(Level *lv, const Library *lib)
     }
     add_platform(lv, 30, 264, MONITOR_TOP); /* and on the monitor */
     lv->edge = end + DESK_PAST_HOLDER;
-    if (lv->edge < DESK_MIN_EDGE) lv->edge = DESK_MIN_EDGE; /* with few consoles */
     lv->width = lv->edge + 200; /* a bit of room beyond, to see the drop */
     finish(lv);
 }

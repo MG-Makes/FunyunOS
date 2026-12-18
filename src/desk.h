@@ -20,9 +20,6 @@
 #define DESK_CHEST_MOUTH (GROUND_Y - 96)
 #define DESK_PILE_X      812  /* the left end of the recent games pile */
 #define DESK_NOTE_X     (DESK_PILE_X + 784) /* and of the two blocks with the "My Consoles" note */
-/* The shortest desk. The cassette player and its headphones sit further back and
- * scroll slowly; on a shorter desk they would stick out past its end. */
-#define DESK_MIN_EDGE  3580
 #define DESK_STANDS        5  /* places to stand on the recent games pile */
 #define DESK_EXTRAS_MAX   24  /* room for the block platforms */
 
