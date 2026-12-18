@@ -284,19 +284,8 @@ static void key_cell(int x, int y, int w, int h, const char *label, bool on, boo
 
 void search_draw(Search *s)
 {
-    draw_rect(0, 0, SCREEN_W, SCREEN_H, 0x1C1828);
-
-    /* Query box with a magnifier */
-    panel(16, 12, SCREEN_W - 32, 38, true);
-    if (s->naming) { /* a head and shoulders */
-        fill_ellipse(38, 24, 6, 6, ORANGE);
-        fill_round_rect(28, 32, 20, 12, 6, ORANGE);
-    } else {
-        fill_ellipse(38, 29, 10, 10, OUTLINE);
-        fill_ellipse(38, 29, 8, 8, ORANGE);
-        fill_ellipse(38, 29, 5, 5, GLASS);
-        for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
-    }
+    /* Query box with a magnifier, or a person when naming */
+    screen_header(s->naming);
     char line[80];
     bool caret = ((int)(platform_time() * 2)) % 2 == 0;
     if (s->len == 0) draw_text_now(s->naming ? "Type your name" : "Type part of a name", FONT_MEDIUM, 0x8A86A0, 62, 16);

@@ -40,12 +40,15 @@ The character and scenery are original. The repo includes no sprites or logos fr
 Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/releases) and unzip it. Back up your SD card first.
 
 1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
-2. Copy `funyunos.sh` into `.tmp_update/startup` on the card. That folder is hidden on a Mac. Press Command + Shift + . in Finder to see it. Make the `startup` folder if it isn't there.
-3. Eject the card, start the Miyoo and open FunyunOS from Apps.
+2. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
-To start the Miyoo in FunyunOS, choose Tweaks > System > Startup > Application > AdvanceMENU. The startup script puts FunyunOS in AdvanceMENU's place so you come back to it after a game, which means you can't use AdvanceMENU while it's installed. To remove FunyunOS, delete the folder and the script, then restart.
+The first time, FunyunOS asks if you want it to start when you turn the Miyoo on and to return to it after games. You can change your answer later: jump into the Profile button beside the search button and choose Start on boot.
 
-To update, copy the new files over the old ones. Your name is kept. Keep a copy of any songs you added.
+If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a startup script and an entry under Tweaks > Advanced > Diagnostics that turns it off. It doesn't change any of Onion's files or settings. To return after a game, it temporarily takes the place of AdvanceMENU's launch script until you turn the Miyoo off. AdvanceMENU still opens from Apps.
+
+To remove FunyunOS, turn Start on boot off, delete the folder and restart.
+
+To update, copy the new `FunyunOS` folder over the old one. Your name is kept. Keep a copy of any songs you added.
 
 ## Building
 

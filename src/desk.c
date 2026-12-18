@@ -677,7 +677,7 @@ void desk_things(const Level *lv)
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
         button_label("Search", DESK_BUTTON_X - cam);
     if (at && at->kind == SPOT_NAME && lv->card_spot < 0)
-        button_label("Name", DESK_NAME_X - cam);
+        button_label("Profile", DESK_NAME_X - cam);
 
     put(P_CAN, DESK_CAN_X - 40 - cam, 250);
 

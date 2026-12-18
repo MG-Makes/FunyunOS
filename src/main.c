@@ -32,6 +32,9 @@
 #define LAST_FILE SDCARD "/App/FunyunOS/last_time.txt"
 #define MUSIC_FILE SDCARD "/App/FunyunOS/music.txt" /* the song you chose, by file name, or "off" */
 
+#define BOOT_FILE SDCARD "/App/FunyunOS/boot.txt" /* "on" or "off"; not there until you're asked */
+#define SETUP_SCRIPT SDCARD "/App/FunyunOS/setup.sh"
+
 #define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
 #define TOAST_TIME 1.6f /* browser: how long "Starting ..." shows */
 
@@ -545,6 +548,8 @@ static void draw_wipe(void)
     }
 }
 
+static void draw_screen(void);
+
 /* ---- search growing out of the monitor ----------------------------------- */
 
 /* Where the search screen grows from: the CRT's screen in the overworld, the
@@ -576,8 +581,135 @@ static void draw_search_growing(void)
     level_draw(top());
     draw_rect(x - 4, y - 4, w + 8, h + 8, OUTLINE); /* dark only: a pale edge flickers as a line */
     draw_clip_rect(x, y, w, h);
-    search_draw(&search);
+    draw_screen();
     draw_clip_off();
+}
+
+/* ---- the profile menu and the start-on-boot question ----------------------- */
+
+typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK } ProfileScreen;
+static ProfileScreen profile;
+static int profile_row;    /* menu: 0 your name, 1 start on boot; question: 0 yes, 1 no */
+static bool asked_first;   /* the question came up by itself, not from the menu */
+static bool boot_failed;   /* the last try to turn it on didn't work */
+
+/* 1 on, 0 off, -1 not asked yet. */
+static int read_boot(void)
+{
+    char v[8] = "";
+#ifdef __EMSCRIPTEN__
+    const char *s = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_boot')||''}catch(e){return ''}})()");
+    if (s) snprintf(v, sizeof v, "%s", s);
+#else
+    FILE *f = fopen(BOOT_FILE, "r");
+    if (f) {
+        if (!fgets(v, sizeof v, f)) v[0] = 0;
+        fclose(f);
+        v[strcspn(v, "\r\n")] = 0;
+    }
+#endif
+    return !strcmp(v, "on") ? 1 : !strcmp(v, "off") ? 0 : -1;
+}
+
+/* setup.sh adds or removes our files and remembers the answer. */
+static bool set_boot(bool on)
+{
+#ifdef __EMSCRIPTEN__
+    emscripten_run_script(on ? "try{localStorage.setItem('funyunos_boot','on')}catch(e){}"
+                             : "try{localStorage.setItem('funyunos_boot','off')}catch(e){}");
+    return true;
+#else
+    return system(on ? "sh " SETUP_SCRIPT " on" : "sh " SETUP_SCRIPT " off") == 0;
+#endif
+}
+
+static int boot_on; /* read_boot, kept so it isn't read every frame */
+
+static void profile_update(const Input *in)
+{
+    if (profile == PROFILE_MENU) {
+        if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) { profile_row = !profile_row; sound_play(SND_TICK); }
+        if (in->pressed[BTN_B]) profile = PROFILE_CLOSED;
+        if (!in->pressed[BTN_A]) return;
+        sound_play(SND_OPEN);
+        if (profile_row == 1) {
+            profile = PROFILE_ASK;
+            profile_row = 0;
+            boot_failed = false;
+            return;
+        }
+        profile = PROFILE_CLOSED;
+        search_from(top());
+        search_open_name(&search, desk_name());
+        searching = true;
+        return;
+    }
+    /* the question: pick Yes or No. B is No the first time; from the menu it
+     * goes back without changing anything. */
+    if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) { profile_row = !profile_row; sound_play(SND_TICK); }
+    bool a = in->pressed[BTN_A], b = in->pressed[BTN_B];
+    if (!a && !b) return;
+    if (b && !asked_first) {
+        profile = PROFILE_MENU;
+        profile_row = 1;
+        return;
+    }
+    bool yes = a && profile_row == 0;
+    sound_play(yes ? SND_PICK : SND_TICK);
+    boot_failed = !set_boot(yes);
+    if (boot_failed && yes) { sound_play(SND_BONK); set_boot(false); }
+    boot_on = read_boot() == 1;
+    profile_row = 1;
+    if (asked_first && !boot_failed) {
+        profile = PROFILE_CLOSED;
+        timer_start = clock_now; /* answering doesn't count against you */
+    } else {
+        profile = PROFILE_MENU;
+    }
+    asked_first = false;
+}
+
+/* Drawn like the search screen: header, rows, button bar. */
+static void profile_row_draw(const char *label, int y, bool sel)
+{
+    panel(SCREEN_ROW_X, y, SCREEN_W - 2 * SCREEN_ROW_X, 32, sel);
+    Text *t = text_render(label, FONT_SMALL, sel ? GOLD_LIGHT : CREAM);
+    draw_text(t, SCREEN_TEXT_X + 4, y + 16 - text_h(t) / 2 + 2);
+    text_free(t);
+}
+
+static void draw_profile(void)
+{
+    screen_header(true);
+    draw_text_now(profile == PROFILE_ASK ? "Start on boot" : "Profile", FONT_MEDIUM, CREAM, SCREEN_TEXT_X, 16);
+    if (profile == PROFILE_ASK) {
+        static const char *const lines[] = {
+            "Would you like the option to start FunyunOS when",
+            "you turn on, and return to it after games?",
+            "This won't change any of your settings, and you",
+            "can change this any time in your FunyunOS Profile.",
+        };
+        for (int i = 0; i < 4; i++) draw_text_now(lines[i], FONT_SMALL, CREAM, 28, 72 + i * 24);
+        profile_row_draw("Yes", 188, profile_row == 0);
+        profile_row_draw("No", 226, profile_row == 1);
+        const char *first[] = {"UP", "Pick", "A", "Choose", "B", "No", NULL};
+        const char *later[] = {"UP", "Pick", "A", "Choose", "B", "Back", NULL};
+        hint_bar(asked_first ? first : later);
+        return;
+    }
+    profile_row_draw("Your name", 64, profile_row == 0);
+    profile_row_draw(boot_on ? "Start on boot: On" : "Start on boot: Off", 102, profile_row == 1);
+    if (boot_failed) draw_text_now("That didn't work on this device.", FONT_SMALL, ORANGE, 28, 148);
+    const char *menu[] = {"UP", "Pick", "A", "Choose", "B", "Close", NULL};
+    hint_bar(menu);
+}
+
+/* The screen on top of the level: profile or search. */
+static void draw_screen(void)
+{
+    if (profile != PROFILE_CLOSED) draw_profile();
+    else search_draw(&search);
 }
 
 /* ---- one frame ------------------------------------------------------------ */
@@ -585,7 +717,7 @@ static void draw_search_growing(void)
 /* Returns false to quit. */
 static bool step(const Input *in, float dt)
 {
-    if (flash <= 0) clock_now += dt;
+    if (flash <= 0 && profile == PROFILE_CLOSED) clock_now += dt;
     if (wipe > 0) wipe -= dt * 4.0f;
     if (toast > 0) toast -= dt;
     if (song_toast > 0) song_toast -= dt;
@@ -600,6 +732,12 @@ static bool step(const Input *in, float dt)
     /* Menu leaves FunyunOS for Onion's own menu (search uses it to close) */
     if (!searching && in->pressed[BTN_MENU]) return false;
 #endif
+
+    if (profile != PROFILE_CLOSED) {
+        if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
+        profile_update(in);
+        return true;
+    }
 
     if (searching) {
         if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
@@ -668,8 +806,11 @@ static bool step(const Input *in, float dt)
         break;
     case ACT_NAME:
         search_from(top());
-        search_open_name(&search, desk_name());
-        searching = true;
+        sound_play(SND_OPEN);
+        profile = PROFILE_MENU;
+        profile_row = 0;
+        boot_failed = false;
+        boot_on = read_boot() == 1;
         sound_play(SND_OPEN);
         break;
     case ACT_BACK:
@@ -689,10 +830,11 @@ static bool step(const Input *in, float dt)
 
 static void draw(void)
 {
-    if (searching && search_t < 1) draw_search_growing();
-    else if (searching) search_draw(&search);
+    bool screen = searching || profile != PROFILE_CLOSED;
+    if (screen && search_t < 1) draw_search_growing();
+    else if (screen) draw_screen();
     else level_draw(top());
-    if (!searching) draw_timer();
+    if (!screen) draw_timer();
     draw_flash();
     draw_toast();
     draw_song_toast();
@@ -744,6 +886,7 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_frames(int frames, int held_mask)
            depth, lv->title, lv->player.x, lv->player.y, lv->player.vx, lv->player.on_ground, lv->focus,
            searching, searching ? search.hit_count : 0, picked_game, picked_time,
            music_current() >= 0 ? music_file(music_current()) : "off");
+    printf("PROFILE screen=%d row=%d boot=%d\n", profile, profile_row, read_boot());
 }
 
 /* For tests: pretend it's this hour of the day (-1 for the real clock). */
@@ -785,6 +928,12 @@ int main(int argc, char **argv)
         depth = 1;
         if (back) restore_state();
         load_last();
+        /* the first time: ask about starting on boot */
+        if (read_boot() < 0) {
+            profile = PROFILE_ASK;
+            asked_first = true;
+            search_t = 1;
+        }
     }
 
     platform_run(frame);

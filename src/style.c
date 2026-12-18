@@ -157,6 +157,21 @@ int button_icon(const char *name, int x, int cy)
 
 static float hint_drop;
 
+void screen_header(bool person)
+{
+    draw_rect(0, 0, SCREEN_W, SCREEN_H, 0x1C1828);
+    panel(16, 12, SCREEN_W - 32, 38, true);
+    if (person) {
+        fill_ellipse(38, 24, 6, 6, ORANGE);
+        fill_round_rect(28, 32, 20, 12, 6, ORANGE);
+    } else {
+        fill_ellipse(38, 29, 10, 10, OUTLINE);
+        fill_ellipse(38, 29, 8, 8, ORANGE);
+        fill_ellipse(38, 29, 5, 5, GLASS);
+        for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
+    }
+}
+
 void hint_bar_drop(float k) { hint_drop = k; }
 
 void hint_bar(const char *const *pairs)

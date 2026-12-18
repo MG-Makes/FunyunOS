@@ -1,6 +1,6 @@
 # Builds the Miyoo version on every push, in the same toolchain container
-# Onion builds in. The result is a downloadable artifact holding the two
-# folders to copy onto the SD card: App/FunyunOS and .tmp_update/startup.
+# Onion builds in. The result is a downloadable artifact holding the
+# folder to copy onto the SD card: App/FunyunOS.
 name: Device build
 on:
   push:

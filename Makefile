@@ -52,7 +52,7 @@ DEVICE_FLAGS := -O2 -std=gnu99 -Wall -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 \
 DEVICE_LIBS := -lSDL -lSDL_image -lm -lpthread -ldl
 
 device: $(SRC) $(HEADERS) third-party/sqlite3/sqlite3.c
-	@mkdir -p $(DEVICE)/obj $(DEVICE)/App/FunyunOS $(DEVICE)/.tmp_update/startup
+	@mkdir -p $(DEVICE)/obj $(DEVICE)/App/FunyunOS
 	$(CROSS_COMPILE)gcc -O2 -w $(SQLITE_FLAGS) -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 \
 		-mfloat-abi=hard -march=armv7ve -c third-party/sqlite3/sqlite3.c -o $(DEVICE)/obj/sqlite3.o
 	$(CROSS_COMPILE)gcc $(DEVICE_FLAGS) $(SRC) $(DEVICE)/obj/sqlite3.o $(DEVICE_LIBS) \
@@ -61,7 +61,6 @@ device: $(SRC) $(HEADERS) third-party/sqlite3/sqlite3.c
 	cp device/App/FunyunOS/* $(DEVICE)/App/FunyunOS/
 	cp -r web/desk $(DEVICE)/App/FunyunOS/desk
 	cp -r web/music $(DEVICE)/App/FunyunOS/music
-	cp device/.tmp_update/startup/funyunos.sh $(DEVICE)/.tmp_update/startup/
 	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
 	rm -rf $(DEVICE)/obj
 
@@ -96,6 +95,7 @@ build/sqlite3-host.o: third-party/sqlite3/sqlite3.c
 test: build/sqlite3-host.o test/sdcard/Roms/recentlist.json
 	cc $(TEST_FLAGS) $(TEST_SRC) build/sqlite3-host.o -lm -lpthread -o build/test
 	./build/test
+	sh test/boot_test.sh
 
 clean:
 	rm -rf build

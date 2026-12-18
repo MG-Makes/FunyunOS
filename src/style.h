@@ -61,6 +61,14 @@ void draw_star_cart(int cx, int bottom);
 /* A small CRT monitor, the overworld's sign. */
 void draw_crt_icon(int cx, int bottom, int unit);
 
+/* The full screens (search, profile, the start-on-boot question) share a
+ * background and a header bar, with a head and shoulders or a magnifier.
+ * Header text starts at SCREEN_TEXT_X, rows are panels at SCREEN_ROW_X. */
+#define SCREEN_TEXT_X 62
+#define SCREEN_ROW_X  18
+#define SCREEN_HINT   0x9A96B0 /* quiet explaining text */
+void screen_header(bool person);
+
 /* The bottom bar: pairs of button name and what it does, NULL-terminated. */
 /* How far (0..1) the next hint_bar is slid down off the screen. */
 void hint_bar_drop(float k);
