@@ -20,8 +20,6 @@ The screenshots use made-up games.
 
 This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I haven't tried it on the Mini Flip. You can download it from the [releases page](https://github.com/MG-Makes/FunyunOS/releases).
 
-Back up your SD card before you try it.
-
 ## What's in it
 
 - You start in the overworld, a desk with your recent games, your favorites and a cartridge for each console.
