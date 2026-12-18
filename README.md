@@ -2,9 +2,7 @@
 
 FunyunOS is a game launcher for the Miyoo Mini family of handhelds. You pick a game by running and jumping through a 2D platformer instead of scrolling through a menu.
 
-It is an app that runs on top of [Onion OS](https://github.com/OnionUI/Onion) and [RedOnion](https://github.com/Amiga500/Onion). It doesn't replace them. Onion still runs your games, keeps your saves and handles everything else. FunyunOS only changes how you get to a game.
-
-The name is a pun on Onion OS. This project isn't connected to Onion OS, RedOnion, Miyoo or any snack brand.
+It is an app that runs on top of [Onion OS](https://github.com/OnionUI/Onion) and [RedOnion](https://github.com/Amiga500/Onion). Onion still runs your games, keeps your saves and handles everything else, FunyunOS only changes how you get to a game.
 
 You can [try it in your browser](https://mg-makes.github.io/FunyunOS/) with made-up games. On a computer, use the arrow keys to move and Space to jump. On a phone, use the on-screen buttons.
 
@@ -14,7 +12,6 @@ You can [try it in your browser](https://mg-makes.github.io/FunyunOS/) with made
 
 ![A folder and what's in it](screenshots/6-folder.png)
 
-The screenshots use made-up games.
 
 ## Status
 
