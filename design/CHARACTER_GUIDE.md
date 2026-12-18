@@ -22,7 +22,7 @@ The eight moves from `anim4.py` (double jump flip, door in and out, pipe, pickin
 
 Possible next moves: a better jump arc for the flip, a look at the door and pipe timing against the 'never slower than the menu' rule.
 
-Also asked for, not built: a choice of shell color to match your own handheld. White, grey, black, pink, purple, blue and orange were painted. Black needs a grey line around the screen. A paint can in the overworld was proposed as the picker, not approved.
+You can change the colours of the shell and the cap in Profile > Customize your MM (24 colours each). The shoes' laces and the fast-run crescent follow the cap. Draw any new pose with the shell in `a.SHELL` and `a.SHELL_SH`, not `W` and `SH`, or it won't change colour.
 
 ## What worked
 

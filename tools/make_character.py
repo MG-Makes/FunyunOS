@@ -56,13 +56,12 @@ def bake(sprite, h=0, tint=0, fx=(), fx_y=None):
     """A move's picture with its height, doorway light and effects built in."""
     im = a.new()
     im.alpha_composite(sprite, (0, -h)) if h else im.alpha_composite(sprite)
-    if tint:
-        solid = im.getchannel("A")
-        im = Image.blend(im, Image.new("RGBA", im.size, GLOW), tint)
-        im.putalpha(solid)
     d = ImageDraw.Draw(im)
     for f in fx:
         f(d, a.CX, a.G - h if fx_y is None else fx_y)
+    if tint:    # done when the colours are listed, so it works on any colour
+        assert not fx
+        im.info["tint"] = tint
     return im
 
 def pin(cap):
@@ -115,10 +114,21 @@ FACES = [None, "happy", "heart"]
 
 palette, runs, frames, anims = [], [], [], []
 
-def colour(p):
-    if p not in palette:
-        palette.append(p)
-    return palette.index(p)
+# the colours the player can change, by the role the game gives them
+ROLES = ["FIXED", "SHELL", "SHELL_SHADE", "SHELL_SIDE", "CAP", "CAP_DARK", "BADGE"]
+KEYS = {a.SHELL: ("SHELL", a.W), a.SHELL_SH: ("SHELL_SHADE", a.SH), b.SIDE: ("SHELL_SIDE", b.SIDE),
+        a.RED: ("CAP", a.RED), a.DK: ("CAP_DARK", a.DK), a.BADGE: ("BADGE", a.W)}
+
+def colour(p, tint):
+    """An entry is a role, how far into the doorway light it is (0 to 255)
+    and how it looks in the colours the character was drawn in."""
+    role, look = KEYS.get(p, ("FIXED", p))
+    t = round(tint * 255)
+    rgb = tuple((c * (255 - t) + g * t) // 255 for c, g in zip(look[:3], GLOW[:3]))
+    entry = (ROLES.index(role), t, rgb)
+    if entry not in palette:
+        palette.append(entry)
+    return palette.index(entry)
 
 for name, mooded, draw in ANIMS:
     start = len(frames)
@@ -139,7 +149,7 @@ for name, mooded, draw in ANIMS:
                     while end < im.width and px[end, y] == p:
                         end += 1
                     # feet stand on row G: that row ends at the floor line
-                    runs.append((x - a.CX, y - a.G - 1, end - x, colour(p[:3])))
+                    runs.append((x - a.CX, y - a.G - 1, end - x, colour(p, im.info.get("tint", 0))))
                     x = end
             frames.append((first, len(runs) - first))
     anims.append((name, start, len(draw), 3 if mooded else 1))
@@ -154,13 +164,21 @@ with open(os.path.join(ROOT, "src", "sprites.h"), "w") as h:
             "typedef struct { uint32_t first, count; } SpriteFrame;\n"
             "/* faces: 3 if there are normal, happy and heart versions, else 1. */\n"
             "typedef struct { uint16_t first, frames, faces; } SpriteAnim;\n\n"
+            "/* Which palette entries the player's colours replace. tint: how far into\n"
+            " * the doorway light (SPRITE_GLOW), 0 to 255. */\n"
+            "enum { %s };\n"
+            "typedef struct { uint8_t role, tint; } SpriteRole;\n"
+            "#define SPRITE_COLOURS %d\n"
+            "#define SPRITE_GLOW 0x%02X%02X%02X\n\n" % ((", ".join("ROLE_" + r for r in ROLES), len(palette)) + GLOW[:3]) +
             "extern const Color sprite_palette[];\n"
+            "extern const SpriteRole sprite_roles[];\n"
             "extern const SpriteRun sprite_runs[];\n"
             "extern const SpriteFrame sprite_frames[];\n"
             "extern const SpriteAnim sprite_anims[];\n\n#endif\n")
 with open(os.path.join(ROOT, "src", "sprites.c"), "w") as s:
     s.write("/* Made by tools/make_character.py. Don't edit by hand. */\n#include \"sprites.h\"\n\n")
-    s.write("const Color sprite_palette[] = {\n    %s\n};\n\n" % ", ".join("0x%02X%02X%02X" % p for p in palette))
+    s.write("const Color sprite_palette[] = {\n    %s\n};\n\n" % ", ".join("0x%02X%02X%02X" % c for _, _, c in palette))
+    s.write("const SpriteRole sprite_roles[] = {\n    %s\n};\n\n" % ", ".join("{%d,%d}" % e[:2] for e in palette))
     for decl, items in (("SpriteRun sprite_runs", ["{%d,%d,%d,%d}" % r for r in runs]),
                         ("SpriteFrame sprite_frames", ["{%d,%d}" % f for f in frames]),
                         ("SpriteAnim sprite_anims", ["{%d,%d,%d}" % x[1:] for x in anims])):

@@ -359,6 +359,33 @@ static int make_sections(const Console *c, const int *games, int n, int starts[]
     return count > 1 ? count : 0;
 }
 
+#define CHEST_AT   960 /* where the chest stands in a console's world, */
+#define CHEST_ROOM 260 /* and how far it pushes the pipes along */
+
+/* The way from one console's favorites back to its world: also a chest. */
+static bool is_back_chest(const Level *lv, const Spot *s)
+{
+    return lv->kind == LEVEL_FAVORITES && s->kind == SPOT_UP;
+}
+
+/* How many favorites a console has (-1: all of them). */
+static int favorites_of(const Library *lib, int console)
+{
+    int n = 0;
+    for (int i = 0; i < lib->favorite_count; i++) {
+        int c = lib->favorites[i].console;
+        if (c >= 0 && (console < 0 || c == console)) n++;
+    }
+    return n;
+}
+
+/* A door that is a treasure chest: in the hub, or in a console's world. */
+static bool is_chest(const Level *lv, const Spot *s)
+{
+    return s->kind == SPOT_DOOR && !s->folder && s->console < 0 &&
+           (lv->kind == LEVEL_HUB || lv->kind == LEVEL_WORLD);
+}
+
 void level_build_world(Level *lv, const Library *lib, int console, const char *folder)
 {
     memset(lv, 0, sizeof *lv);
@@ -431,6 +458,14 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
         }
     }
     add_die(lv, 790 + shift);
+    /* This console's favorites, in a chest like the desk's. It's there even
+     * when empty, so it's always in the same place. */
+    if (!folder) {
+        Spot *t = add_spot(lv, SPOT_DOOR, CHEST_AT);
+        snprintf(t->label, sizeof t->label, "Favorites");
+        t->count = favorites_of(lib, console);
+        shift = CHEST_ROOM;
+    }
 
     int starts[LEVEL_MAX_SECTIONS];
     char labels[LEVEL_MAX_SECTIONS][8];
@@ -492,24 +527,32 @@ void level_build_world(Level *lv, const Library *lib, int console, const char *f
     finish(lv);
 }
 
-void level_build_favorites(Level *lv, const Library *lib)
+void level_build_favorites(Level *lv, const Library *lib, int console)
 {
     memset(lv, 0, sizeof *lv);
     lv->kind = LEVEL_FAVORITES;
     lv->lib = lib;
-    lv->console = -1;
+    lv->console = console;
     /* a warm cave, like a treasure room */
     lv->theme = (Theme){0x1A1220, 0x3E2A2E, 0x5A4430, 0x7A5A34, 0x5E4428, GOLD, SCENE_PLAIN};
-    snprintf(lv->title, sizeof lv->title, "Favorites");
+    if (console < 0) snprintf(lv->title, sizeof lv->title, "Favorites");
+    else snprintf(lv->title, sizeof lv->title, "%s / Favorites", lib->consoles[console].name);
 
     add_hub_door(lv, 100);
-    lv->start_x = 210;
-    Sign *sign = new_sign(lv, 290, 300, "Favorites");
+    /* one console's room also has a chest back to its world */
+    int shift = 0;
+    if (console >= 0) {
+        Spot *u = add_spot(lv, SPOT_UP, 300); /* clear of the cartridge's holder */
+        snprintf(u->label, sizeof u->label, "Back to %s", lib->consoles[console].label);
+        shift = 220;
+    }
+    lv->start_x = 210 + shift;
+    Sign *sign = new_sign(lv, 290 + shift, 300, "Favorites");
     int n = 0, played = 0, best_c = -1, best_g = -1;
     long secs = 0;
     for (int i = 0; i < lib->favorite_count; i++) {
         const Recent *r = &lib->favorites[i];
-        if (r->console < 0) continue;
+        if (r->console < 0 || (console >= 0 && r->console != console)) continue;
         n++;
         int t = lib->consoles[r->console].games[r->game].play_time;
         if (t > 0) {
@@ -522,10 +565,10 @@ void level_build_favorites(Level *lv, const Library *lib)
     if (sign) fill_stats(sign, lib, n, 0, played, secs, best_c >= 0 ? lib->consoles[best_c].games[best_g].name : NULL);
     if (sign && n == 0) snprintf(sign->title, sizeof sign->title, "No favorites yet");
 
-    int x = 760;
+    int x = 760 + shift;
     for (int i = 0; i < lib->favorite_count; i++) {
         const Recent *r = &lib->favorites[i];
-        if (r->console < 0) continue;
+        if (r->console < 0 || (console >= 0 && r->console != console)) continue;
         Spot *g = add_spot(lv, SPOT_GAME, x);
         g->console = r->console;
         g->game = r->game;
@@ -539,12 +582,9 @@ static void card_close(Level *lv);
 
 void level_favorites_changed(Level *lv)
 {
-    int n = 0;
-    for (int i = 0; i < lv->lib->favorite_count; i++)
-        if (lv->lib->favorites[i].console >= 0) n++;
     for (int i = 0; i < lv->spot_count; i++) {
         Spot *s = &lv->spots[i];
-        if (lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0) s->count = n;
+        if (is_chest(lv, s)) s->count = favorites_of(lv->lib, lv->console);
     }
     card_close(lv); /* it opens again with the new words */
 }
@@ -665,7 +705,8 @@ static int way_console(const Level *lv, const Spot *s)
 
 static int mouth_of(const Level *lv, const Spot *s)
 {
-    if (s->kind != SPOT_HUB && !(lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR)) return 0;
+    if (s->kind != SPOT_HUB && !is_chest(lv, s) && !is_back_chest(lv, s) &&
+        !(lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR)) return 0;
     if (way_console(lv, s) < 0) return DESK_CHEST_MOUTH;
     int x, half, top;
     desk_cart(way_console(lv, s), &x, &half, &top);
@@ -1191,11 +1232,6 @@ static unsigned name_hash(const char *s)
     return h ^ (h >> 15);
 }
 
-static bool is_favorites(const Level *lv, const Spot *s)
-{
-    return lv->kind == LEVEL_HUB && s->kind == SPOT_DOOR && s->console < 0;
-}
-
 static void make_titles(Spot *s, const char *name, int max_w);
 
 /* A name with no board behind it, as over the SD cards. bottom is where the last line ends. */
@@ -1642,12 +1678,15 @@ static void card_open_door(Level *lv, int spot)
             for (int g = 0; g < lib->consoles[c].count; g++) add_game(&t, lib, c, g);
         snprintf(buf, sizeof buf, "%d consoles", lib->count);
         card_line(lv, 7, ICON_CONSOLES, buf, CREAM);
-    } else if (is_favorites(lv, s)) {
+    } else if (is_chest(lv, s)) {
         lv->card_pic = PIC_STAR;
         kicker = "My";
         name = "Favorites";
-        for (int i = 0; i < lib->favorite_count; i++)
-            if (lib->favorites[i].console >= 0) add_game(&t, lib, lib->favorites[i].console, lib->favorites[i].game);
+        for (int i = 0; i < lib->favorite_count; i++) {
+            const Recent *r = &lib->favorites[i];
+            if (r->console >= 0 && (lv->console < 0 || r->console == lv->console))
+                add_game(&t, lib, r->console, r->game);
+        }
     } else if (s->kind == SPOT_UP) {
         const Console *c = &lib->consoles[lv->console];
         snprintf(lv->card_pic_id, sizeof lv->card_pic_id, "%s", c->id);
@@ -1970,6 +2009,12 @@ void level_draw(Level *lv)
         case SPOT_UP: /* one level up: the same folder */
         case SPOT_DOOR:
             if (desk) break; /* a cartridge or the chest: drawn with the desk */
+            if (is_chest(lv, s) || is_back_chest(lv, s)) {
+                desk_way_back(lv, s->x, -1, focused || mine, mine);
+                if (is_back_chest(lv, s) && lv->card_spot < 0 && !mine)
+                    plain_name(s->label, sx, GROUND_Y - 156, FOLDER_LABEL_W);
+                break;
+            }
             /* the folder you're at tips its front open a little */
             draw_folder(lv, s, sx, focused, mine ? fmaxf(0.3f, fminf(1, lv->exit_t * 3)) : focused ? 0.3f : 0, false);
             break;

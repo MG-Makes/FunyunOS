@@ -115,8 +115,9 @@ typedef struct { ActionKind kind; int spot; } Action;
 
 void level_build_hub(Level *lv, const Library *lib);
 void level_build_world(Level *lv, const Library *lib, int console, const char *folder);
-/* The favorites room, behind the tunnel in the hub. */
-void level_build_favorites(Level *lv, const Library *lib);
+/* A favorites room: every favorite (console -1, behind the chest in the
+ * hub), or one console's (behind the chest in its world). */
+void level_build_favorites(Level *lv, const Library *lib, int console);
 void level_free(Level *lv);
 /* After favorites changed: the chest's count and the open panel. */
 void level_favorites_changed(Level *lv);

@@ -14,7 +14,15 @@ typedef struct { uint32_t first, count; } SpriteFrame;
 /* faces: 3 if there are normal, happy and heart versions, else 1. */
 typedef struct { uint16_t first, frames, faces; } SpriteAnim;
 
+/* Which palette entries the player's colours replace. tint: how far into
+ * the doorway light (SPRITE_GLOW), 0 to 255. */
+enum { ROLE_FIXED, ROLE_SHELL, ROLE_SHELL_SHADE, ROLE_SHELL_SIDE, ROLE_CAP, ROLE_CAP_DARK, ROLE_BADGE };
+typedef struct { uint8_t role, tint; } SpriteRole;
+#define SPRITE_COLOURS 25
+#define SPRITE_GLOW 0xFFBE68
+
 extern const Color sprite_palette[];
+extern const SpriteRole sprite_roles[];
 extern const SpriteRun sprite_runs[];
 extern const SpriteFrame sprite_frames[];
 extern const SpriteAnim sprite_anims[];

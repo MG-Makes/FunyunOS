@@ -606,14 +606,13 @@ static void button_label(const char *s, int cx)
 /* ---- the battery in the toy robot's chest ------------------------------- */
 
 #define ROBOT_X (DESK_PILE_X + 528) /* its place in the pile picture, see export_game.py */
-#define BATTERY_CHARGING 500
 
 static int test_battery = -1; /* browser tests only */
 void desk_test_battery(int percent) { test_battery = percent; }
 
-/* 0-100, BATTERY_CHARGING while plugged in, or -1 if not known. Onion's batmon
+/* 0-100, DESK_CHARGING while plugged in, or -1 if not known. Onion's batmon
  * keeps it in /tmp/percBat. The browser has no battery: full, or the test's. */
-static int battery(void)
+int desk_battery(void)
 {
 #ifdef __EMSCRIPTEN__
     return test_battery < 0 ? 100 : test_battery;
@@ -635,9 +634,9 @@ static int battery(void)
 /* Five cells, a fifth each. At the last one it turns red and the antenna glows. */
 static void draw_battery(void)
 {
-    int percent = battery(), x = ROBOT_X - cam;
+    int percent = desk_battery(), x = ROBOT_X - cam;
     if (percent < 0 || x > SCREEN_W || x + 100 < 0) return;
-    if (percent == BATTERY_CHARGING) { /* the level isn't known then: a bolt */
+    if (percent == DESK_CHARGING) { /* the level isn't known then: a bolt */
         static const int BOLT[7][2] = {{5, 4}, {4, 4}, {3, 4}, {2, 6}, {4, 4}, {3, 4}, {2, 4}}; /* x, width */
         for (int r = 0; r < 7; r++)
             draw_rect(x + 32 + BOLT[r][0] * 2, GROUND_Y - 88 + r * 6, BOLT[r][1] * 2, 6, 0xFFD640);

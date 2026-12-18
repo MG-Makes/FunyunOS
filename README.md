@@ -4,7 +4,7 @@ FunyunOS is a game launcher for the Miyoo Mini family of handhelds. You pick a g
 
 It is an app that runs on top of [Onion OS](https://github.com/OnionUI/Onion) and [RedOnion](https://github.com/Amiga500/Onion). Onion still runs your games, keeps your saves and handles everything else, FunyunOS only changes how you get to a game.
 
-You can [try it in your browser](https://mg-makes.github.io/FunyunOS/) with made-up games. On a computer, use the arrow keys to move and Space to jump. On a phone, use the on-screen buttons.
+You can [try it in your browser](https://mg-makes.github.io/FunyunOS/) with made-up games. On a computer, use the arrow keys to move and X or Space to jump. On a phone, use the on-screen buttons.
 
 ![The desk you start on](screenshots/1-desk.png)
 
@@ -26,6 +26,8 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 - A die picks a random game.
 - A timer shows how long it took you to choose.
 - You can [put your name on the desk](#putting-your-name-on-the-desk).
+- Each console has a chest with just that console's favourites.
+- You can [change the colours of your character](#changing-your-characters-colours).
 - Start on boot is optional. If you turn it on, the Miyoo starts in FunyunOS and returns to it after games.
 - Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
 
@@ -69,15 +71,15 @@ make sdcard
 | Miyoo | Browser | What it does |
 | --- | --- | --- |
 | D-pad left and right | Arrow keys | Run |
-| A | Space | Jump, and jump again in the air |
+| A | X or Space | Jump, and jump again in the air |
 | Up | Up | Play a game or go into something |
-| X | X | At a game, add it to favorites or take it out. At a door, go in |
+| X | S | At a game, add it to favorites or take it out. At a door, go in |
 | Down | Down | Go through a plug, or drop off a ledge |
 | B | Z | Go back |
 | L1 and R1 | Q and W | Previous and next letter section |
 | L2 and R2 | 1 and 2 | Previous and next console |
-| Y | C | Next song, then music off |
-| Select | S | Search |
+| Y | A | Next song, then music off |
+| Select | D | Search |
 | Menu | | Quit to Onion's menu |
 
 You can also jump into the die for a random game, or into the round search button. Search has an on-screen keyboard you move around with the D-pad. In the browser you can type.
@@ -96,6 +98,16 @@ Copy your songs into `App/FunyunOS/music/` on the SD card. FunyunOS reads that f
 - This works on the Miyoo only. The browser version has the ten included songs built in.
 
 I have not tried adding a file on the Miyoo yet.
+
+## Battery and Wi-Fi
+
+The top right corner shows the battery and whether Wi-Fi is connected. The battery shows a bolt while charging. The plain Miyoo Mini has no Wi-Fi, so only the battery shows. In the browser version the battery always shows full.
+
+## Changing your character's colours
+
+Jump into the Profile button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.
+
+The colours are saved in `App/FunyunOS/colours.txt`.
 
 ## Putting your name on the desk
 

@@ -342,9 +342,72 @@ void console_icon_draw(const char *console_id, int cx, int bottom, float scale)
     draw_head(h, cx - w / 2, bottom - hh, w, hh, false, 0);
 }
 
+/* ---- the player's colours -------------------------------------------------- */
+
+const LookColour LOOK_LIST[LOOK_COLOURS] = {
+    {"White", 0xF2F2F2}, {"Cream", 0xF3E6C4}, {"Grey", 0xA9A9B4}, {"Black", 0x46424E},
+    {"Brown", 0x96603C}, {"Tan", 0xC89A64}, {"Maroon", 0x8E2C44}, {"Red", 0xD83E48},
+    {"Coral", 0xF98470}, {"Orange", 0xF5922E}, {"Gold", 0xD8A020}, {"Yellow", 0xF6D04A},
+    {"Lime", 0xAAD448}, {"Green", 0x4CAF58}, {"Forest", 0x2E7448}, {"Mint", 0x9FE0C0},
+    {"Teal", 0x2FA8A2}, {"Sky", 0x9CD8F4}, {"Blue", 0x4C8CE0}, {"Navy", 0x34447E},
+    {"Lavender", 0xC0AAEA}, {"Purple", 0x9460CC}, {"Pink", 0xF48CB8}, {"Magenta", 0xD24A9E},
+};
+
+static Color look[SPRITE_COLOURS];
+static bool look_made;
+
+int look_colour(const char *name, int otherwise)
+{
+    for (int i = 0; i < LOOK_COLOURS; i++) if (!strcmp(LOOK_LIST[i].name, name)) return i;
+    return otherwise;
+}
+
+/* k of `a`, the rest `b` (k out of 255). */
+static Color blend(Color a, Color b, int k)
+{
+    Color out = 0;
+    for (int n = 0; n <= 16; n += 8)
+        out |= ((((a >> n) & 255) * k + ((b >> n) & 255) * (255 - k)) / 255) << n;
+    return out;
+}
+
+/* Toward a deep blue-purple, so shading shifts hue instead of going grey. */
+static Color shaded(Color c, int k) { return blend(c, 0x2A1E46, k); }
+
+void character_set_look(int shell, int cap)
+{
+    Color s = LOOK_LIST[shell].rgb, c = LOOK_LIST[cap].rgb;
+    Color role[] = {
+        [ROLE_SHELL] = s,
+        /* white and red keep the exact shades they were drawn with */
+        [ROLE_SHELL_SHADE] = shell == LOOK_WHITE ? 0xBEBECC : shaded(s, 184),
+        [ROLE_SHELL_SIDE] = shell == LOOK_WHITE ? 0xACACBE : shaded(s, 168),
+        [ROLE_CAP] = c,
+        [ROLE_CAP_DARK] = cap == LOOK_RED ? 0x962434 : shaded(c, 158),
+        /* a white badge would disappear on a pale cap */
+        [ROLE_BADGE] = cap == LOOK_WHITE || cap == 1 ? 0xD83E48 : 0xF2F2F2,
+    };
+    for (int i = 0; i < SPRITE_COLOURS; i++) {
+        SpriteRole r = sprite_roles[i];
+        look[i] = r.role == ROLE_FIXED ? sprite_palette[i] : blend(SPRITE_GLOW, role[r.role], r.tint);
+    }
+    look_made = true;
+}
+
+Color character_color(int entry)
+{
+    if (!look_made) character_set_look(LOOK_WHITE, LOOK_RED);
+    return look[entry];
+}
+
 /* The player is drawn from sprites (sprites.c, made from the art in
  * design/character/). Each sprite pixel is one 2x2 block on the screen. */
 void character_draw(int fx, int fy, const Pose *pose, Color tint)
+{
+    character_draw_scaled(fx, fy, pose, tint, 2);
+}
+
+void character_draw_scaled(int fx, int fy, const Pose *pose, Color tint, int px)
 {
     int facing = pose->facing;
     float squeeze = 1.0f;
@@ -363,7 +426,7 @@ void character_draw(int fx, int fy, const Pose *pose, Color tint)
         int x0 = (int)lroundf(r->x * squeeze), x1 = (int)lroundf((r->x + r->len) * squeeze);
         if (x1 == x0) continue;
         int left = facing > 0 ? x0 : -x1;
-        draw_rect(fx + left * 2, fy + r->y * 2, (x1 - x0) * 2, 2,
-                  tint == CHARACTER_NORMAL ? sprite_palette[r->colour] : tint);
+        draw_rect(fx + left * px, fy + r->y * px, (x1 - x0) * px, px,
+                  tint == CHARACTER_NORMAL ? character_color(r->colour) : tint);
     }
 }

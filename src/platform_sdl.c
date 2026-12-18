@@ -144,20 +144,31 @@ void platform_run(bool (*frame)(float dt))
 /* The device's keys first, then extra keys for playing on a Mac keyboard. */
 static int button_for_key(SDLKey k)
 {
+#ifdef __EMSCRIPTEN__
+    /* the letters for the four face buttons, and Select, in the browser */
+    switch (k) {
+    case SDLK_x: return BTN_A;
+    case SDLK_z: return BTN_B;
+    case SDLK_s: return BTN_X;
+    case SDLK_a: return BTN_Y;
+    case SDLK_d: return BTN_SELECT;
+    default: break;
+    }
+#endif
     switch (k) {
     case SDLK_UP: return BTN_UP;
     case SDLK_DOWN: return BTN_DOWN;
     case SDLK_LEFT: return BTN_LEFT;
     case SDLK_RIGHT: return BTN_RIGHT;
     case SDLK_SPACE: return BTN_A;
-    case SDLK_LCTRL: case SDLK_z: return BTN_B;
-    case SDLK_LSHIFT: case SDLK_x: return BTN_X;
-    case SDLK_LALT: case SDLK_c: return BTN_Y;
+    case SDLK_LCTRL: return BTN_B;
+    case SDLK_LSHIFT: return BTN_X;
+    case SDLK_LALT: return BTN_Y;
     case SDLK_e: case SDLK_q: return BTN_L1;
     case SDLK_t: case SDLK_w: return BTN_R1;
     case SDLK_TAB: case SDLK_1: return BTN_L2;
     case SDLK_BACKSPACE: case SDLK_2: return BTN_R2;
-    case SDLK_RCTRL: case SDLK_s: return BTN_SELECT;
+    case SDLK_RCTRL: return BTN_SELECT;
     case SDLK_RETURN: return BTN_START;
     case SDLK_ESCAPE: return BTN_MENU;
     /* Keys the web page's on-screen buttons send: none of them type text,

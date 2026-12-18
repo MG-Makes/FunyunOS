@@ -25,6 +25,12 @@
            border-bottom: 3px solid #1c1c26; touch-action: none; cursor: pointer; }
   button.on { background: #f07a2a; border-bottom-width: 1px; transform: translateY(2px); }
   button:focus-visible { outline: 3px solid #f2c230; }
+  button { position: relative; }
+  /* the keyboard key for each button, faded in a small square */
+  kbd { position: absolute; right: -8px; bottom: -8px; min-width: 18px; height: 18px; padding: 0 3px;
+        font: 600 11px/16px -apple-system, sans-serif; color: #aaa; background: #2b2b36;
+        border: 1px solid #666; border-radius: 3px; opacity: .75; pointer-events: none; }
+  @media (pointer: coarse) { kbd { display: none; } }
   .dpad { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); }
   .dpad button { border-radius: 6px; font-size: 18px; }
   .face { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); justify-self: end; }
@@ -56,8 +62,8 @@
     <div id="status">Loading...</div>
   </div>
   <div class="shoulders">
-    <div><button class="sh" data-key="112" aria-label="L2: previous console">L2</button><button class="sh" data-key="33" aria-label="L1: previous section">L1</button></div>
-    <div><button class="sh" data-key="34" aria-label="R1: next section">R1</button><button class="sh" data-key="113" aria-label="R2: next console">R2</button></div>
+    <div><button class="sh" data-key="112" aria-label="L2: previous console">L2<kbd>1</kbd></button><button class="sh" data-key="33" aria-label="L1: previous section">L1<kbd>Q</kbd></button></div>
+    <div><button class="sh" data-key="34" aria-label="R1: next section">R1<kbd>W</kbd></button><button class="sh" data-key="113" aria-label="R2: next console">R2<kbd>2</kbd></button></div>
   </div>
   <div class="pad">
     <div class="dpad">
@@ -67,25 +73,26 @@
     </div>
     <div class="mid">
       <small>Hold a direction to run. Keep holding to boost. A twice to double jump.</small>
-      <div class="ss"><button class="pill" data-key="114" aria-label="Select: search">SELECT</button><button class="pill" data-key="13" aria-label="Start">START</button></div>
+      <div class="ss"><button class="pill" data-key="114" aria-label="Select: search">SELECT<kbd>D</kbd></button><button class="pill" data-key="13" aria-label="Start">START<kbd>Enter</kbd></button></div>
     </div>
     <div class="face">
-      <span></span><button class="x" data-key="36" aria-label="X: favorite">X</button><span></span>
-      <button class="y" data-key="35" aria-label="Y">Y</button><span></span><button class="a" data-key="45" aria-label="A: jump">A</button>
-      <span></span><button class="b" data-key="46" aria-label="B: back">B</button><span></span>
+      <span></span><button class="x" data-key="36" aria-label="X: favorite">X<kbd>S</kbd></button><span></span>
+      <button class="y" data-key="35" aria-label="Y">Y<kbd>A</kbd></button><span></span><button class="a" data-key="45" aria-label="A: jump">A<kbd>X</kbd></button>
+      <span></span><button class="b" data-key="46" aria-label="B: back">B<kbd>Z</kbd></button><span></span>
     </div>
   </div>
 </div>
 <table>
   <tr><td>Left / Right</td><td>run (hold to speed up, keep holding to boost)</td></tr>
-  <tr><td>Space</td><td>jump, and again in the air to double jump (Miyoo A)</td></tr>
+  <tr><td>X or Space</td><td>jump, and again in the air to double jump (Miyoo A)</td></tr>
   <tr><td>Up</td><td>play the game you're standing at, or go in (doors, cartridges, the hub tube)</td></tr>
-  <tr><td>X</td><td>at a game: favorite or unfavorite it</td></tr>
+  <tr><td>S</td><td>at a game: favorite or unfavorite it</td></tr>
   <tr><td>Down</td><td>while standing on a pipe: go through it</td></tr>
   <tr><td>Q / W</td><td>previous / next letter section (Miyoo L1 / R1)</td></tr>
   <tr><td>Z</td><td>back to the lobby, then back outside (Miyoo B)</td></tr>
   <tr><td>1 / 2</td><td>previous / next console (Miyoo L2 / R2)</td></tr>
-  <tr><td>S</td><td>search (Miyoo Select). Then type, Up/Down to pick, Enter to go, Esc to close.</td></tr>
+  <tr><td>A</td><td>next song, then music off (Miyoo Y)</td></tr>
+  <tr><td>D</td><td>search (Miyoo Select). Then type, Up/Down to pick, Enter to go, Esc to close.</td></tr>
 </table>
 <script>
 {

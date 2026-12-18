@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/sprites.h"
+#include "../src/character.h"
 #include "../src/launch.h"
 #include "../src/level.h"
 #include "../src/library.h"
@@ -237,12 +239,29 @@ static void test_levels(const Library *lib)
     play_level(&lv, "hub", NULL, -1);
     level_free(&lv);
 
-    level_build_favorites(&lv, lib);
+    level_build_favorites(&lv, lib, -1);
     int fav_games = 0;
     for (int i = 0; i < lv.spot_count; i++) fav_games += lv.spots[i].kind == SPOT_GAME;
     CHECK(fav_games == lib->favorite_count, "favorites room has %d games, got %d", lib->favorite_count, fav_games);
     play_level(&lv, "favorites", NULL, -1);
     level_free(&lv);
+
+    /* each console's own room: only its favorites, and they add up */
+    int in_rooms = 0;
+    for (int c = 0; c < lib->count; c++) {
+        level_build_favorites(&lv, lib, c);
+        for (int i = 0; i < lv.spot_count; i++) {
+            if (lv.spots[i].kind != SPOT_GAME) continue;
+            CHECK(lv.spots[i].console == c, "%s favorites has another console's game", lib->consoles[c].id);
+            in_rooms++;
+        }
+        if (lib->consoles[c].count) play_level(&lv, "console favorites", NULL, -1);
+        level_free(&lv);
+        level_build_world(&lv, lib, c, NULL);
+        CHECK(level_find_door(&lv, -1, NULL) >= 0, "%s world has a favorites chest", lib->consoles[c].id);
+        level_free(&lv);
+    }
+    CHECK(in_rooms == lib->favorite_count, "console rooms hold %d favorites of %d", in_rooms, lib->favorite_count);
 
     for (int c = 0; c < lib->count; c++) {
         const Console *con = &lib->consoles[c];
@@ -270,6 +289,28 @@ static void test_levels(const Library *lib)
     }
 }
 
+/* The character in your colours: white and red are the drawings as made. */
+static void test_colours(void)
+{
+    character_set_look(LOOK_WHITE, LOOK_RED);
+    for (int i = 0; i < SPRITE_COLOURS; i++)
+        CHECK(character_color(i) == sprite_palette[i], "colour %d is %06X, drawn %06X", i,
+              (unsigned)character_color(i), (unsigned)sprite_palette[i]);
+    CHECK(!strcmp(LOOK_LIST[LOOK_WHITE].name, "White") && !strcmp(LOOK_LIST[LOOK_RED].name, "Red"),
+          "the default colours are white and red");
+    for (int i = 0; i < LOOK_COLOURS; i++)
+        CHECK(look_colour(LOOK_LIST[i].name, -1) == i, "%s is found by name", LOOK_LIST[i].name);
+    CHECK(look_colour("nonsense", 3) == 3, "an unknown colour name");
+    character_set_look(look_colour("Blue", 0), look_colour("Green", 0));
+    for (int i = 0; i < SPRITE_COLOURS; i++) {
+        SpriteRole r = sprite_roles[i];
+        if (r.role == ROLE_FIXED) CHECK(character_color(i) == sprite_palette[i], "colour %d changed", i);
+        if (r.role == ROLE_CAP && !r.tint) CHECK(character_color(i) == 0x4CAF58, "green cap");
+        if (r.role == ROLE_SHELL && !r.tint) CHECK(character_color(i) == 0x4C8CE0, "blue shell");
+    }
+    character_set_look(LOOK_WHITE, LOOK_RED);
+}
+
 int main(void)
 {
     Library lib;
@@ -280,6 +321,7 @@ int main(void)
     }
     test_library(&lib);
     test_launch();
+    test_colours();
     test_search(&lib);
     test_levels(&lib);
     library_free(&lib);

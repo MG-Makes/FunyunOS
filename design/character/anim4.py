@@ -30,7 +30,7 @@ def cap_layer(x,top):
     def p(px,py,col): im.putpixel((x+px-18,top+py-18),col)
     for px in (20,21,22): p(px,17,RED); p(px,16,O)
     p(19,17,O)
-    for px,py in ((21,17),(22,17),(22,18)): p(px,py,W)
+    for px,py in ((21,17),(22,17),(22,18)): p(px,py,a.BADGE)
     return im
 
 def shift(im,dx,dy):
@@ -102,9 +102,9 @@ def back(step=0,h=0,butt=BUTT):
     for k,(hx,hy) in zip((-1,1),ends):
         sx=x+1 if k<0 else x+bw-1
         arm(d,[(sx,top+13),((sx+hx)//2+k*3,(top+13+hy)//2+1),(hx,hy)])
-    d.rounded_rectangle([x,top,x+bw,top+bh],3,fill=W,outline=O)
-    d.line([(x+bw-1,top+3),(x+bw-1,top+bh-3)],fill=SH)
-    d.line([(x+3,top+bh-1),(x+bw-3,top+bh-1)],fill=SH)
+    d.rounded_rectangle([x,top,x+bw,top+bh],3,fill=a.SHELL,outline=O)
+    d.line([(x+bw-1,top+3),(x+bw-1,top+bh-3)],fill=a.SHELL_SH)
+    d.line([(x+3,top+bh-1),(x+bw-3,top+bh-1)],fill=a.SHELL_SH)
     # a tiny butt, ")(" low on the back
     bx=x+bw//2; by=top+bh-6
     for px,py in butt:

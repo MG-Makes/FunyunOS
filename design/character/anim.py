@@ -2,6 +2,10 @@ from PIL import Image, ImageDraw
 from math import sin, cos, pi
 import rig_acc as r
 O,W,SH,SCR,RED,G,CX=r.O,r.W,r.SH,r.SCR,r.RED,r.G,r.CX
+# The colours you can change in the game each get their own value here, one
+# step away from the ones they look like, so make_character.py can tell them
+# apart: the shell and its shade, and the cap's badge. The cap itself is RED and DK.
+SHELL=(242,242,243,255); SHELL_SH=(190,190,205,255); BADGE=(242,242,244,255)
 DK=(150,36,52,255); DUST=(226,206,190,255); LEG=7; S=0.6; R=3
 src=open('rig_acc.py').read()
 exec(src[src.index('def shell_part('):src.index('def front(')].replace("'S':9,","'S':10,"),r.__dict__)
@@ -23,13 +27,12 @@ def line(d,pts):
             d.rectangle([x,y,x+1,y+1],fill=O)
 
 def head(x,top,bw=17,bh=18,eyes='normal',capdy=0):
-    im=r.shell_part(x,top,bw,bh,W,'S',False,False) if False else None
     r.ACC=lambda *a:None
-    im=r.shell_part(x,top,bw,bh,W,'S',False,False)
+    im=r.shell_part(x,top,bw,bh,SHELL,'S',False,False)
     d=ImageDraw.Draw(im)
     # shade on the right and bottom edges, as on the back view
-    d.line([(x+bw-1,top+3),(x+bw-1,top+bh-3)],fill=SH)
-    d.line([(x+3,top+bh-1),(x+bw-3,top+bh-1)],fill=SH)
+    d.line([(x+bw-1,top+3),(x+bw-1,top+bh-3)],fill=SHELL_SH)
+    d.line([(x+3,top+bh-1),(x+bw-3,top+bh-1)],fill=SHELL_SH)
     sx0,sx1,sy0=x+3,x+bw-3,top+3; mid=(sx0+sx1)//2; ex=(mid-3,mid+2); ey=sy0+2
     if eyes!='normal':
         d.rectangle([ex[0],ey,ex[1]+2,ey+3],fill=SCR)
@@ -52,7 +55,7 @@ def head(x,top,bw=17,bh=18,eyes='normal',capdy=0):
     def p(px,py,col): c.putpixel((x+px-18,top+py-18),col)
     for px in (20,21,22): p(px,17,RED); p(px,16,O)
     p(19,17,O)
-    for px,py in ((21,17),(22,17),(22,18)): p(px,py,W)
+    for px,py in ((21,17),(22,17),(22,18)): p(px,py,BADGE)
     im.alpha_composite(c,(0,capdy))
     return im
 

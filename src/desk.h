@@ -52,6 +52,10 @@ void desk_search_button(int sx, int sy);
 const char *desk_name(void);
 void desk_set_name(const char *name);
 
+/* 0-100, DESK_CHARGING while plugged in, or -1 if not known. */
+#define DESK_CHARGING 500
+int desk_battery(void);
+
 /* Browser tests: pretend this battery level (500: charging, -1: full). */
 void desk_test_battery(int percent);
 

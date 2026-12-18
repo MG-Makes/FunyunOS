@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "character.h"
 #include "launch.h"
 #include "level.h"
 #include "library.h"
@@ -18,6 +19,7 @@
 #include "desk.h"
 #include "search.h"
 #include "sound.h"
+#include "sprites.h"
 #include "style.h"
 #include "tuning.h"
 
@@ -32,6 +34,7 @@
 #define LAST_FILE SDCARD "/App/FunyunOS/last_time.txt"
 #define MUSIC_FILE SDCARD "/App/FunyunOS/music.txt" /* the song you chose, by file name, or "off" */
 
+#define LOOK_FILE SDCARD "/App/FunyunOS/colours.txt" /* "shell,cap" by colour name */
 #define BOOT_FILE SDCARD "/App/FunyunOS/boot.txt" /* "on" or "off"; not there until you're asked */
 #define SETUP_SCRIPT SDCARD "/App/FunyunOS/setup.sh"
 
@@ -73,7 +76,8 @@ static void pop_level(void)
 {
     if (depth <= 1) return;
     Level *gone = top();
-    int console = gone->console;
+    /* a favorites room is behind a chest, which belongs to no console */
+    int console = gone->kind == LEVEL_FAVORITES ? -1 : gone->console;
     char folder[64] = "";
     if (gone->folder) snprintf(folder, sizeof folder, "%s", gone->folder);
     level_free(gone);
@@ -105,10 +109,10 @@ static void push_world(int console, const char *folder)
     wipe_shape = WIPE_CIRCLE;
 }
 
-static void push_favorites(void)
+static void push_favorites(int console)
 {
     if (depth >= MAX_DEPTH) return;
-    level_build_favorites(&levels[depth++], &lib);
+    level_build_favorites(&levels[depth++], &lib, console);
     top()->player.arrive_t = ARRIVE_TIME;
     wipe = 1;
     wipe_shape = WIPE_STAR;
@@ -264,7 +268,7 @@ static void draw_song_toast(void)
     else snprintf(line, sizeof line, "Music: off");
     Text *t = text_render(line, FONT_SMALL, CREAM);
     int w = text_w(t) + 24;
-    int cx = SCREEN_W / 2 + 40; /* between the place name on the left and the timer on the right */
+    int cx = SCREEN_W / 2 - 40; /* left of the timer and battery */
     panel(cx - w / 2, 8, w, 30, false);
     draw_text(t, cx - text_w(t) / 2, 15);
     text_free(t);
@@ -337,7 +341,84 @@ static bool launch_picked(void)
 
 /* ---- drawing on top of everything ----------------------------------------- */
 
-/* Top right: how long you've taken so far, with a clock, and your best
+/* ---- battery and Wi-Fi ---------------------------------------------------- */
+
+/* 1 connected, 0 not, -1 no Wi-Fi on this device (the plain Mini). */
+static int wifi(void)
+{
+    static int value = -1;
+    static double read_at = -10;
+    if (platform_time() - read_at < 5) return value;
+    read_at = platform_time();
+#ifdef __EMSCRIPTEN__
+    value = emscripten_run_script_int("navigator.onLine ? 1 : 0");
+#else
+    FILE *f = fopen("/sys/class/net/wlan0/operstate", "r");
+    value = -1;
+    if (f) {
+        char state[16] = "";
+        value = fgets(state, sizeof state, f) && !strncmp(state, "up", 2);
+        fclose(f);
+    } else {
+        /* a Mini Plus or Flip with Wi-Fi turned off may have no wlan0 */
+        FILE *m = fopen("/tmp/deviceModel", "r");
+        int model = 0;
+        if (m) {
+            if (fscanf(m, "%d", &model) == 1 && (model == 354 || model == 285)) value = 0;
+            fclose(m);
+        }
+    }
+#endif
+    return value;
+}
+
+#define STATUS_W 76 /* the panel in the top right corner */
+
+/* Three arcs' worth of steps over a dot; grey with a red slash when off. */
+static void draw_wifi(int x, int y, bool on)
+{
+    Color c = on ? CREAM : 0x6A647C;
+    draw_rect(x + 4, y, 12, 2, c);
+    draw_rect(x + 2, y + 2, 2, 2, c);
+    draw_rect(x + 16, y + 2, 2, 2, c);
+    draw_rect(x, y + 4, 2, 2, c);
+    draw_rect(x + 18, y + 4, 2, 2, c);
+    draw_rect(x + 6, y + 6, 8, 2, c);
+    draw_rect(x + 4, y + 8, 2, 2, c);
+    draw_rect(x + 14, y + 8, 2, 2, c);
+    draw_rect(x + 8, y + 12, 4, 4, c);
+    if (on) return;
+    for (int i = 0; i < 8; i++) draw_rect(x + 2 + i * 2, y + i * 2, 4, 2, 0xE1463C);
+}
+
+/* The charge as a bar, red when low, or a bolt while charging. */
+static void draw_charge(int x, int y, int percent)
+{
+    draw_rect(x, y, 30, 16, CREAM);
+    draw_rect(x + 30, y + 4, 4, 8, CREAM);
+    draw_rect(x + 2, y + 2, 26, 12, PANEL);
+    if (percent == DESK_CHARGING) {
+        draw_rect(x + 16, y + 2, 4, 4, 0xFFD640);
+        draw_rect(x + 12, y + 6, 8, 4, 0xFFD640);
+        draw_rect(x + 10, y + 10, 4, 4, 0xFFD640);
+        return;
+    }
+    int w = (percent * 22 / 100 + 1) & ~1;
+    draw_rect(x + 4, y + 4, w, 8, percent <= 20 ? 0xE1463C : 0x60C85A);
+}
+
+/* Battery at the far right, Wi-Fi beside it, on every screen. */
+static void draw_status(bool in_header)
+{
+    int percent = desk_battery(), net = wifi();
+    int x = SCREEN_W - 8 - STATUS_W, y = 8;
+    if (in_header) x -= 16, y = 15; /* search and profile have a header there */
+    panel(x, y, STATUS_W, 32, false);
+    if (net >= 0) draw_wifi(x + 8, y + 8, net == 1);
+    if (percent >= 0) draw_charge(x + 34, y + 8, percent);
+}
+
+/* Top right, left of the battery: how long you've taken so far, with a clock, and your best
  * time under it. A game is never more than a few seconds away. */
 static void draw_timer(void)
 {
@@ -350,7 +431,7 @@ static void draw_timer(void)
     Text *bx = b[0] ? text_render(b, FONT_SMALL, GOLD_LIGHT) : NULL;
     int w = 30 + 86, h = bx ? 52 : 32;
     if (bx && text_w(bx) + 16 > w) w = text_w(bx) + 16;
-    int x = SCREEN_W - w - 8, y = 8;
+    int x = SCREEN_W - 8 - STATUS_W - 8 - w, y = 8;
     panel(x, y, w, h, false);
     icon_draw(ICON_TIME, x + 8, y + 16, 2);
     draw_text(tx, x + w - 8 - text_w(tx), y + 16 - text_h(tx) / 2 + 1);
@@ -587,9 +668,9 @@ static void draw_search_growing(void)
 
 /* ---- the profile menu and the start-on-boot question ----------------------- */
 
-typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK } ProfileScreen;
+typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK } ProfileScreen;
 static ProfileScreen profile;
-static int profile_row;    /* menu: 0 your name, 1 start on boot; question: 0 yes, 1 no */
+static int profile_row;    /* menu: 0 your name, 1 customize, 2 start on boot; question: 0 yes, 1 no */
 static bool asked_first;   /* the question came up by itself, not from the menu */
 static bool boot_failed;   /* the last try to turn it on didn't work */
 
@@ -626,14 +707,155 @@ static bool set_boot(bool on)
 
 static int boot_on; /* read_boot, kept so it isn't read every frame */
 
+/* ---- the colours ----------------------------------------------------------- */
+
+/* Each part's swatches: two rows of 12. */
+#define SWATCH_COLS 12
+static int saved_look[2] = {LOOK_WHITE, LOOK_RED}; /* handheld, cap */
+static int new_look[2];
+static int look_part; /* 0 handheld, 1 cap: where the cursor is */
+static int look_cur[2]; /* the swatch under the cursor in each part */
+
+static void load_look(void)
+{
+    char v[48] = "";
+#ifdef __EMSCRIPTEN__
+    const char *s = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_colours')||''}catch(e){return ''}})()");
+    if (s) snprintf(v, sizeof v, "%s", s);
+#else
+    FILE *f = fopen(LOOK_FILE, "r");
+    if (f) {
+        if (!fgets(v, sizeof v, f)) v[0] = 0;
+        fclose(f);
+        v[strcspn(v, "\r\n")] = 0;
+    }
+#endif
+    char *comma = strchr(v, ',');
+    if (comma) {
+        *comma = 0;
+        saved_look[0] = look_colour(v, LOOK_WHITE);
+        saved_look[1] = look_colour(comma + 1, LOOK_RED);
+    }
+    character_set_look(saved_look[0], saved_look[1]);
+}
+
+static void save_look(void)
+{
+    const char *shell = LOOK_LIST[saved_look[0]].name, *cap = LOOK_LIST[saved_look[1]].name;
+#ifdef __EMSCRIPTEN__
+    char js[160];
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_colours','%s,%s')}catch(e){}", shell, cap);
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(LOOK_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s,%s\n", shell, cap);
+    fclose(f);
+#endif
+}
+
+/* The D-pad moves the cursor and A tries its colour. Left and Right go
+ * along a row and wrap. Up and Down go between a part's two rows, then on to
+ * the other part. Y keeps the colours, B leaves them as they were. */
+static void look_update(const Input *in)
+{
+    if (in->pressed[BTN_Y] || in->pressed[BTN_B]) {
+        if (in->pressed[BTN_Y]) {
+            memcpy(saved_look, new_look, sizeof saved_look);
+            character_set_look(saved_look[0], saved_look[1]);
+            save_look();
+        }
+        sound_play(in->pressed[BTN_Y] ? SND_PICK : SND_TICK);
+        profile = PROFILE_MENU;
+        profile_row = 1;
+        return;
+    }
+    if (in->pressed[BTN_A]) {
+        new_look[look_part] = look_cur[look_part];
+        sound_play(SND_OPEN);
+        return;
+    }
+    int *cur = &look_cur[look_part], row = *cur / SWATCH_COLS, col = *cur % SWATCH_COLS;
+    int dx = in->pressed[BTN_RIGHT] - in->pressed[BTN_LEFT];
+    if (dx) {
+        *cur = row * SWATCH_COLS + (col + dx + SWATCH_COLS) % SWATCH_COLS;
+    } else if (in->pressed[BTN_DOWN]) {
+        if (row == 0) *cur += SWATCH_COLS;
+        else if (look_part == 0) { look_part = 1; look_cur[1] = col; }
+        else return;
+    } else if (in->pressed[BTN_UP]) {
+        if (row == 1) *cur -= SWATCH_COLS;
+        else if (look_part == 1) { look_part = 0; look_cur[0] = SWATCH_COLS + col; }
+        else return;
+    } else {
+        return;
+    }
+    sound_play(SND_TICK);
+}
+
+static void draw_look(void)
+{
+    screen_header(true);
+    draw_text_now("Customize your MM", FONT_MEDIUM, CREAM, SCREEN_TEXT_X, 16);
+    /* what you have and what you'd get, side by side */
+    panel(18, 64, 604, 166, false);
+    fill_round_rect(24, 70, 592, 154, 6, 0x8A6478);
+    draw_text_now("Now", FONT_SMALL, CREAM, 44, 80);
+    draw_text_now("New", FONT_SMALL, CREAM, 560, 80);
+    draw_text_now(">", FONT_LARGE, CREAM, 310, 134);
+    Pose pose = {ANIM_STAND, 0, 1, 0, 0, MOOD_NORMAL};
+    for (int i = 0; i < 2; i++) {
+        const int *l = i ? new_look : saved_look;
+        int x = i ? 450 : 190;
+        fill_ellipse(x, 214, 52, 6, 0x5C4054);
+        character_set_look(l[0], l[1]);
+        character_draw_scaled(x, 216, &pose, CHARACTER_NORMAL, 4);
+    }
+    character_set_look(saved_look[0], saved_look[1]);
+    for (int part = 0; part < 2; part++) {
+        int y = 240 + part * 104;
+        bool on = part == look_part;
+        panel(18, y, 604, 96, on);
+        draw_text_now(part ? "Cap" : "Handheld", FONT_SMALL, on ? GOLD_LIGHT : CREAM, 34, y + 8);
+        Text *t = text_render(LOOK_LIST[on ? look_cur[part] : new_look[part]].name, FONT_SMALL, CREAM);
+        draw_text(t, 606 - text_w(t), y + 8);
+        text_free(t);
+        for (int i = 0; i < LOOK_COLOURS; i++) {
+            int x = 42 + i % SWATCH_COLS * 48, sy = y + 30 + i / SWATCH_COLS * 32;
+            /* gold: the colour you've chosen. White: where the cursor is. */
+            if (i == new_look[part]) fill_round_rect(x - 4, sy - 4, 36, 34, 8, GOLD);
+            if (on && i == look_cur[part]) fill_round_rect(x - 2, sy - 2, 32, 30, 7, CREAM);
+            fill_round_rect(x, sy, 28, 26, 6, OUTLINE);
+            fill_round_rect(x + 2, sy + 2, 24, 22, 4, LOOK_LIST[i].rgb);
+        }
+    }
+    const char *hints[] = {"UP", "Pick", "A", "Select", "Y", "Save & exit", "B", "Cancel", NULL};
+    hint_bar(hints);
+}
+
 static void profile_update(const Input *in)
 {
+    if (profile == PROFILE_LOOK) {
+        look_update(in);
+        return;
+    }
     if (profile == PROFILE_MENU) {
-        if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) { profile_row = !profile_row; sound_play(SND_TICK); }
+        if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) {
+            profile_row = (profile_row + (in->pressed[BTN_DOWN] ? 1 : 2)) % 3;
+            sound_play(SND_TICK);
+        }
         if (in->pressed[BTN_B]) profile = PROFILE_CLOSED;
         if (!in->pressed[BTN_A]) return;
         sound_play(SND_OPEN);
         if (profile_row == 1) {
+            profile = PROFILE_LOOK;
+            memcpy(new_look, saved_look, sizeof new_look);
+            memcpy(look_cur, saved_look, sizeof look_cur);
+            look_part = 0;
+            return;
+        }
+        if (profile_row == 2) {
             profile = PROFILE_ASK;
             profile_row = 0;
             boot_failed = false;
@@ -652,7 +874,7 @@ static void profile_update(const Input *in)
     if (!a && !b) return;
     if (b && !asked_first) {
         profile = PROFILE_MENU;
-        profile_row = 1;
+        profile_row = 2;
         return;
     }
     bool yes = a && profile_row == 0;
@@ -660,7 +882,7 @@ static void profile_update(const Input *in)
     boot_failed = !set_boot(yes);
     if (boot_failed && yes) { sound_play(SND_BONK); set_boot(false); }
     boot_on = read_boot() == 1;
-    profile_row = 1;
+    profile_row = 2;
     if (asked_first && !boot_failed) {
         profile = PROFILE_CLOSED;
         timer_start = clock_now; /* answering doesn't count against you */
@@ -681,6 +903,10 @@ static void profile_row_draw(const char *label, int y, bool sel)
 
 static void draw_profile(void)
 {
+    if (profile == PROFILE_LOOK) {
+        draw_look();
+        return;
+    }
     screen_header(true);
     draw_text_now(profile == PROFILE_ASK ? "Start on boot" : "Profile", FONT_MEDIUM, CREAM, SCREEN_TEXT_X, 16);
     if (profile == PROFILE_ASK) {
@@ -699,8 +925,9 @@ static void draw_profile(void)
         return;
     }
     profile_row_draw("Your name", 64, profile_row == 0);
-    profile_row_draw(boot_on ? "Start on boot: On" : "Start on boot: Off", 102, profile_row == 1);
-    if (boot_failed) draw_text_now("That didn't work on this device.", FONT_SMALL, ORANGE, 28, 148);
+    profile_row_draw("Customize your MM", 102, profile_row == 1);
+    profile_row_draw(boot_on ? "Start on boot: On" : "Start on boot: Off", 140, profile_row == 2);
+    if (boot_failed) draw_text_now("That didn't work on this device.", FONT_SMALL, ORANGE, 28, 186);
     const char *menu[] = {"UP", "Pick", "A", "Choose", "B", "Close", NULL};
     hint_bar(menu);
 }
@@ -793,7 +1020,7 @@ static bool step(const Input *in, float dt)
     }
     case ACT_DOOR: {
         const Spot *s = &top()->spots[act.spot];
-        if (top()->kind == LEVEL_HUB && s->console < 0) push_favorites();
+        if (!s->folder && s->console < 0) push_favorites(top()->console); /* a chest */
         else if (top()->kind == LEVEL_HUB) push_world(s->console, NULL);
         else push_world(top()->console, s->folder);
         break;
@@ -835,6 +1062,7 @@ static void draw(void)
     else if (screen) draw_screen();
     else level_draw(top());
     if (!screen) draw_timer();
+    draw_status(screen);
     draw_flash();
     draw_toast();
     draw_song_toast();
@@ -916,6 +1144,7 @@ int main(int argc, char **argv)
         return 1;
     }
     start_music();
+    load_look();
     double load_start = platform_time();
     library_load(&lib, SDCARD);
     printf("FunyunOS: read the card in %.2f s\n", platform_time() - load_start);

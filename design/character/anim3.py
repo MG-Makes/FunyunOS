@@ -25,7 +25,7 @@ def head(x,top,eyes='normal',capdy=0,bh=18):
     """Turned a little and slimmer: 3 px of side, 13 px of front."""
     im=a.new(); d=ImageDraw.Draw(im)
     d.rounded_rectangle([x-3,top,x+8,top+bh],3,fill=SIDE,outline=O)
-    d.rounded_rectangle([x,top,x+13,top+bh],3,fill=W,outline=O)
+    d.rounded_rectangle([x,top,x+13,top+bh],3,fill=a.SHELL,outline=O)
     d.rounded_rectangle([x+2,top+3,x+12,top+13],2,fill=SCR)
     ey=top+5
     for e in (x+4,x+9):
@@ -39,7 +39,7 @@ def head(x,top,eyes='normal',capdy=0,bh=18):
     def p(px,py,col): c.putpixel((cx+px-18,top+py-18),col)
     for px in (20,21,22): p(px,17,RED); p(px,16,O)
     p(19,17,O)
-    for px,py in ((21,17),(22,17),(22,18)): p(px,py,W)
+    for px,py in ((21,17),(22,17),(22,18)): p(px,py,a.BADGE)
     im.alpha_composite(c,(0,capdy))
     return im
 

@@ -78,7 +78,7 @@ def head34(x,top,bh=18,eyes='normal',capdy=0):
     def p(px,py,col): c.putpixel((cx+px-18,top+py-18),col)
     for px in (20,21,22): p(px,17,RED); p(px,16,O)
     p(19,17,O)
-    for px,py in ((21,17),(22,17),(22,18)): p(px,py,W)
+    for px,py in ((21,17),(22,17),(22,18)): p(px,py,a.BADGE)
     im.alpha_composite(c,(0,capdy))
     return im
 

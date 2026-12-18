@@ -59,8 +59,26 @@ typedef struct {
  * silhouette in that colour (used for the speed trail). */
 #define CHARACTER_NORMAL 0xFFFFFFFFu
 
+/* The colours you can give the handheld and its cap, the same list for
+ * both. */
+#define LOOK_COLOURS 24
+typedef struct { const char *name; Color rgb; } LookColour;
+extern const LookColour LOOK_LIST[LOOK_COLOURS];
+#define LOOK_WHITE 0 /* the handheld as drawn */
+#define LOOK_RED   7 /* the cap as drawn */
+
+/* The colour with this name, or `otherwise`. */
+int look_colour(const char *name, int otherwise);
+/* Draw the character in these colours from now on. */
+void character_set_look(int shell, int cap);
+/* A sprite palette entry in the current colours. */
+Color character_color(int entry);
+
 /* Draws the character standing on (feet_x, feet_y). */
 void character_draw(int feet_x, int feet_y, const Pose *pose, Color tint);
+/* The same with each sprite pixel `px` screen pixels wide (2 is the game's
+ * size). */
+void character_draw_scaled(int feet_x, int feet_y, const Pose *pose, Color tint, int px);
 
 /* Filled shapes made of rows of rectangles. */
 void fill_ellipse(int cx, int cy, int rx, int ry, Color c);
