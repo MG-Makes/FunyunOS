@@ -403,20 +403,23 @@ static bool launch_picked(void)
 
 #define STATUS_W 76 /* the panel in the top right corner */
 
-/* Three arcs' worth of steps over a dot; grey with a red slash when off. */
-static void draw_wifi(int x, int y, bool on)
+/* A dot and two bands: as many are lit as the modem on the desk has bars (1 to
+ * 3), the rest grey. All grey with a red slash when off. */
+static void draw_wifi(int x, int y, int level)
 {
-    Color c = on ? CREAM : 0x6A647C;
+    Color grey = 0x6A647C;
+    Color c = level >= 3 ? CREAM : grey;
     draw_rect(x + 4, y, 12, 2, c);
     draw_rect(x + 2, y + 2, 2, 2, c);
     draw_rect(x + 16, y + 2, 2, 2, c);
     draw_rect(x, y + 4, 2, 2, c);
     draw_rect(x + 18, y + 4, 2, 2, c);
+    c = level >= 2 ? CREAM : grey;
     draw_rect(x + 6, y + 6, 8, 2, c);
     draw_rect(x + 4, y + 8, 2, 2, c);
     draw_rect(x + 14, y + 8, 2, 2, c);
-    draw_rect(x + 8, y + 12, 4, 4, c);
-    if (on) return;
+    draw_rect(x + 8, y + 12, 4, 4, level >= 1 ? CREAM : grey);
+    if (level > 0) return;
     for (int i = 0; i < 8; i++) draw_rect(x + 2 + i * 2, y + i * 2, 4, 2, 0xE1463C);
 }
 
@@ -443,7 +446,7 @@ static void draw_status(bool in_header)
     int x = SCREEN_W - 8 - STATUS_W, y = 8;
     if (in_header) computer_status(STATUS_W, 32, &x, &y);
     else panel(x, y, STATUS_W, 32, false);
-    if (net >= 0) draw_wifi(x + 8, y + 8, net > 0);
+    if (net >= 0) draw_wifi(x + 8, y + 8, net);
     if (percent >= 0) draw_charge(x + 34, y + 8, percent);
 }
 

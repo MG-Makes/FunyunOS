@@ -103,7 +103,7 @@ I have not tried adding a file on the Miyoo yet.
 
 ## Battery and Wi-Fi
 
-The top right corner shows the battery and whether Wi-Fi is connected. The battery shows a bolt while charging. The plain Miyoo Mini has no Wi-Fi, so only the battery shows. In the browser version the battery always shows full.
+The top right corner shows the battery and how strong the Wi-Fi is. The battery shows a bolt while charging. The plain Miyoo Mini has no Wi-Fi, so only the battery shows. In the browser version the battery always shows full.
 
 ## Changing your character's colours
 

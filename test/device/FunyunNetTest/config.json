@@ -1,5 +1,6 @@
 {
   "label": "FunyunOS net test",
+  "icon": "icon.png",
   "launch": "launch.sh",
   "description": "Can this Miyoo reach GitHub safely?"
 }

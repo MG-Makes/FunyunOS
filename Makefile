@@ -113,7 +113,7 @@ test-scripts:
 nettest:
 	rm -rf build/nettest
 	mkdir -p build/nettest/FunyunNetTest
-	cp test/device/FunyunNetTest/* device/App/FunyunOS/cacert.pem build/nettest/FunyunNetTest/
+	cp test/device/FunyunNetTest/* device/App/FunyunOS/cacert.pem device/App/FunyunOS/icon.png build/nettest/FunyunNetTest/
 
 clean:
 	rm -rf build
