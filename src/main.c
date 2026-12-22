@@ -10,6 +10,7 @@
 #include <strings.h>
 #include <time.h>
 
+#include "appicon.h"
 #include "character.h"
 #include "launch.h"
 #include "level.h"
@@ -37,6 +38,7 @@
 #define MUSIC_FILE SDCARD "/App/FunyunOS/music.txt" /* the song you chose, by file name, or "off" */
 #define VOLUME_FILE SDCARD "/App/FunyunOS/volume.txt" /* the music's volume, 0 to 10 */
 
+#define ICON_FILE SDCARD "/App/FunyunOS/icon.png" /* what Onion shows in Apps */
 #define LOOK_FILE SDCARD "/App/FunyunOS/colours.txt" /* "shell,cap" by colour name */
 #define COMPUTER_FILE SDCARD "/App/FunyunOS/computer.txt" /* MSDOS or WIN95 */
 #define ORDER_FILE SDCARD "/App/FunyunOS/console_order.txt" /* "GBA/GB/MD", see library_order */
@@ -766,6 +768,11 @@ static void load_look(void)
         saved_look[1] = look_colour(comma + 1, LOOK_RED);
     }
     character_set_look(saved_look[0], saved_look[1]);
+#ifndef __EMSCRIPTEN__
+    /* Updating the app puts the white and red icon back, so check each time.
+     * With those colours the icon that ships is already right. */
+    if (saved_look[0] != LOOK_WHITE || saved_look[1] != LOOK_RED) appicon_update(ICON_FILE);
+#endif
 }
 
 static void save_look(void)
@@ -776,6 +783,7 @@ static void save_look(void)
     snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_colours','%s,%s')}catch(e){}", shell, cap);
     emscripten_run_script(js);
 #else
+    appicon_update(ICON_FILE);
     FILE *f = fopen(LOOK_FILE, "w");
     if (!f) return;
     fprintf(f, "%s,%s\n", shell, cap);

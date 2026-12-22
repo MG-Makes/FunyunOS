@@ -1,5 +1,6 @@
 """Draws device/App/FunyunOS/icon.png: a close-up of the character's face and
 red cap, taken from the game's own drawing in src/sprites.c.
+src/appicon.c draws the same picture in the player's colours: change both.
 Run: python3 tools/make_icon.py (needs Pillow)."""
 import os, re
 from PIL import Image, ImageDraw

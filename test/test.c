@@ -8,6 +8,7 @@
  *   - reading the card: consoles, games, names, recents in Onion's three
  *     path forms, favorites, play time
  *   - the launch line and the recents entry FunyunOS writes for Onion
+ *   - the Apps icon: a file per colour choice, rewritten only when it changes
  *   - search: matches and their order
  *   - every level: each game and door can be reached and picked, every game
  *     is in exactly one place, and running end to end doesn't crash */
@@ -16,8 +17,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../src/sprites.h"
+#include "../src/appicon.h"
 #include "../src/character.h"
 #include "../src/launch.h"
 #include "../src/desk.h"
@@ -414,6 +417,31 @@ static void test_colours(void)
     character_set_look(LOOK_WHITE, LOOK_RED);
 }
 
+/* Leaves build/icon-default.png and build/icon-blue-green.png to look at. */
+static void test_icon(void)
+{
+    const char *path = "build/icon-default.png", *other = "build/icon-blue-green.png";
+    static unsigned char a[32768], b[32768];
+    remove(path);
+    remove(other);
+    character_set_look(LOOK_WHITE, LOOK_RED);
+    CHECK(appicon_update(path), "icon written");
+    character_set_look(look_colour("Blue", 0), look_colour("Green", 0));
+    CHECK(appicon_update(other), "blue and green icon written");
+    FILE *f = fopen(path, "rb"), *g = fopen(other, "rb");
+    size_t n = f ? fread(a, 1, sizeof a, f) : 0, m = g ? fread(b, 1, sizeof b, g) : 0;
+    if (f) fclose(f);
+    if (g) fclose(g);
+    CHECK(n > 0 && n == m, "both icons are the same size, got %zu and %zu", n, m);
+    CHECK(memcmp(a, b, sizeof a) != 0, "the icon changes with the colours");
+    /* already right: the file is left alone */
+    struct stat before, after;
+    CHECK(!stat(other, &before) && appicon_update(other) && !stat(other, &after) && before.st_ino == after.st_ino,
+          "an icon that already matches isn't written again");
+    CHECK(!appicon_update("build/no-such-folder/icon.png"), "a folder that isn't there is reported");
+    character_set_look(LOOK_WHITE, LOOK_RED);
+}
+
 int main(void)
 {
     Library lib;
@@ -425,6 +453,7 @@ int main(void)
     test_library(&lib);
     test_launch();
     test_colours();
+    test_icon();
     test_search(&lib);
     test_player_buttons(&lib);
     test_order(&lib);

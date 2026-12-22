@@ -109,7 +109,7 @@ The top right corner shows the battery and whether Wi-Fi is connected. The batte
 
 Jump into the Setup button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.
 
-The colours are saved in `App/FunyunOS/colours.txt`.
+The colours are saved in `App/FunyunOS/colours.txt`. The FunyunOS icon in Onion's Apps list changes to match them.
 
 ## Choosing how the computer looks
 
