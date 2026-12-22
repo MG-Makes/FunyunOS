@@ -74,6 +74,38 @@ def cat(swing):
 PHONE_W, MODEM_W, MODEM_H, PHONE_H = 118, 146, 24, 37      # half-size; next to the can (12 cm tall) the phone is about 22 cm long
 
 
+def coil(im, pts, red, hi, deep):
+    """A curly cord along a smooth line through pts: round turns with a dark gap between them."""
+    line = []
+    ends = [pts[0]] + pts + [pts[-1]]
+    for p0, p1, p2, p3 in zip(ends, ends[1:], ends[2:], ends[3:]):
+        for k in range(24):
+            t = k / 24
+            line.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3)
+                              for a, b, c, e in zip(p0, p1, p2, p3)))
+    far, s = [0], 0
+    for p, q in zip(line, line[1:]): s += math.dist(p, q); far.append(s)
+    turns = max(1, round(s / 4)); step = s / turns                # 4 half-size pixels a turn
+    body = {}
+    for y in range(im.height):
+        for x in range(im.width):
+            i = min(range(len(line) - 1), key=lambda k: math.dist(line[k], (x, y)))
+            (ax, ay), (bx, by) = line[i], line[i + 1]
+            n = math.dist(line[i], line[i + 1]) or 1
+            side = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / n
+            if math.dist(line[i], (x, y)) > 3: continue
+            turn = ((far[i] + side * .3) / step) % 1              # the turns slant a little across the cord
+            gap = turn < .3
+            if gap and abs(side) > 1.9: continue                  # a notch in the edge between turns
+            lit = (bx - ax) * .6 - (by - ay) * .8                 # which side of the cord faces the window light
+            body[x, y] = deep if gap else hi if .3 < side * (1 if lit < 0 else -1) < 1.6 else red
+    for x, y in body:
+        for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = x + i, y + j
+            if q not in body and 0 <= q[0] < im.width and 0 <= q[1] < im.height: im.putpixel(q, OUT + (255,) if len(OUT) == 3 else OUT)
+    for q, c in body.items(): im.putpixel(q, c + (255,))
+
+
 def trimline(level):
     """A long red phone, handset lying on its base, on a modem. Its left end goes behind the computer. Both can be
     stood on: the phone's top is PHONE_H + MODEM_H above the desk, the modem's top MODEM_H."""
@@ -105,17 +137,12 @@ def trimline(level):
         if r > 9: d.point([x, y0 + 2], fill=(240, 112, 98))
         if 24 < r < 78: d.line([x, y0 + 3, x, y0 + (5 if 34 < r < 66 else 4)], fill=hi)          # the shine
         if r < 3: d.line([x, y0 + 2, x, ys - 1], fill=lo); d.line([x, ys + 2, x, y1 - 1], fill=lo)
-    # the cord: a plug in each half, then coils down over the end of the modem to the desk
-    for y in (m - 21, m - 8):
-        d.line([x1, y, x1 + 7, y], fill=OUT, width=3); d.line([x1 + 1, y, x1 + 7, y], fill=red)
-    d.line([x1 + 7, m - 21, x1 + 9, m - 10], fill=OUT, width=3); d.line([x1 + 7, m - 21, x1 + 9, m - 10], fill=red)
-    path = [(x1 + 10, m - 9), (x1 + 13, m - 4), (x1 + 14, m + 1), (x1 + 14, m + 6), (x1 + 15, m + 11), (x1 + 16, m + 16), (x1 + 19, m + 20)]
-    n = 11
-    for k in range(n + 1):
-        q = k / n * (len(path) - 1); i = min(int(q), len(path) - 2); w = q - i
-        x, y = path[i][0] + (path[i + 1][0] - path[i][0]) * w, path[i][1] + (path[i + 1][1] - path[i][1]) * w
-        ell(d, x - 6, y - 2, x + 6, y + 2, OUT); ell(d, x - 5, y - 1, x + 5, y + 1, red)
-        d.line([x - 3, y - 1, x + 1, y - 1], fill=hi)
+    # the cord: out of the handset, down in front of the modem, and back up into the base
+    for y, x in ((m - 21, x1 + 8), (m - 8, x1 + 5)):
+        d.rectangle([x1, y - 2, x, y + 2], fill=OUT); d.line([x1 + 1, y - 1, x - 1, y - 1], fill=hi)
+        d.rectangle([x1 + 1, y, x - 1, y + 1], fill=red)
+    coil(im, [(x1 + 9, m - 21), (x1 + 17, m - 20), (x1 + 23, m - 14), (x1 + 25, m - 4), (x1 + 25, m + 8), (x1 + 22, m + 16),
+              (x1 + 17, m + 18), (x1 + 12, m + 15), (x1 + 10, m + 7), (x1 + 10, m - 1), (x1 + 6, m - 8)], red, hi, deep)
     return im
 
 
