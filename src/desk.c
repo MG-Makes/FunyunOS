@@ -18,6 +18,7 @@
 #include "scenery.h"
 #include "style.h"
 #include "tuning.h"
+#include "update.h"
 
 const int DESK_STAND_X[DESK_STANDS] = {DESK_PILE_X + 120, DESK_PILE_X + 214, DESK_PILE_X + 306, DESK_PILE_X + 424,
                                        DESK_PILE_X + 570};
@@ -1082,6 +1083,43 @@ static void draw_battery(void)
     fill_ellipse(cx - 2, cy - 2, 2, 2, 0xFFD2C8);
 }
 
+/* "Update available": words on the computer's glass, and a note taped beside
+ * them that points down at the Setup button. See "Update available" in
+ * DESK_GUIDE.md. */
+static void draw_update(const char *version)
+{
+    char v[20];
+    snprintf(v, sizeof v, "V%s", version);
+    write(8, 88, "UPDATE", 0xC8F4DC);
+    write(8, 98, "AVAILABLE", 0xC8F4DC);
+    int end = write(8, 112, v, 0xFFE58A);
+    R(end + 1, 112, end + 4, 118, 0xFFE58A); /* the cursor */
+
+    int x0 = 64, y0 = 94, w = 68; /* its right edge clears a long name on the backpack */
+    for (int dx = 0; dx <= w; dx++) {
+        int x = x0 + dx, top = y0 - up(dx), bottom = top + 26;
+        bool side = dx == 0 || dx == w;
+        R(x, top, x, bottom, side ? NOTE_EDGE : 0xFFFAE8);
+        if (side) continue;
+        R(x, top + 12, x, top + 12, 0xBED6EC);
+        if (dx == 6) R(x, top + 1, x, bottom - 1, 0xF4AAAA);
+        R(x, top, x, top, NOTE_EDGE);
+        R(x, bottom, x, bottom, NOTE_EDGE);
+    }
+    write(x0 + 10, y0 + 4 - up(w / 2), "New version", PENCIL);
+    write(x0 + 20, y0 + 14 - up(30), "in Setup", NOTE_RED);
+    int ax = x0 + 12, ay = y0 + 14 - up(12);
+    R(ax, ay, ax, ay + 7, NOTE_RED);
+    for (int k = 1; k < 4; k++) {
+        R(ax - k, ay + 7 - k, ax - k, ay + 7 - k, NOTE_RED);
+        R(ax + k, ay + 7 - k, ax + k, ay + 7 - k, NOTE_RED);
+    }
+    int tx = x0 + w / 2, ty = y0 - up(w / 2);
+    R(tx - 9, ty - 5, tx + 9, ty + 2, 0xFAECAA);
+    R(tx - 9, ty - 5, tx - 9, ty + 2, 0xD2C482);
+    R(tx + 9, ty - 5, tx + 9, ty + 2, 0xD2C482);
+}
+
 void desk_things(const Level *lv)
 {
     load();
@@ -1098,8 +1136,10 @@ void desk_things(const Level *lv)
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
         twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     }
-    /* the name button twinkles until you've set a name */
-    if (cam < 480 && !owner[0]) twinkle(DESK_NAME_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
+    const char *newer = update_available();
+    if (cam < 480 && newer) draw_update(newer);
+    /* the Setup button twinkles until you've set a name, and for an update */
+    if (cam < 480 && (!owner[0] || newer)) twinkle(DESK_NAME_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
         button_label("Search", DESK_BUTTON_X - cam);
     if (at && at->kind == SPOT_NAME && lv->card_spot < 0)

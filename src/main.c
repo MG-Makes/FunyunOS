@@ -25,6 +25,7 @@
 #include "computer.h"
 #include "style.h"
 #include "tuning.h"
+#include "update.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -700,10 +701,10 @@ static void draw_search_growing(void)
 
 /* ---- the setup menu and the start-on-boot question ----------------------- */
 
-typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_STYLE } ProfileScreen;
+typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_STYLE, PROFILE_UPDATE } ProfileScreen;
 static ProfileScreen profile;
 static int profile_row;    /* the menu: a MenuRow; the boot question: 0 yes, 1 no */
-typedef enum { ROW_NAME, ROW_LOOK, ROW_ORDER, ROW_STYLE, ROW_BOOT, ROW_COUNT } MenuRow;
+typedef enum { ROW_NAME, ROW_LOOK, ROW_ORDER, ROW_STYLE, ROW_BOOT, ROW_UPDATE, ROW_COUNT } MenuRow;
 static bool asked_first;   /* the question came up by itself, not from the menu */
 static bool boot_failed;   /* the last try to turn it on didn't work */
 
@@ -1100,8 +1101,127 @@ static void ask_name_first(void)
     search_t = 1;
 }
 
+/* ---- the Updates screen: is there a new version, and what's in it ---------- */
+
+#define NOTES_ROWS 9
+#define NOTES_MAX 120
+static struct { short at, len; } notes[NOTES_MAX]; /* where each line on the screen is in the release's notes */
+static int notes_count, notes_top;
+static UpdateState notes_for;  /* the lines are worked out when this changes */
+
+/* Breaks the notes into lines that fit, at spaces. */
+static void wrap_notes(int room)
+{
+    const char *all = update_release()->notes, *s = all;
+    notes_count = notes_top = 0;
+    while (*s && notes_count < NOTES_MAX) {
+        char line[80];
+        int n = 0, space = 0;
+        while (s[n] && s[n] != '\n' && n < (int)sizeof line - 1) {
+            line[n] = s[n];
+            line[n + 1] = 0;
+            if (text_measure(line, FONT_SMALL) > room) break;
+            if (s[n] == ' ') space = n;
+            n++;
+        }
+        bool ended = !s[n] || s[n] == '\n';
+        if (!ended && space) n = space;
+        notes[notes_count].at = (short)(s - all);
+        notes[notes_count++].len = (short)n;
+        s += n;
+        if (*s == '\n' || (!ended && *s == ' ')) s++;
+    }
+}
+
+static void update_screen_open(void)
+{
+    profile = PROFILE_UPDATE;
+    notes_for = UPDATE_IDLE;
+    if (update_state() != UPDATE_NEWER) update_check(desk_wifi());
+}
+
+static void update_screen(const Input *in)
+{
+    UpdateState now = update_state();
+    if (now != notes_for) {
+        notes_for = now;
+        if (now == UPDATE_NEWER) wrap_notes(SCREEN_W - 120);
+    }
+    int last = notes_count > NOTES_ROWS ? notes_count - NOTES_ROWS : 0;
+    if (now == UPDATE_NEWER) {
+        if (in->pressed[BTN_DOWN] && notes_top < last) { notes_top++; sound_play(SND_TICK); }
+        if (in->pressed[BTN_UP] && notes_top > 0) { notes_top--; sound_play(SND_TICK); }
+    }
+    if (in->pressed[BTN_B]) {
+        profile = PROFILE_MENU;
+        profile_row = ROW_UPDATE;
+    } else if (in->pressed[BTN_A] && now != UPDATE_CHECKING) {
+        sound_play(SND_OPEN);
+        update_check(desk_wifi());
+    }
+}
+
+static void draw_centered(const char *s, FontSize size, Color c, int y)
+{
+    draw_text_now(s, size, c, SCREEN_W / 2 - text_measure(s, size) / 2, y);
+}
+
+static void draw_update_screen(void)
+{
+    const ComputerColors *ui = computer_colors();
+    UpdateState now = update_state();
+    char line[96];
+    computer_screen(HEAD_SETUP, "Updates");
+    if (now != UPDATE_NEWER || notes_for != UPDATE_NEWER) {
+        computer_window(28, 66, SCREEN_W - 56, 360, NULL);
+        if (now == UPDATE_CHECKING) {
+            static const char *const dots[] = {"", ".", "..", "..."};
+            snprintf(line, sizeof line, "Asking GitHub%s", dots[(int)(platform_time() * 3) % 4]);
+            draw_text_now(line, FONT_SMALL, ui->text, SCREEN_W / 2 - text_measure("Asking GitHub...", FONT_SMALL) / 2, 226);
+        } else if (now == UPDATE_FAILED) {
+            draw_centered(update_error_text(0), FONT_SMALL, ui->title, 196);
+            draw_centered(update_error_text(1), FONT_SMALL, ui->text, 226);
+            if (update_error() == UPDATE_BAD_DATE)
+                draw_centered("It's in Onion, under Apps, Tweaks, System.", FONT_SMALL, ui->quiet, 256);
+        } else {
+            draw_centered("You have the newest version.", FONT_SMALL, ui->title, 196);
+            draw_centered("Version " FUNYUN_VERSION, FONT_SMALL, ui->text, 226);
+        }
+        const char *wait[] = {"B", "Back", NULL};
+        const char *again[] = {"A", now == UPDATE_FAILED ? "Try again" : "Check again", "B", "Back", NULL};
+        computer_hints(now == UPDATE_CHECKING ? wait : again);
+        return;
+    }
+    const UpdateRelease *r = update_release();
+    computer_window(28, 58, SCREEN_W - 56, 288, NULL);
+    snprintf(line, sizeof line, "Version %s is out", r->version);
+    draw_text_now(line, FONT_SMALL, ui->title, 52, 76);
+    snprintf(line, sizeof line, "You have %s", FUNYUN_VERSION);
+    draw_text_now(line, FONT_SMALL, ui->quiet, SCREEN_W - 56 - text_measure(line, FONT_SMALL), 76);
+    for (int i = 0; i < NOTES_ROWS && notes_top + i < notes_count; i++) {
+        snprintf(line, sizeof line, "%.*s", notes[notes_top + i].len, r->notes + notes[notes_top + i].at);
+        draw_text_now(line, FONT_SMALL, ui->text, 52, 108 + i * 24);
+    }
+    if (!notes_count) draw_text_now("It has no notes.", FONT_SMALL, ui->text, 52, 108);
+    if (notes_count > NOTES_ROWS) {
+        int h = NOTES_ROWS * 24 - 4, bar = h * NOTES_ROWS / notes_count;
+        draw_rect(SCREEN_W - 54, 108, 6, h, ui->track);
+        draw_rect(SCREEN_W - 54, 108 + (h - bar) * notes_top / (notes_count - NOTES_ROWS), 6, bar, ui->thumb);
+    }
+    computer_info(28, 354, SCREEN_W - 56, 84, NULL);
+    draw_text_now("To get it, go to this page on a computer:", FONT_SMALL, ui->info, 52, 374);
+    draw_text_now("github.com/MG-Makes/FunyunOS", FONT_SMALL, ui->info, 52, 398);
+    const char *more[] = {"UP", "Read", "A", "Check again", "B", "Back", NULL};
+    const char *hints[] = {"A", "Check again", "B", "Back", NULL};
+    computer_hints(notes_count > NOTES_ROWS ? more : hints);
+}
+
 static void profile_update(const Input *in, float dt)
 {
+    if (profile == PROFILE_UPDATE) {
+        update_screen(in);
+        return;
+    }
     if (profile == PROFILE_LOOK) {
         look_update(in);
         return;
@@ -1157,6 +1277,10 @@ static void profile_update(const Input *in, float dt)
             memcpy(new_look, saved_look, sizeof new_look);
             memcpy(look_cur, saved_look, sizeof look_cur);
             look_part = 0;
+            return;
+        }
+        if (profile_row == ROW_UPDATE) {
+            update_screen_open();
             return;
         }
         if (profile_row == ROW_BOOT) {
@@ -1255,6 +1379,10 @@ static void draw_version(void)
 
 static void draw_profile(void)
 {
+    if (profile == PROFILE_UPDATE) {
+        draw_update_screen();
+        return;
+    }
     if (profile == PROFILE_LOOK) {
         draw_look();
         return;
@@ -1289,7 +1417,9 @@ static void draw_profile(void)
         computer_hints(asked_first ? first : later);
         return;
     }
-    char look[64], count[24];
+    char look[64], count[24], newer[32];
+    const char *found = update_available();
+    if (found) snprintf(newer, sizeof newer, "%s is out", found);
     snprintf(look, sizeof look, "%s / %s", LOOK_LIST[saved_look[0]].name, LOOK_LIST[saved_look[1]].name);
     snprintf(count, sizeof count, "%d consoles", lib.count);
     const struct { const char *label, *value, *help[2]; } rows[ROW_COUNT] = {
@@ -1298,19 +1428,20 @@ static void draw_profile(void)
         [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
         [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
         [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
+        [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {found ? "See what's new in it." : "Look for a newer version.", found ? "" : "It needs Wi-Fi."}},
     };
-    computer_window(28, 66, SCREEN_W - 56, 242, NULL);
-    int y = 88;
+    computer_window(28, 58, SCREEN_W - 56, 266, NULL);
+    int y = 74;
     for (int r = 0; r < ROW_COUNT; r++) {
         if (r == ROW_ORDER && lib.count < 2) continue;
         profile_row_draw(rows[r].label, rows[r].value, y, profile_row == r);
         y += 40;
     }
-    computer_info(28, 330, SCREEN_W - 56, 94, "Help");
+    computer_info(28, 338, SCREEN_W - 56, 94, "Help");
     if (boot_failed) {
-        draw_text_now("That didn't work on this device.", FONT_SMALL, ui->info, 56, 366);
+        draw_text_now("That didn't work on this device.", FONT_SMALL, ui->info, 56, 374);
     } else {
-        for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 352 + i * 24);
+        for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 360 + i * 24);
     }
     const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE ? "Switch" : "Choose", "B", "Close", NULL};
     computer_hints(menu);
@@ -1330,6 +1461,7 @@ static void draw_screen(void)
 /* Returns false to quit. */
 static bool step(const Input *in, float dt)
 {
+    update_tick(dt, desk_wifi());
     if (flash <= 0 && profile == PROFILE_CLOSED) clock_now += dt;
     if (wipe > 0) wipe -= dt * 4.0f;
     if (toast > 0) toast -= dt;
@@ -1521,6 +1653,9 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_battery(int percent) { desk_test_battery(p
 /* For tests: the Wi-Fi strength, 0 to 3 (-2 for the real one). */
 EMSCRIPTEN_KEEPALIVE void funyun_test_wifi(int level) { desk_test_wifi(level); }
 
+/* For tests: what the pretend GitHub says, see update_test_answer. */
+EMSCRIPTEN_KEEPALIVE void funyun_test_update(const char *answer) { update_test_answer(answer); }
+
 /* For tests: types a search query (the search screen must be open). */
 EMSCRIPTEN_KEEPALIVE void funyun_test_search(const char *q)
 {
@@ -1560,8 +1695,15 @@ int main(int argc, char **argv)
         }
     }
 
+#ifdef __EMSCRIPTEN__
+    /* The page's address can ask for a pretend update: ?update=new */
+    const char *asked = emscripten_run_script_string("new URLSearchParams(location.search).get('update')||'none'");
+    if (asked) update_test_answer(asked);
+#endif
+    update_start();
     platform_run(frame);
 
+    update_stop();
     if (searching) search_close(&search);
     while (depth > 0) level_free(&levels[--depth]);
     library_free(&lib);

@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "../src/sprites.h"
 #include "../src/appicon.h"
@@ -28,6 +29,7 @@
 #include "../src/library.h"
 #include "../src/search.h"
 #include "../src/tuning.h"
+#include "../src/update.h"
 #include "platform_stub.h"
 
 #define CARD "test/sdcard"
@@ -442,6 +444,177 @@ static void test_icon(void)
     character_set_look(LOOK_WHITE, LOOK_RED);
 }
 
+/* ---- the update check, with a stand-in for curl ---------------------------- */
+
+#define UP "build/update-test"
+#define SUM "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+/* GitHub's answer about one release with one file. */
+static char *release_json(const char *tag, const char *file, const char *digest, const char *size, const char *extra)
+{
+    static char s[4000];
+    snprintf(s, sizeof s,
+             "{\"url\":\"https://x\",\"author\":{\"login\":\"a\",\"ids\":[1,2,{\"n\":null}]},\"tag_name\":\"%s\",\"draft\":false,"
+             "\"prerelease\":false,\"assets\":[{\"name\":\"other.txt\",\"size\":5},{\"name\":\"%s\",\"uploader\":{\"name\":\"no\"},"
+             "\"size\":%s,\"digest\":\"%s\",\"browser_download_url\":\"https://github.com/a/b.zip\"}],"
+             "\"body\":\"Hi \\ud83d\\ude00there.\\r\\n\\r\\n## New\\r\\n\\r\\n* **One** `two` [three](https://x.y)\\r\\n- It\\u2019s caf\xc3\xa9 \xe2\x80\x94 ok\\r\\n\"%s}",
+             tag, file, size, digest, extra);
+    return s;
+}
+
+static void put_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "w");
+    if (f) { fputs(text, f); fclose(f); }
+}
+
+static bool file_is(const char *path, const char *text)
+{
+    char s[200] = "";
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    s[fread(s, 1, sizeof s - 1, f)] = 0;
+    fclose(f);
+    return !strcmp(s, text);
+}
+
+/* Runs one check to its end with a curl that exits with `result`, says `err`
+ * and answers `http` with `body`. */
+static UpdateState try_check(int result, const char *http, const char *err, const char *body)
+{
+    char s[600];
+    put_file(UP "/body", body);
+    snprintf(s, sizeof s, "#!/bin/sh\necho \"$*\" > %s/args\necho \"${LD_PRELOAD-none}\" > %s/preload\n"
+             "while [ $# -gt 0 ]; do [ \"$1\" = -o ] && cp %s/body \"$2\"; shift; done\n"
+             "printf '%s'\necho '%s' >&2\nexit %d\n", UP, UP, UP, http, err, result);
+    put_file(UP "/curl", s);
+    chmod(UP "/curl", 0755);
+    update_check(3);
+    for (int i = 0; i < 500 && update_state() == UPDATE_CHECKING; i++) {
+        usleep(10000);
+        update_tick(0.01f, 3);
+    }
+    return update_state();
+}
+
+static void test_update(void)
+{
+    static const struct { const char *a, *b; int sign; } PAIRS[] = {
+        {"0.10.0", "0.9.0", 1}, {"0.9.0", "0.10.0", -1}, {"v0.5.0", "0.5.0", 0}, {"1.0.0", "0.99.99", 1},
+        {"0.3.1", "0.3.0", 1}, {"0.3.2", "0.3.10", -1},
+    };
+    for (size_t i = 0; i < sizeof PAIRS / sizeof *PAIRS; i++) {
+        int d = update_compare(PAIRS[i].a, PAIRS[i].b);
+        CHECK((d > 0) - (d < 0) == PAIRS[i].sign, "version %s against %s", PAIRS[i].a, PAIRS[i].b);
+    }
+    static const char *const BAD[] = {"", "v", "1", "1.2", "1.2.3.4", "1.2.3-beta", "1..3", "-1.2.3", " 1.2.3", "1.2.99999", "1.2.3;ls"};
+    int v[3];
+    for (size_t i = 0; i < sizeof BAD / sizeof *BAD; i++) CHECK(!update_parse_version(BAD[i], v), "\"%s\" isn't a version", BAD[i]);
+    CHECK(update_parse_version(FUNYUN_VERSION, v), "VERSION holds a version");
+
+    static UpdateRelease r;
+    UpdateError why;
+    const char *digest = "sha256:" SUM;
+    CHECK(update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ""), &r, &why), "a release is read");
+    CHECK(!strcmp(r.version, "99.1.0") && r.size == 7000 && !strcmp(r.sha256, SUM) && !strcmp(r.url, "https://github.com/a/b.zip"),
+          "version, size, sum and address");
+    CHECK(!strcmp(r.notes, "Hi there.\n\nNew\n- One two three\n- It's caf - ok"), "notes are plain text, got \"%s\"", r.notes);
+    CHECK(!update_read_release(release_json("v99.1.0", "Other.zip", digest, "7000", ""), &r, &why) && why == UPDATE_NOT_READY, "no zip yet");
+    CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", "sha256:12", "7000", ""), &r, &why) && why == UPDATE_NOT_READY, "short sum");
+    CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "0", ""), &r, &why), "empty zip");
+    CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ",\"prerelease\":true"), &r, &why), "a prerelease is ignored");
+    CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ",\"draft\":true"), &r, &why), "a draft is ignored");
+    CHECK(!update_read_release(release_json("nightly", "FunyunOS-99.1.0.zip", digest, "7000", ""), &r, &why) && why == UPDATE_BAD_ANSWER, "a tag that isn't a version");
+    /* cut off anywhere, it's refused and nothing is read past its end */
+    char *whole = strdup(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ""));
+    size_t len = strlen(whole);
+    int taken = 0;
+    for (size_t n = 0; n < len; n++) {
+        char *cut = malloc(n + 1);
+        memcpy(cut, whole, n);
+        cut[n] = 0;
+        taken += update_read_release(cut, &r, &why);
+        free(cut);
+    }
+    CHECK(taken == 0, "%d cut off answers were taken", taken);
+
+    mkdir("build", 0755);
+    mkdir(UP, 0755);
+    remove(UP "/update.txt");
+    remove(UP "/funyunos_checked");
+    remove(UP "/curl");
+    put_file(UP "/cacert.pem", "x");
+    time_t now = time(NULL);
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    CHECK(!update_available(), "nothing known at first");
+    update_check(0);
+    CHECK(update_state() == UPDATE_FAILED && update_error() == UPDATE_NO_WIFI, "no Wi-Fi");
+    update_check(-1);
+    CHECK(update_state() == UPDATE_FAILED && update_error() == UPDATE_NO_RADIO, "a Miyoo without Wi-Fi");
+    for (int i = 0; i < 6000; i++) update_tick(0.1f, 0);
+    CHECK(access(UP "/args", F_OK) || !remove(UP "/args"), "clean start");
+    CHECK(update_error() == UPDATE_NO_RADIO, "with no Wi-Fi it never checks by itself");
+
+    static const struct { int curl; const char *http, *err; UpdateError want; const char *what; } FAILS[] = {
+        {6, "000", "Could not resolve host", UPDATE_NO_NETWORK, "no network"},
+        {28, "000", "timed out", UPDATE_NO_NETWORK, "too slow"},
+        {60, "000", "SSL certificate problem: certificate is not yet valid", UPDATE_BAD_DATE, "clock behind"},
+        {60, "000", "SSL certificate problem: certificate has expired", UPDATE_BAD_DATE, "clock ahead"},
+        {60, "000", "SSL certificate problem: self-signed certificate", UPDATE_UNSAFE, "bad certificate"},
+        {77, "000", "error setting certificate file", UPDATE_BROKEN, "damaged certificate list"},
+        {0, "403", "", UPDATE_BUSY, "GitHub's limit"},
+        {0, "404", "", UPDATE_BAD_ANSWER, "no release"},
+        {0, "200", "", UPDATE_BAD_ANSWER, "an answer that isn't a release"},
+    };
+    for (size_t i = 0; i < sizeof FAILS / sizeof *FAILS; i++) {
+        UpdateState st = try_check(FAILS[i].curl, FAILS[i].http, FAILS[i].err, "<html>");
+        CHECK(st == UPDATE_FAILED && update_error() == FAILS[i].want, "%s: state %d error %d", FAILS[i].what, st, update_error());
+    }
+    CHECK(access(UP "/update.txt", F_OK) && access(UP "/funyunos_checked", F_OK), "a failed check writes nothing down");
+    update_test_setup(UP, UP, UP "/curl", 1737763200); /* Jan 25 2025, before this was built */
+    CHECK(try_check(60, "000", "SSL certificate problem", "") == UPDATE_FAILED && update_error() == UPDATE_BAD_DATE, "an old date is blamed");
+    remove(UP "/cacert.pem");
+    CHECK(try_check(0, "200", "", whole) == UPDATE_FAILED && update_error() == UPDATE_BROKEN, "never asks without the certificate list");
+    put_file(UP "/cacert.pem", "x");
+
+    setenv("LD_PRELOAD", "", 1);
+    update_test_setup(UP, UP, UP "/curl", now);
+    CHECK(try_check(0, "200", "", whole) == UPDATE_NEWER, "a newer version");
+    CHECK(update_available() && !strcmp(update_available(), "99.1.0"), "and it's announced");
+    CHECK(file_is(UP "/update.txt", "99.1.0\n"), "and written down");
+    CHECK(file_is(UP "/preload", "none\n"), "curl doesn't get the sound helper");
+    unsetenv("LD_PRELOAD");
+    char args[1000] = "";
+    FILE *f = fopen(UP "/args", "r");
+    if (f) { args[fread(args, 1, sizeof args - 1, f)] = 0; fclose(f); }
+    CHECK(strstr(args, "--cacert " UP "/cacert.pem") && !strstr(args, "-k ") && !strstr(args, "insecure"), "certificates are checked: %s", args);
+    CHECK(access(UP "/funyunos_update.json", F_OK), "nothing left behind");
+
+    /* the next start knows without asking, and doesn't ask again until the Miyoo restarts */
+    update_test_setup(UP, UP, UP "/curl", now);
+    remove(UP "/args");
+    update_start();
+    CHECK(update_available() && !strcmp(update_available(), "99.1.0"), "remembered at the next start");
+    for (int i = 0; i < 1000; i++) update_tick(0.1f, 3);
+    CHECK(update_state() == UPDATE_IDLE && access(UP "/args", F_OK), "one check each time it's turned on");
+    remove(UP "/funyunos_checked");
+    update_start();
+    for (int i = 0; i < 49; i++) update_tick(0.1f, 3);
+    CHECK(update_state() == UPDATE_IDLE, "it waits before the first check");
+    for (int i = 0; i < 500 && update_state() != UPDATE_NEWER; i++) { update_tick(0.1f, 3); usleep(10000); }
+    CHECK(update_state() == UPDATE_NEWER, "then checks by itself");
+
+    CHECK(try_check(0, "200", "", release_json("v" FUNYUN_VERSION, "FunyunOS-" FUNYUN_VERSION ".zip", digest, "7000", "")) == UPDATE_CURRENT, "same version");
+    CHECK(!update_available(), "nothing to announce");
+    CHECK(try_check(0, "200", "", release_json("v0.0.1", "old.zip", digest, "7000", "")) == UPDATE_CURRENT, "an older one, zip or not");
+    put_file(UP "/update.txt", "$(reboot)\n");
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    CHECK(!update_available(), "a damaged update.txt is ignored");
+    free(whole);
+}
+
 int main(void)
 {
     Library lib;
@@ -454,6 +627,7 @@ int main(void)
     test_launch();
     test_colours();
     test_icon();
+    test_update();
     test_search(&lib);
     test_player_buttons(&lib);
     test_order(&lib);

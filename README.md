@@ -105,6 +105,12 @@ I have not tried adding a file on the Miyoo yet.
 
 The top right corner shows the battery and how strong the Wi-Fi is. The battery shows a bolt while charging. The plain Miyoo Mini has no Wi-Fi, so only the battery shows. In the browser version the battery always shows full.
 
+## Checking for a new version
+
+If Wi-Fi is already connected, FunyunOS asks GitHub for the newest version once each time you turn the Miyoo on. When there's a newer one, the computer on the desk says so. Updates in Setup shows what's new, and you can check from there any time. FunyunOS never turns Wi-Fi on, and it sends nothing about you or your games.
+
+It can't install an update yet. Download it on a computer and copy it to the card, as described on the release page. If it says "Check the date", the Miyoo's clock is wrong. Set it in Onion, under Apps, Tweaks, System, Date and time.
+
 ## Changing your character's colours
 
 Jump into the Setup button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.
