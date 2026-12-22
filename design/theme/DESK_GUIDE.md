@@ -113,7 +113,7 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - No line across the lower part of the monitor: it ran into the buttons.
 - The lamp stands left of the backpack (`LAMP_X` in `src/desk.c`), leaning right, toward it. It was redrawn shorter (216 px tall, it was 298) so the cat clock's face stays clear. It no longer comes after the globe on a long desk.
 - When you jump you see a bit more: the background rises behind the things in front, the view most, then the wall, then the props, and more of the desk's top shows. The amounts are `LIFT_*` in `src/tuning.h`. The console worlds do the same (`layer()` in `src/scenery.c`). Sinking the background was rejected.
-- The name on the backpack must fit `NAME_ROOM` (160 px). The zip ends above it, so keep half-pixel rows 70 to 84 of the bag clear, and the mitt stands far enough right not to cover the last letter.
+- The name on the backpack must fit `NAME_ROOM` (160 px). The zip ends above it, so keep half-pixel rows 67 to 85 of the bag clear, and the mitt stands far enough right not to cover the last letter. The letters are block capitals at one size for every name (chosen Dec 22 from `name_letters_options.png`, made by `name_letters.py`). Rejected: letters that grow to fill the bag when the name is short.
 
 ## Update available (look picked Dec 22, not in the game yet)
 
