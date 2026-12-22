@@ -1243,6 +1243,13 @@ static void draw_style(void)
     computer_hints(hints);
 }
 
+/* The version, in the bar after "Setup". The bar is dark in MODERN and WIN95. */
+static void draw_version(void)
+{
+    int x = SCREEN_TEXT_X + text_measure("Setup", FONT_MEDIUM) + 16;
+    draw_text_now("Version " FUNYUN_VERSION, FONT_SMALL, computer_style == COMPUTER_DOS ? 0x46465C : 0xC8BEDA, x, computer_text_y());
+}
+
 static void draw_profile(void)
 {
     if (profile == PROFILE_LOOK) {
@@ -1260,6 +1267,7 @@ static void draw_profile(void)
     }
     const ComputerColors *ui = computer_colors();
     computer_screen(HEAD_SETUP, profile == PROFILE_ASK ? "Start on boot" : "Setup");
+    if (profile == PROFILE_MENU) draw_version();
     if (profile == PROFILE_ASK) {
         static const char *const lines[] = {
             "Would you like the option to start",
@@ -1526,6 +1534,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Could not start graphics\n");
         return 1;
     }
+    printf("FunyunOS %s\n", FUNYUN_VERSION);
     start_music();
     load_look();
     load_computer();

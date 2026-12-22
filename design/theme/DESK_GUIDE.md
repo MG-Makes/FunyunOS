@@ -115,6 +115,14 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - When you jump you see a bit more: the background rises behind the things in front, the view most, then the wall, then the props, and more of the desk's top shows. The amounts are `LIFT_*` in `src/tuning.h`. The console worlds do the same (`layer()` in `src/scenery.c`). Sinking the background was rejected.
 - The name on the backpack must fit `NAME_ROOM` (160 px). The zip ends above it, so keep half-pixel rows 70 to 84 of the bag clear, and the mitt stands far enough right not to cover the last letter.
 
+## Update available (look picked Dec 22, not in the game yet)
+
+- Picture: `mock_update_picked.png`. Only shown when there's a newer version. Two things together, in half-size pixels:
+- On the monitor's glass, "UPDATE" (8, 88) and "AVAILABLE" (8, 98) in pale green 0xC8F4DC, then the version, "V0.5.0" (8, 112), and a cursor block in 0xFFE58A.
+- A lined paper note taped over the glass's right edge, top left corner at (64, 94), 26 tall: "New version" in pencil, then a down arrow and "in Setup" in red. The arrow is on the left, straight above the Setup button (x 75).
+- The paper's right edge must stay left of x 134, so an 8-letter name on the backpack is clear. The mock-up is 2 wider than that.
+- Not picked (`mock_update.png`): a red badge on the Setup button.
+
 ## Rules and open points
 
 - Reaching a game must not be slower than the stock menu.

@@ -158,6 +158,8 @@ Released under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/):
 
 Ogg decoder: [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett, public domain. It is in `third-party/stb_vorbis/`.
 
+Certificate list: `cacert.pem` is [curl's copy](https://curl.se/docs/caextract.html) of Mozilla's list of certificate authorities, under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
