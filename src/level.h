@@ -21,7 +21,8 @@
 
 typedef enum { LEVEL_HUB, LEVEL_WORLD, LEVEL_CAVE, LEVEL_FAVORITES } LevelKind;
 typedef enum { SPOT_GAME, SPOT_PIPE, SPOT_DOOR, SPOT_SEARCH, SPOT_NAME, SPOT_HUB, SPOT_DIE, SPOT_UP } SpotKind;
-typedef enum { ACT_NONE, ACT_PLAY, ACT_FAVORITE, ACT_DOOR, ACT_SEARCH, ACT_NAME, ACT_BACK, ACT_HUB, ACT_RANDOM } ActionKind;
+typedef enum { ACT_NONE, ACT_PLAY, ACT_FAVORITE, ACT_DOOR, ACT_SEARCH, ACT_NAME, ACT_BACK, ACT_HUB, ACT_RANDOM,
+               ACT_PLAYER /* a button on the cassette player; spot is which one */ } ActionKind;
 
 typedef struct {
     SpotKind kind;
@@ -84,6 +85,7 @@ typedef struct {
     Player player;
     int focus; /* spot in front of the player, or -1 */
     bool search_touched; /* jumped into the magnifier: not again until landing */
+    bool jumped;         /* in the air because of a jump, not a fall */
     bool to_hub;         /* going down the hub pipe */
     float die_t;         /* 0..1 while the die rolls, otherwise -1 */
     int die_spot;

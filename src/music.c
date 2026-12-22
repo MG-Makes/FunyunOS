@@ -541,8 +541,12 @@ bool music_select(int i)
     return true;
 }
 
+static int volume = MUSIC_VOLUME_START;
+int music_volume(void) { return volume; }
+void music_set_volume(int v) { volume = v < 0 ? 0 : v > MUSIC_VOLUME_MAX ? MUSIC_VOLUME_MAX : v; }
+
 float music_sample(int rate)
 {
-    if (ogg) return ogg_sample(ogg, rate);
-    return loaded ? xm_sample(rate) : 0;
+    float s = ogg ? ogg_sample(ogg, rate) : loaded ? xm_sample(rate) : 0;
+    return s * (float)volume / MUSIC_VOLUME_START;
 }

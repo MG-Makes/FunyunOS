@@ -157,18 +157,24 @@ int button_icon(const char *name, int x, int cy)
 
 static float hint_drop;
 
-void screen_header(bool person)
+void head_icon(HeadIcon icon, int dy)
 {
-    draw_rect(0, 0, SCREEN_W, SCREEN_H, 0x1C1828);
-    panel(16, 12, SCREEN_W - 32, 38, true);
-    if (person) {
-        fill_ellipse(38, 24, 6, 6, ORANGE);
-        fill_round_rect(28, 32, 20, 12, 6, ORANGE);
+    if (icon == HEAD_SETUP) { /* the gear on the monitor's button */
+        static const char *const GEAR[11] = {"....###....", ".##.###.##.", ".#########.", "..#######..", "####...####", "####...####",
+                                             "####...####", "..#######..", ".#########.", ".##.###.##.", "....###...."};
+        for (int r = 0; r < 11; r++)
+            for (int c = 0; c < 11; c++)
+                if (GEAR[r][c] == '#') draw_rect(28 + c * 2, 20 + dy + r * 2, 2, 2, ORANGE);
+    } else if (icon == HEAD_WELCOME) {
+        icon_draw(ICON_STAR, 24, 31 + dy, 4);
+    } else if (icon == HEAD_NAME) {
+        fill_ellipse(38, 24 + dy, 6, 6, ORANGE);
+        fill_round_rect(28, 32 + dy, 20, 12, 6, ORANGE);
     } else {
-        fill_ellipse(38, 29, 10, 10, OUTLINE);
-        fill_ellipse(38, 29, 8, 8, ORANGE);
-        fill_ellipse(38, 29, 5, 5, GLASS);
-        for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + i, 4, 4, OUTLINE);
+        fill_ellipse(38, 29 + dy, 10, 10, OUTLINE);
+        fill_ellipse(38, 29 + dy, 8, 8, ORANGE);
+        fill_ellipse(38, 29 + dy, 5, 5, GLASS);
+        for (int i = 0; i < 6; i++) draw_rect(44 + i, 35 + dy + i, 4, 4, OUTLINE);
     }
 }
 
@@ -331,40 +337,43 @@ int icon_draw(IconId id, int x, int cy, int scale)
  * colours, a light strip on top). 36 x 44 pixels, standing on bottom. */
 void draw_star_cart(int cx, int bottom)
 {
-    /* in 2-pixel blocks, like everything else */
+    /* the chest's gold star, in 2-pixel blocks: 21 x 20, standing on bottom */
 #define B(x, y, w, h, c) draw_rect(cx + (x) * 2, bottom + (y) * 2, (w) * 2, (h) * 2, (c))
-    const Color body = 0xD9A21E, dark = 0xB07A14;
-    B(-9, -22, 18, 22, OUTLINE);
-    B(-8, -21, 16, 20, body);
-    B(-8, -21, 16, 1, GOLD_LIGHT);
-    B(-8, -21, 2, 2, OUTLINE); /* the corner notch */
-    for (int k = 0; k < 3; k++) B(-3 + k * 3, -20, 2, 2, dark);
-    B(-6, -16, 12, 11, OUTLINE);
-    B(-5, -15, 10, 9, CREAM);
-    static const char *STAR[] = {"...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", ".#...#."};
-    for (int y = 0; y < 7; y++)
-        for (int x = 0; x < 7; x++)
-            if (STAR[y][x] == '#') B(x - 4, -15 + y, 1, 1, y < 3 ? GOLD : 0xD9901C);
-    B(-5, -4, 10, 1, GOLD);
+    static const unsigned char HALF[] = {0, 1, 1, 2, 2, 3, 9, 8, 7, 6, 5, 5, 6, 6, 7, 7, 8, 8};
+    const int rows = sizeof HALF;
+    for (int y = 0; y < rows; y++) B(-HALF[y] - 1, y - rows - 1, HALF[y] * 2 + 3, 3, OUTLINE);
+    for (int y = 0; y < rows; y++) {
+        int notch = y > 12 ? (y - 12) * 2 - 1 : 0; /* between the two legs */
+        B(-HALF[y], y - rows, HALF[y] * 2 + 1, 1, y < 7 ? GOLD_LIGHT : y < 12 ? GOLD : 0xE0A424);
+        if (notch) B(-notch / 2 - 1, y - rows, notch + 2 - notch % 2, 1, OUTLINE);
+    }
+    B(-3, -10, 2, 1, 0xFFF8D8);
 #undef B
 }
 
-/* The overworld's CRT in miniature: what stands for the overworld. 22 x 19
- * blocks of `unit` pixels, standing on bottom. */
-void draw_crt_icon(int cx, int bottom, int unit)
+/* A bed: what stands for My Room, the overworld. 24 x 17 blocks of `unit`
+ * pixels, standing on bottom. */
+void draw_bed_icon(int cx, int bottom, int unit)
 {
 #define B(x, y, w, h, c) draw_rect(cx + (x) * unit, bottom + (y) * unit, (w) * unit, (h) * unit, (c))
-    const Color beige = 0xF0E4C8, shade = 0xC8BCA0;
-    B(-7, -3, 14, 3, OUTLINE);
-    B(-6, -3, 12, 2, shade);
-    B(-11, -19, 22, 17, OUTLINE);
-    B(-10, -18, 20, 15, beige);
-    B(-10, -4, 20, 1, shade);
-    B(-8, -16, 16, 10, OUTLINE);
-    B(-7, -15, 14, 8, 0x4E7480);
-    B(3, -14, 2, 1, 0xAAD2D8);
-    B(2, -13, 1, 1, 0xAAD2D8);
-    B(5, -5, 3, 2, 0xF2C230);
-    B(-8, -5, 5, 1, shade);
+    const Color blanket = 0x4E8FC8, fold = 0xBFE0F4, sheet = 0xFFF8EA;
+    B(-12, -17, 4, 17, OUTLINE); /* headboard and footboard */
+    B(8, -12, 4, 12, OUTLINE);
+    B(-9, -9, 18, 7, OUTLINE);   /* frame and mattress */
+    B(-8, -8, 16, 3, sheet);
+    B(-8, -5, 16, 2, WOOD);
+    B(-8, -13, 8, 5, OUTLINE);   /* pillow */
+    B(-8, -12, 7, 4, sheet);
+    B(-8, -9, 7, 1, 0xD8CCD8);
+    B(-1, -12, 10, 8, OUTLINE);  /* blanket, folded back at the top */
+    B(0, -11, 8, 7, blanket);
+    B(0, -11, 8, 1, lighter(blanket, 0.35f));
+    B(0, -11, 2, 7, fold);
+    B(0, -4, 8, 1, WOOD);
+    B(4, -8, 2, 2, GOLD_LIGHT);
+    B(-11, -16, 2, 15, WOOD);
+    B(-11, -16, 2, 1, WOOD_LIGHT);
+    B(9, -11, 2, 10, WOOD);
+    B(9, -11, 2, 1, WOOD_LIGHT);
 #undef B
 }

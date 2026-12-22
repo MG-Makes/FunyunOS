@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #include "character.h"
@@ -20,6 +21,7 @@
 #include "search.h"
 #include "sound.h"
 #include "sprites.h"
+#include "computer.h"
 #include "style.h"
 #include "tuning.h"
 
@@ -33,8 +35,11 @@
 #define STATE_FILE SDCARD "/App/FunyunOS/state.txt"
 #define LAST_FILE SDCARD "/App/FunyunOS/last_time.txt"
 #define MUSIC_FILE SDCARD "/App/FunyunOS/music.txt" /* the song you chose, by file name, or "off" */
+#define VOLUME_FILE SDCARD "/App/FunyunOS/volume.txt" /* the music's volume, 0 to 10 */
 
 #define LOOK_FILE SDCARD "/App/FunyunOS/colours.txt" /* "shell,cap" by colour name */
+#define COMPUTER_FILE SDCARD "/App/FunyunOS/computer.txt" /* MSDOS or WIN95 */
+#define ORDER_FILE SDCARD "/App/FunyunOS/console_order.txt" /* "GBA/GB/MD", see library_order */
 #define BOOT_FILE SDCARD "/App/FunyunOS/boot.txt" /* "on" or "off"; not there until you're asked */
 #define SETUP_SCRIPT SDCARD "/App/FunyunOS/setup.sh"
 
@@ -93,8 +98,10 @@ static void pop_level(void)
 static void go_to_hub(void)
 {
     int console = top()->console;
+    char folder[64] = ""; /* with one console, its folders are on the desk */
+    if (lib.count == 1 && top()->folder) snprintf(folder, sizeof folder, "%s", top()->folder);
     while (depth > 1) { level_free(top()); depth--; }
-    level_stand_at(top(), level_find_door(top(), console, NULL));
+    level_stand_at(top(), level_find_door(top(), console, folder[0] ? folder : NULL));
     top()->player.arrive_t = ARRIVE_TIME;
     wipe = 1;
     wipe_shape = WIPE_HOME;
@@ -130,7 +137,8 @@ static void go_to_game(int console, int game, bool drop)
         char *slash = strchr(folder, '/');
         if (slash) *slash = 0;
     }
-    push_world(console, NULL);
+    if (lib.count > 1) push_world(console, NULL);
+    else { wipe = 1; wipe_shape = WIPE_CIRCLE; } /* its games are on the desk */
     if (folder[0]) push_world(console, folder);
     int spot = level_find_game(top(), console, game);
     if (spot < 0) return;
@@ -214,6 +222,35 @@ static bool read_song(char *out, size_t size)
 #endif
 }
 
+static void load_volume(void)
+{
+    int v = MUSIC_VOLUME_START;
+#ifdef __EMSCRIPTEN__
+    v = emscripten_run_script_int("(function(){try{var v=localStorage.getItem('funyunos_volume');return v===null?7:+v}catch(e){return 7}})()");
+#else
+    FILE *f = fopen(VOLUME_FILE, "r");
+    if (f) {
+        if (fscanf(f, "%d", &v) != 1) v = MUSIC_VOLUME_START;
+        fclose(f);
+    }
+#endif
+    music_set_volume(v);
+}
+
+static void save_volume(void)
+{
+#ifdef __EMSCRIPTEN__
+    char js[120];
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_volume','%d')}catch(e){}", music_volume());
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(VOLUME_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", music_volume());
+    fclose(f);
+#endif
+}
+
 static void save_song(const char *file)
 {
 #ifdef __EMSCRIPTEN__
@@ -232,6 +269,7 @@ static void save_song(const char *file)
 static void start_music(void)
 {
     int n = music_scan("music");
+    load_volume();
     if (n == 0) return;
     char saved[64] = "";
     int pick = -2;
@@ -248,24 +286,42 @@ static void start_music(void)
     music_select(pick);
 }
 
-/* Y: the next song, then off after the last one, then the first again. */
-static void next_song(void)
+static bool toast_volume; /* the note at the top is about the volume, not the song */
+
+/* The next song (step 1) or the one before (-1). "No music" is one of the
+ * tracks: it comes after the last song and before the first. */
+static void change_song(int step)
 {
-    int n = music_count();
-    if (n == 0) return;
-    int next = music_current() + 1;
-    if (next >= n) next = -1;
-    music_select(next);
+    int tracks = music_count() + 1;
+    if (tracks < 2) return;
+    music_select((music_current() + 1 + step + tracks) % tracks - 1);
     save_song(music_current() >= 0 ? music_file(music_current()) : "off");
     song_toast = SONG_TOAST_TIME;
+    toast_volume = false;
+}
+
+/* The cassette player's buttons, pressed by jumping on them. */
+static void player_button(int b)
+{
+    desk_player_press(b);
+    sound_play(SND_TICK);
+    if (b == PLAYER_PREV || b == PLAYER_NEXT) {
+        change_song(b == PLAYER_NEXT ? 1 : -1);
+        return;
+    }
+    music_set_volume(music_volume() + (b == PLAYER_LOUDER ? 1 : -1));
+    save_volume();
+    song_toast = SONG_TOAST_TIME;
+    toast_volume = true;
 }
 
 static void draw_song_toast(void)
 {
     if (song_toast <= 0) return;
     char line[100];
-    if (music_current() >= 0) snprintf(line, sizeof line, "Music: %s", music_title(music_current()));
-    else snprintf(line, sizeof line, "Music: off");
+    if (toast_volume) snprintf(line, sizeof line, "Volume: %d", music_volume());
+    else if (music_current() >= 0) snprintf(line, sizeof line, "Music: %s", music_title(music_current()));
+    else snprintf(line, sizeof line, "No music");
     Text *t = text_render(line, FONT_SMALL, CREAM);
     int w = text_w(t) + 24;
     int cx = SCREEN_W / 2 - 40; /* left of the timer and battery */
@@ -343,35 +399,6 @@ static bool launch_picked(void)
 
 /* ---- battery and Wi-Fi ---------------------------------------------------- */
 
-/* 1 connected, 0 not, -1 no Wi-Fi on this device (the plain Mini). */
-static int wifi(void)
-{
-    static int value = -1;
-    static double read_at = -10;
-    if (platform_time() - read_at < 5) return value;
-    read_at = platform_time();
-#ifdef __EMSCRIPTEN__
-    value = emscripten_run_script_int("navigator.onLine ? 1 : 0");
-#else
-    FILE *f = fopen("/sys/class/net/wlan0/operstate", "r");
-    value = -1;
-    if (f) {
-        char state[16] = "";
-        value = fgets(state, sizeof state, f) && !strncmp(state, "up", 2);
-        fclose(f);
-    } else {
-        /* a Mini Plus or Flip with Wi-Fi turned off may have no wlan0 */
-        FILE *m = fopen("/tmp/deviceModel", "r");
-        int model = 0;
-        if (m) {
-            if (fscanf(m, "%d", &model) == 1 && (model == 354 || model == 285)) value = 0;
-            fclose(m);
-        }
-    }
-#endif
-    return value;
-}
-
 #define STATUS_W 76 /* the panel in the top right corner */
 
 /* Three arcs' worth of steps over a dot; grey with a red slash when off. */
@@ -410,11 +437,11 @@ static void draw_charge(int x, int y, int percent)
 /* Battery at the far right, Wi-Fi beside it, on every screen. */
 static void draw_status(bool in_header)
 {
-    int percent = desk_battery(), net = wifi();
+    int percent = desk_battery(), net = desk_wifi();
     int x = SCREEN_W - 8 - STATUS_W, y = 8;
-    if (in_header) x -= 16, y = 15; /* search and profile have a header there */
-    panel(x, y, STATUS_W, 32, false);
-    if (net >= 0) draw_wifi(x + 8, y + 8, net == 1);
+    if (in_header) computer_status(STATUS_W, 32, &x, &y);
+    else panel(x, y, STATUS_W, 32, false);
+    if (net >= 0) draw_wifi(x + 8, y + 8, net > 0);
     if (percent >= 0) draw_charge(x + 34, y + 8, percent);
 }
 
@@ -666,11 +693,12 @@ static void draw_search_growing(void)
     draw_clip_off();
 }
 
-/* ---- the profile menu and the start-on-boot question ----------------------- */
+/* ---- the setup menu and the start-on-boot question ----------------------- */
 
-typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK } ProfileScreen;
+typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_STYLE } ProfileScreen;
 static ProfileScreen profile;
-static int profile_row;    /* menu: 0 your name, 1 customize, 2 start on boot; question: 0 yes, 1 no */
+static int profile_row;    /* the menu: a MenuRow; the boot question: 0 yes, 1 no */
+typedef enum { ROW_NAME, ROW_LOOK, ROW_ORDER, ROW_STYLE, ROW_BOOT, ROW_COUNT } MenuRow;
 static bool asked_first;   /* the question came up by itself, not from the menu */
 static bool boot_failed;   /* the last try to turn it on didn't work */
 
@@ -768,7 +796,7 @@ static void look_update(const Input *in)
         }
         sound_play(in->pressed[BTN_Y] ? SND_PICK : SND_TICK);
         profile = PROFILE_MENU;
-        profile_row = 1;
+        profile_row = ROW_LOOK;
         return;
     }
     if (in->pressed[BTN_A]) {
@@ -796,19 +824,19 @@ static void look_update(const Input *in)
 
 static void draw_look(void)
 {
-    screen_header(true);
-    draw_text_now("Customize your MM", FONT_MEDIUM, CREAM, SCREEN_TEXT_X, 16);
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_SETUP, "Customize your MM");
     /* what you have and what you'd get, side by side */
-    panel(18, 64, 604, 166, false);
-    fill_round_rect(24, 70, 592, 154, 6, 0x8A6478);
-    draw_text_now("Now", FONT_SMALL, CREAM, 44, 80);
-    draw_text_now("New", FONT_SMALL, CREAM, 560, 80);
-    draw_text_now(">", FONT_LARGE, CREAM, 310, 134);
+    computer_group(18, 60, 604, 170, false);
+    draw_rect(24, 66, 592, 158, ui->backdrop);
+    draw_text_now("Now", FONT_SMALL, 0xFFFFFF, 44, 80);
+    draw_text_now("New", FONT_SMALL, 0xFFFFFF, 560, 80);
+    draw_text_now(">", FONT_LARGE, 0xFFFFFF, 310, 134);
     Pose pose = {ANIM_STAND, 0, 1, 0, 0, MOOD_NORMAL};
     for (int i = 0; i < 2; i++) {
         const int *l = i ? new_look : saved_look;
         int x = i ? 450 : 190;
-        fill_ellipse(x, 214, 52, 6, 0x5C4054);
+        fill_ellipse(x, 214, 52, 6, darker(ui->backdrop, 0.4f));
         character_set_look(l[0], l[1]);
         character_draw_scaled(x, 216, &pose, CHARACTER_NORMAL, 4);
     }
@@ -816,46 +844,311 @@ static void draw_look(void)
     for (int part = 0; part < 2; part++) {
         int y = 240 + part * 104;
         bool on = part == look_part;
-        panel(18, y, 604, 96, on);
-        draw_text_now(part ? "Cap" : "Handheld", FONT_SMALL, on ? GOLD_LIGHT : CREAM, 34, y + 8);
-        Text *t = text_render(LOOK_LIST[on ? look_cur[part] : new_look[part]].name, FONT_SMALL, CREAM);
+        computer_group(18, y, 604, 98, on);
+        draw_text_now(part ? "Cap" : "Handheld", FONT_SMALL, on ? ui->title : ui->text, 34, y + 8);
+        Text *t = text_render(LOOK_LIST[on ? look_cur[part] : new_look[part]].name, FONT_SMALL, ui->text);
         draw_text(t, 606 - text_w(t), y + 8);
         text_free(t);
         for (int i = 0; i < LOOK_COLOURS; i++) {
             int x = 42 + i % SWATCH_COLS * 48, sy = y + 30 + i / SWATCH_COLS * 32;
-            /* gold: the colour you've chosen. White: where the cursor is. */
-            if (i == new_look[part]) fill_round_rect(x - 4, sy - 4, 36, 34, 8, GOLD);
-            if (on && i == look_cur[part]) fill_round_rect(x - 2, sy - 2, 32, 30, 7, CREAM);
+            /* the outer ring: the colour you've chosen. The inner: the cursor. */
+            if (i == new_look[part]) fill_round_rect(x - 4, sy - 4, 36, 34, 8, ui->chosen);
+            if (on && i == look_cur[part]) fill_round_rect(x - 2, sy - 2, 32, 30, 7, ui->cursor);
             fill_round_rect(x, sy, 28, 26, 6, OUTLINE);
             fill_round_rect(x + 2, sy + 2, 24, 22, 4, LOOK_LIST[i].rgb);
         }
     }
-    const char *hints[] = {"UP", "Pick", "A", "Select", "Y", "Save & exit", "B", "Cancel", NULL};
-    hint_bar(hints);
+    const char *hints[] = {"D-pad", "Pick", "A", "Select", "Y", "Save & exit", "B", "Cancel", NULL};
+    computer_hints(hints);
 }
 
-static void profile_update(const Input *in)
+/* ---- the computer's look ----------------------------------------------------- */
+
+static void load_computer(void)
+{
+    char v[16] = "";
+#ifdef __EMSCRIPTEN__
+    const char *s = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_computer')||''}catch(e){return ''}})()");
+    if (s) snprintf(v, sizeof v, "%s", s);
+#else
+    FILE *f = fopen(COMPUTER_FILE, "r");
+    if (f) {
+        if (!fgets(v, sizeof v, f)) v[0] = 0;
+        fclose(f);
+        v[strcspn(v, "\r\n")] = 0;
+    }
+#endif
+    for (int i = 0; i < COMPUTER_STYLES; i++)
+        if (!strcmp(v, COMPUTER_NAMES[i])) computer_style = (ComputerStyle)i;
+}
+
+static void save_computer(void)
+{
+#ifdef __EMSCRIPTEN__
+    char js[96];
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_computer','%s')}catch(e){}", COMPUTER_NAMES[computer_style]);
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(COMPUTER_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", COMPUTER_NAMES[computer_style]);
+    fclose(f);
+#endif
+}
+
+/* ---- the order of the consoles ---------------------------------------------- */
+
+#define ORDER_MAX 128
+#define ORDER_ROWS 6
+#define ORDER_ROW_H 52
+#define ORDER_Y 118
+#define ORDER_RESET -1 /* the button above the list */
+static int order_list[ORDER_MAX]; /* the consoles, as they'd be */
+static int order_at, order_top;   /* the row under the cursor (or ORDER_RESET), and the first one shown */
+static bool order_moving;         /* A picked it up: Up and Down carry it along */
+static float order_repeat;        /* until a held Up or Down goes again */
+
+static void load_order(void)
+{
+    static char v[4096];
+    v[0] = 0;
+#ifdef __EMSCRIPTEN__
+    const char *s = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_console_order')||''}catch(e){return ''}})()");
+    if (s) snprintf(v, sizeof v, "%s", s);
+#else
+    FILE *f = fopen(ORDER_FILE, "r");
+    if (f) {
+        if (!fgets(v, sizeof v, f)) v[0] = 0;
+        fclose(f);
+        v[strcspn(v, "\r\n")] = 0;
+    }
+#endif
+    if (v[0]) library_order(&lib, v);
+}
+
+static void save_order(const char *order)
+{
+#ifdef __EMSCRIPTEN__
+    static char js[8400];
+    size_t n = (size_t)snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_console_order','");
+    for (const char *c = order; *c && n < sizeof js - 32; c++) {
+        if (*c == '\'' || *c == '\\') js[n++] = '\\';
+        js[n++] = *c;
+    }
+    snprintf(js + n, sizeof js - n, "')}catch(e){}");
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(ORDER_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", order);
+    fclose(f);
+#endif
+}
+
+static void order_open(void)
+{
+    for (int i = 0; i < lib.count && i < ORDER_MAX; i++) order_list[i] = i;
+    order_at = order_top = 0;
+    order_moving = false;
+    profile = PROFILE_ORDER;
+}
+
+/* A picks a console up and puts it down. L1 and R1 go a screen at a time.
+ * The button above the list puts them back in alphabetical order, which is how
+ * the library sorts them. Y keeps the order, B leaves it as it was. */
+static bool order_after(int a, int b)
+{
+    const Console *x = &lib.consoles[order_list[a]], *y = &lib.consoles[order_list[b]];
+    return strcasecmp(x->name, y->name) > 0;
+}
+
+static bool order_alphabetical(int n)
+{
+    for (int i = 1; i < n; i++)
+        if (order_after(i - 1, i)) return false;
+    return true;
+}
+
+static void order_update(const Input *in, float dt)
+{
+    int n = lib.count < ORDER_MAX ? lib.count : ORDER_MAX;
+    if (in->pressed[BTN_Y] || in->pressed[BTN_B]) {
+        if (in->pressed[BTN_Y]) {
+            static char order[ORDER_MAX * 32];
+            size_t len = 0;
+            order[0] = 0;
+            for (int i = 0; i < n; i++)
+                len += (size_t)snprintf(order + len, sizeof order - len, "%s%s", i ? "/" : "", lib.consoles[order_list[i]].id);
+            if (order_alphabetical(n)) order[0] = 0; /* no order: a new console goes in its place in the alphabet */
+            library_order(&lib, order);
+            save_order(order);
+            rebuild_hub();
+        }
+        sound_play(in->pressed[BTN_Y] ? SND_PICK : SND_TICK);
+        profile = PROFILE_MENU;
+        profile_row = ROW_ORDER;
+        return;
+    }
+    if (in->pressed[BTN_A] && order_at == ORDER_RESET) {
+        for (int i = 1; i < n; i++)
+            for (int k = i; k > 0 && order_after(k - 1, k); k--) {
+                int t = order_list[k];
+                order_list[k] = order_list[k - 1];
+                order_list[k - 1] = t;
+            }
+        order_top = 0;
+        sound_play(SND_OPEN);
+        return;
+    }
+    if (in->pressed[BTN_A]) {
+        order_moving = !order_moving;
+        sound_play(SND_OPEN);
+        return;
+    }
+    int by = in->pressed[BTN_DOWN] - in->pressed[BTN_UP];
+    if (by) order_repeat = 0.35f;
+    else if (in->held[BTN_DOWN] != in->held[BTN_UP] && (order_repeat -= dt) <= 0) {
+        by = in->held[BTN_DOWN] ? 1 : -1;
+        order_repeat = 0.07f;
+    }
+    if (in->pressed[BTN_R1]) by = ORDER_ROWS;
+    if (in->pressed[BTN_L1]) by = -ORDER_ROWS;
+    int to = order_at + by;
+    int first = order_moving ? 0 : ORDER_RESET;
+    to = to < first ? first : to >= n ? n - 1 : to;
+    if (to == order_at) return;
+    int step = to > order_at ? 1 : -1;
+    for (; order_at != to; order_at += step) {
+        if (!order_moving) continue;
+        int t = order_list[order_at];
+        order_list[order_at] = order_list[order_at + step];
+        order_list[order_at + step] = t;
+    }
+    if (order_at < order_top) order_top = order_at < 0 ? 0 : order_at;
+    if (order_at >= order_top + ORDER_ROWS) order_top = order_at - ORDER_ROWS + 1;
+    sound_play(SND_TICK);
+}
+
+static void draw_order(void)
+{
+    int n = lib.count < ORDER_MAX ? lib.count : ORDER_MAX;
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_SETUP, "Console order");
+    computer_window(8, 50, SCREEN_W - 24, 392, NULL);
+    bool reset = order_at == ORDER_RESET;
+    computer_row(26, 68, 556, 38, reset);
+    draw_text_now("Reset to alphabetical", FONT_SMALL, reset ? ui->picked : ui->text, 40, 78);
+    Text *state = text_render(order_alphabetical(n) ? "In A to Z order" : "Your own order", FONT_SMALL, reset ? ui->picked : ui->value);
+    draw_text(state, 568 - text_w(state), 78);
+    text_free(state);
+    for (int i = order_top; i < n && i < order_top + ORDER_ROWS; i++) {
+        const Console *c = &lib.consoles[order_list[i]];
+        bool sel = i == order_at, up = sel && order_moving;
+        int y = ORDER_Y + (i - order_top) * ORDER_ROW_H, x = 26 + (up ? 16 : 0); /* the one you carry sticks out */
+        computer_row(x, y, 572 + (up ? 0 : -16) - (x - 26), 48, sel);
+        Color words = sel ? ui->picked : ui->text;
+        char num[8];
+        snprintf(num, sizeof num, "%d", i + 1);
+        draw_text_now(num, FONT_SMALL, words, x + 14, y + 16);
+        int h = console_icon_h(c->id);
+        float k = h <= 48 ? 1 : console_icon_drawn(c->id) ? 0.5f : 48.0f / h;
+        console_icon_draw(c->id, x + 76, (y + 24 + (int)(h * k) / 2) & ~1, k);
+        draw_text_now(c->name, FONT_SMALL, words, x + 116, y + 16);
+    }
+    if (n > ORDER_ROWS) { /* how far down the list you are */
+        int h = ORDER_ROWS * ORDER_ROW_H - 4, bar = h * ORDER_ROWS / n;
+        draw_rect(602, ORDER_Y, 8, h, ui->track);
+        draw_rect(602, ORDER_Y + (h - bar) * order_top / (n - ORDER_ROWS), 8, bar, ui->thumb);
+    }
+    const char *hints[] = {"UP", order_moving ? "Move" : "Pick", "A", reset ? "Reset" : order_moving ? "Drop" : "Grab", "Y", "Save & exit", "B", "Cancel", NULL};
+    computer_hints(hints);
+}
+
+/* The first time FunyunOS opens: welcome, the menu style, whose room it is
+ * (unless there is a name already), then starting on boot. */
+static void ask_boot_first(void)
+{
+    profile = PROFILE_ASK;
+    profile_row = 0;
+    asked_first = true;
+    search_t = 1;
+}
+
+static void ask_name_first(void)
+{
+    if (desk_name()[0]) {
+        ask_boot_first();
+        return;
+    }
+    profile = PROFILE_CLOSED;
+    search_open_name(&search, "");
+    search.first = true;
+    searching = true;
+    search_t = 1;
+}
+
+static void profile_update(const Input *in, float dt)
 {
     if (profile == PROFILE_LOOK) {
         look_update(in);
         return;
     }
+    if (profile == PROFILE_ORDER) {
+        order_update(in, dt);
+        return;
+    }
+    if (profile == PROFILE_WELCOME) {
+        if (!in->pressed[BTN_A] && !in->pressed[BTN_START]) return;
+        sound_play(SND_OPEN);
+        profile = PROFILE_STYLE;
+        return;
+    }
+    if (profile == PROFILE_STYLE) { /* each one shows itself as you reach it */
+        int by = in->pressed[BTN_DOWN] ? 1 : in->pressed[BTN_UP] ? COMPUTER_STYLES - 1 : 0;
+        if (by) {
+            computer_style = (computer_style + by) % COMPUTER_STYLES;
+            sound_play(SND_TICK);
+        }
+        if (in->pressed[BTN_B]) {
+            sound_play(SND_TICK);
+            profile = PROFILE_WELCOME;
+        } else if (in->pressed[BTN_A]) {
+            sound_play(SND_OPEN);
+            save_computer();
+            ask_name_first();
+        }
+        return;
+    }
     if (profile == PROFILE_MENU) {
         if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) {
-            profile_row = (profile_row + (in->pressed[BTN_DOWN] ? 1 : 2)) % 3;
+            int by = in->pressed[BTN_DOWN] ? 1 : ROW_COUNT - 1;
+            profile_row = (profile_row + by) % ROW_COUNT;
+            if (profile_row == ROW_ORDER && lib.count < 2) profile_row = (profile_row + by) % ROW_COUNT;
             sound_play(SND_TICK);
         }
         if (in->pressed[BTN_B]) profile = PROFILE_CLOSED;
+        if (profile_row == ROW_STYLE && (in->pressed[BTN_A] || in->pressed[BTN_LEFT] || in->pressed[BTN_RIGHT])) {
+            computer_style = (computer_style + (in->pressed[BTN_LEFT] ? COMPUTER_STYLES - 1 : 1)) % COMPUTER_STYLES;
+            save_computer();
+            sound_play(SND_OPEN);
+            return;
+        }
         if (!in->pressed[BTN_A]) return;
         sound_play(SND_OPEN);
-        if (profile_row == 1) {
+        if (profile_row == ROW_ORDER) {
+            order_open();
+            return;
+        }
+        if (profile_row == ROW_LOOK) {
             profile = PROFILE_LOOK;
             memcpy(new_look, saved_look, sizeof new_look);
             memcpy(look_cur, saved_look, sizeof look_cur);
             look_part = 0;
             return;
         }
-        if (profile_row == 2) {
+        if (profile_row == ROW_BOOT) {
             profile = PROFILE_ASK;
             profile_row = 0;
             boot_failed = false;
@@ -874,7 +1167,7 @@ static void profile_update(const Input *in)
     if (!a && !b) return;
     if (b && !asked_first) {
         profile = PROFILE_MENU;
-        profile_row = 2;
+        profile_row = ROW_BOOT;
         return;
     }
     bool yes = a && profile_row == 0;
@@ -882,7 +1175,7 @@ static void profile_update(const Input *in)
     boot_failed = !set_boot(yes);
     if (boot_failed && yes) { sound_play(SND_BONK); set_boot(false); }
     boot_on = read_boot() == 1;
-    profile_row = 2;
+    profile_row = ROW_BOOT;
     if (asked_first && !boot_failed) {
         profile = PROFILE_CLOSED;
         timer_start = clock_now; /* answering doesn't count against you */
@@ -892,13 +1185,54 @@ static void profile_update(const Input *in)
     asked_first = false;
 }
 
-/* Drawn like the search screen: header, rows, button bar. */
-static void profile_row_draw(const char *label, int y, bool sel)
+/* A row with a setting's name and, at the right, what it is now. */
+static void profile_row_draw(const char *label, const char *value, int y, bool sel)
 {
-    panel(SCREEN_ROW_X, y, SCREEN_W - 2 * SCREEN_ROW_X, 32, sel);
-    Text *t = text_render(label, FONT_SMALL, sel ? GOLD_LIGHT : CREAM);
-    draw_text(t, SCREEN_TEXT_X + 4, y + 16 - text_h(t) / 2 + 2);
+    const ComputerColors *ui = computer_colors();
+    computer_row(48, y, SCREEN_W - 96, 34, sel);
+    draw_text_now(label, FONT_SMALL, sel ? ui->picked : ui->text, 64, y + 8);
+    if (!value) return;
+    Text *t = text_render(value, FONT_SMALL, sel ? ui->picked : ui->value);
+    draw_text(t, SCREEN_W - 64 - text_w(t), y + 8);
     text_free(t);
+}
+
+static void draw_welcome(void)
+{
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_WELCOME, "Welcome to FunyunOS");
+    computer_window(28, 66, SCREEN_W - 56, 360, NULL);
+    computer_group(56, 88, SCREEN_W - 112, 168, false);
+    draw_rect(62, 94, SCREEN_W - 124, 156, ui->backdrop);
+    Pose pose = {ANIM_WAVE, (int)(platform_time() * 4) % 2, 1, 0, 0, MOOD_HAPPY};
+    fill_ellipse(SCREEN_W / 2, 240, 52, 6, darker(ui->backdrop, 0.4f));
+    character_draw_scaled(SCREEN_W / 2, 242, &pose, CHARACTER_NORMAL, 4);
+    static const char *const lines[] = {"FunyunOS turns your game library into", "a platformer: run and jump around your", "childhood desk to pick your next game!"};
+    for (int i = 0; i < 3; i++) {
+        Text *l = text_render(lines[i], FONT_SMALL, ui->text);
+        draw_text(l, SCREEN_W / 2 - text_w(l) / 2, 274 + i * 26);
+        text_free(l);
+    }
+    computer_row(200, 366, 240, 38, true);
+    Text *go = text_render("Get started", FONT_SMALL, ui->picked);
+    draw_text(go, SCREEN_W / 2 - text_w(go) / 2, 376);
+    text_free(go);
+    const char *hints[] = {"A", "Get started", NULL};
+    computer_hints(hints);
+}
+
+static void draw_style(void)
+{
+    static const char *const about[COMPUTER_STYLES] = {"Matches the game", "Blue, like an old PC", "Grey windows"};
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_SETUP, "Choose your menu style");
+    computer_window(28, 66, SCREEN_W - 56, 242, NULL);
+    draw_text_now("Setup and search will look like this.", FONT_SMALL, ui->text, 56, 96);
+    for (int i = 0; i < COMPUTER_STYLES; i++) profile_row_draw(COMPUTER_NAMES[i], about[i], 140 + i * 44, i == (int)computer_style);
+    computer_info(28, 330, SCREEN_W - 56, 74, NULL);
+    draw_text_now("You can change it any time in Setup.", FONT_SMALL, ui->info, 56, 358);
+    const char *hints[] = {"UP", "Pick", "A", "Choose", "B", "Back", NULL};
+    computer_hints(hints);
 }
 
 static void draw_profile(void)
@@ -907,36 +1241,69 @@ static void draw_profile(void)
         draw_look();
         return;
     }
-    screen_header(true);
-    draw_text_now(profile == PROFILE_ASK ? "Start on boot" : "Profile", FONT_MEDIUM, CREAM, SCREEN_TEXT_X, 16);
-    if (profile == PROFILE_ASK) {
-        static const char *const lines[] = {
-            "Would you like the option to start FunyunOS when",
-            "you turn on, and return to it after games?",
-            "This won't change any of your settings, and you",
-            "can change this any time in your FunyunOS Profile.",
-        };
-        for (int i = 0; i < 4; i++) draw_text_now(lines[i], FONT_SMALL, CREAM, 28, 72 + i * 24);
-        profile_row_draw("Yes", 188, profile_row == 0);
-        profile_row_draw("No", 226, profile_row == 1);
-        const char *first[] = {"UP", "Pick", "A", "Choose", "B", "No", NULL};
-        const char *later[] = {"UP", "Pick", "A", "Choose", "B", "Back", NULL};
-        hint_bar(asked_first ? first : later);
+    if (profile == PROFILE_ORDER) {
+        draw_order();
         return;
     }
-    profile_row_draw("Your name", 64, profile_row == 0);
-    profile_row_draw("Customize your MM", 102, profile_row == 1);
-    profile_row_draw(boot_on ? "Start on boot: On" : "Start on boot: Off", 140, profile_row == 2);
-    if (boot_failed) draw_text_now("That didn't work on this device.", FONT_SMALL, ORANGE, 28, 186);
-    const char *menu[] = {"UP", "Pick", "A", "Choose", "B", "Close", NULL};
-    hint_bar(menu);
+    if (profile == PROFILE_WELCOME || profile == PROFILE_STYLE) {
+        if (profile == PROFILE_WELCOME) draw_welcome();
+        else draw_style();
+        return;
+    }
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_SETUP, profile == PROFILE_ASK ? "Start on boot" : "Setup");
+    if (profile == PROFILE_ASK) {
+        static const char *const lines[] = {
+            "Would you like the option to start",
+            "FunyunOS when you turn on, and return",
+            "to it after games?",
+            "This won't change any of your settings,",
+            "and you can change this any time in",
+            "FunyunOS, under Setup.",
+        };
+        computer_window(28, 66, SCREEN_W - 56, 320, NULL);
+        for (int i = 0; i < 6; i++) draw_text_now(lines[i], FONT_SMALL, ui->text, 56, 92 + i * 24 + (i > 2 ? 12 : 0));
+        profile_row_draw("Yes", NULL, 272, profile_row == 0);
+        profile_row_draw("No", NULL, 316, profile_row == 1);
+        const char *first[] = {"UP", "Pick", "A", "Choose", "B", "No", NULL};
+        const char *later[] = {"UP", "Pick", "A", "Choose", "B", "Back", NULL};
+        computer_hints(asked_first ? first : later);
+        return;
+    }
+    char look[64], count[24];
+    snprintf(look, sizeof look, "%s / %s", LOOK_LIST[saved_look[0]].name, LOOK_LIST[saved_look[1]].name);
+    snprintf(count, sizeof count, "%d consoles", lib.count);
+    const struct { const char *label, *value, *help[2]; } rows[ROW_COUNT] = {
+        [ROW_NAME] = {"Your name", desk_name()[0] ? desk_name() : "Not set", {"The name on your backpack and", "on the computer's note."}},
+        [ROW_LOOK] = {"Customize your MM", look, {"Pick a colour for the handheld", "and one for its cap."}},
+        [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
+        [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
+        [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
+    };
+    computer_window(28, 66, SCREEN_W - 56, 242, NULL);
+    int y = 88;
+    for (int r = 0; r < ROW_COUNT; r++) {
+        if (r == ROW_ORDER && lib.count < 2) continue;
+        profile_row_draw(rows[r].label, rows[r].value, y, profile_row == r);
+        y += 40;
+    }
+    computer_info(28, 330, SCREEN_W - 56, 94, "Help");
+    if (boot_failed) {
+        draw_text_now("That didn't work on this device.", FONT_SMALL, ui->info, 56, 366);
+    } else {
+        for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 352 + i * 24);
+    }
+    const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE ? "Switch" : "Choose", "B", "Close", NULL};
+    computer_hints(menu);
 }
 
-/* The screen on top of the level: profile or search. */
+/* The screen on top of the level: setup or search. */
 static void draw_screen(void)
 {
+    text_outline(computer_style == COMPUTER_MODERN);
     if (profile != PROFILE_CLOSED) draw_profile();
     else search_draw(&search);
+    text_outline(true);
 }
 
 /* ---- one frame ------------------------------------------------------------ */
@@ -962,7 +1329,7 @@ static bool step(const Input *in, float dt)
 
     if (profile != PROFILE_CLOSED) {
         if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
-        profile_update(in);
+        profile_update(in, dt);
         return true;
     }
 
@@ -970,6 +1337,7 @@ static bool step(const Input *in, float dt)
         if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
         int c, g;
         SearchOutcome out = search_update(&search, in, &c, &g);
+        bool first = search.naming && search.first;
         if (out == SEARCH_CANCEL) {
             search_close(&search);
             searching = false;
@@ -983,13 +1351,14 @@ static bool step(const Input *in, float dt)
             go_to_game(c, g, true);
             wipe_shape = WIPE_LENS;
         }
+        if (first && !searching) ask_boot_first();
         return true;
     }
 
-    if (in->pressed[BTN_Y]) next_song();
+    if (in->pressed[BTN_Y]) change_song(1);
 
     /* L2/R2: straight to the previous or next console's world. */
-    if ((in->pressed[BTN_L2] || in->pressed[BTN_R2]) && !player_busy(&top()->player) && top()->exit_t < 0) {
+    if (lib.count > 1 && (in->pressed[BTN_L2] || in->pressed[BTN_R2]) && !player_busy(&top()->player) && top()->exit_t < 0) {
         int dir = in->pressed[BTN_R2] ? 1 : -1;
         int c = top()->console < 0 ? (dir > 0 ? -1 : 0) : top()->console;
         c = (c + dir + lib.count) % lib.count;
@@ -1021,8 +1390,8 @@ static bool step(const Input *in, float dt)
     case ACT_DOOR: {
         const Spot *s = &top()->spots[act.spot];
         if (!s->folder && s->console < 0) push_favorites(top()->console); /* a chest */
-        else if (top()->kind == LEVEL_HUB) push_world(s->console, NULL);
-        else push_world(top()->console, s->folder);
+        else if (top()->kind == LEVEL_HUB && !s->folder) push_world(s->console, NULL);
+        else push_world(top()->kind == LEVEL_HUB ? 0 : top()->console, s->folder);
         break;
     }
     case ACT_SEARCH:
@@ -1048,6 +1417,9 @@ static bool step(const Input *in, float dt)
         break;
     case ACT_RANDOM:
         random_game();
+        break;
+    case ACT_PLAYER:
+        player_button(act.spot);
         break;
     case ACT_NONE:
         break;
@@ -1127,6 +1499,9 @@ EMSCRIPTEN_KEEPALIVE void funyun_test_hour(float hour)
 /* For tests: the battery the toy robot shows. */
 EMSCRIPTEN_KEEPALIVE void funyun_test_battery(int percent) { desk_test_battery(percent); }
 
+/* For tests: the Wi-Fi strength, 0 to 3 (-2 for the real one). */
+EMSCRIPTEN_KEEPALIVE void funyun_test_wifi(int level) { desk_test_wifi(level); }
+
 /* For tests: types a search query (the search screen must be open). */
 EMSCRIPTEN_KEEPALIVE void funyun_test_search(const char *q)
 {
@@ -1145,8 +1520,10 @@ int main(int argc, char **argv)
     }
     start_music();
     load_look();
+    load_computer();
     double load_start = platform_time();
     library_load(&lib, SDCARD);
+    load_order();
     printf("FunyunOS: read the card in %.2f s\n", platform_time() - load_start);
     fflush(stdout);
     srand((unsigned)time(NULL));
@@ -1157,10 +1534,8 @@ int main(int argc, char **argv)
         depth = 1;
         if (back) restore_state();
         load_last();
-        /* the first time: ask about starting on boot */
         if (read_boot() < 0) {
-            profile = PROFILE_ASK;
-            asked_first = true;
+            profile = PROFILE_WELCOME;
             search_t = 1;
         }
     }

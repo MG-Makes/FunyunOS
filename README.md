@@ -19,7 +19,7 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 
 ## What's in it
 
-- You start in the overworld, a desk with your recent games, your favorites and a cartridge for each console.
+- You start in My Room, a desk with your recent games, your favorites and a cartridge for each console.
 - Each console has its own world, with its games shown as SD cards with box art. Longer lists are split by letter, and USB plugs jump you between the sections.
 - Subfolders are folders you walk into.
 - Search drops you in front of the game you typed.
@@ -40,7 +40,7 @@ Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/r
 1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
 2. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
-The first time, FunyunOS asks if you want it to start when you turn the Miyoo on and to return to it after games. You can change your answer later: jump into the Profile button beside the search button and choose Start on boot.
+The first time, FunyunOS welcomes you and asks three things: which menu style you like, whose room it is (your name, which you can skip), and if you want it to start when you turn the Miyoo on and to return to it after games. You can change your answer later: jump into the Setup button beside the search button and choose Start on boot.
 
 If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a startup script and an entry under Tweaks > Advanced > Diagnostics that turns it off. It doesn't change any of Onion's files or settings. To return after a game, it temporarily takes the place of AdvanceMENU's launch script until you turn the Miyoo off. AdvanceMENU still opens from Apps.
 
@@ -105,15 +105,19 @@ The top right corner shows the battery and whether Wi-Fi is connected. The batte
 
 ## Changing your character's colours
 
-Jump into the Profile button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.
+Jump into the Setup button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.
 
 The colours are saved in `App/FunyunOS/colours.txt`.
 
+## Choosing how the computer looks
+
+Setup and search open on the desk's computer. In Setup, choose Menu style and press A to switch between MODERN (the same dark panels as the rest of the game), MSDOS (blue) and WIN95 (grey). It starts as MODERN. The choice is saved in `App/FunyunOS/computer.txt`.
+
 ## Putting your name on the desk
 
-In the overworld, jump into the Profile button, the one with a head on it on the monitor. Choose Your name, type it (up to 8 letters) and choose OK. Until you set a name, the button sparkles.
+In My Room, jump into the Setup button, the one with a gear on it on the monitor. Choose Your name, type it (up to 8 letters) and choose OK. Until you set a name, the button sparkles.
 
-Your name shows in two places in the overworld:
+Your name shows in two places in My Room:
 
 - on the backpack, in capital letters
 - on the note on the monitor, as "YOUR NAME'S CHORES GAMES", with "CHORES" crossed out

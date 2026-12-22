@@ -41,6 +41,8 @@ void console_icon_draw(const char *console_id, int cx, int bottom, float scale);
 /* Height of that drawing at scale 1. */
 int console_icon_w(const char *console_id);
 int console_icon_h(const char *console_id);
+bool console_icon_drawn(const char *console_id);   /* has its own picture: always drawn whole */
+bool console_icon_upright(const char *console_id); /* taller than wide: not turned on a cartridge */
 
 /* What the face on the screen shows. */
 enum { MOOD_NORMAL, MOOD_HAPPY, MOOD_SPEED, MOOD_LOVE };

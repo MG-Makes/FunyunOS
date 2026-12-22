@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "design", "character"))
 
 GROUND = 404 // 2          # in half pixels
 W, H = 320, 240
-OUT = (74, 48, 72)         # the one dark outline (desk_layout.OUT)
+OUT = (30, 22, 32)          # the one dark outline, the same as OUTLINE in src/style.h
 
 # ---- pixel font from src/font.c ----
 GLYPHS = {}
@@ -349,16 +349,30 @@ def search_button(d, cx, cy, t, led=True):
 TWINKLE_I = 0
 
 
+GEAR = ("....###....",
+        ".##.###.##.",
+        ".#########.",
+        "..#######..",
+        "####...####",
+        "####...####",
+        "####...####",
+        "..#######..",
+        ".#########.",
+        ".##.###.##.",
+        "....###....")
+
+
 def name_button(d, cx, cy):
-    """Your name: the same button with a head and shoulders."""
+    """Setup: the same button with a gear."""
     d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(248, 238, 206))
     d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(252, 232, 172))
     d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=(200, 192, 170), outline=OUT)
     d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=(255, 226, 120), outline=OUT)
-    d.rectangle([cx - 1, cy - 5, cx + 1, cy - 2], fill=OUT)     # head
-    d.rectangle([cx - 2, cy - 4, cx + 2, cy - 3], fill=OUT)
-    d.rectangle([cx - 2, cy, cx + 2, cy], fill=OUT)             # shoulders
-    d.rectangle([cx - 3, cy + 1, cx + 3, cy + 3], fill=OUT)
+    for j, row in enumerate(GEAR):
+        for i, c in enumerate(row):
+            if c == "#": d.point((cx - 5 + i, cy - 5 + j), fill=OUT)
+
+
 # sparkles around the button: (dx, dy, first frame); each lives 6 frames: small, big, big, small
 SPARKS = [(-15, -12, 0), (14, -14, 5), (17, 9, 10), (-13, 13, 14)]
 

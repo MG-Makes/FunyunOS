@@ -14,6 +14,8 @@
 #include <string.h>
 
 #include "font.h"
+#include "music.h"
+#include "scenery.h"
 #include "style.h"
 #include "tuning.h"
 
@@ -26,7 +28,7 @@ const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
 Color desk_stand_color(int x)
 {
     /* the truck's deck, the cube, the jar's lid, the top book, the robot's head */
-    static const Color top[DESK_STANDS] = {0xC48C60, 0xDCA86A, 0xC4C4D2, 0x8B414B, 0x96C4D6};
+    static const Color top[DESK_STANDS] = {0xC48C60, 0xDCA86A, 0xC4C4D2, 0xB2423A, 0x96C4D6};
     for (int i = 0; i < DESK_STANDS; i++)
         if (x == DESK_STAND_X[i]) return top[i];
     return 0xF6BE7C; /* the desk */
@@ -36,7 +38,7 @@ Color desk_stand_color(int x)
  * In half-size pixels, like the art scripts: double them for the screen. */
 #define MAX_CARTS 128
 #define PER_HOLDER 6
-#define FIRST_CART 950
+#define FIRST_CART 1086
 #define CART_GAP 28   /* between cartridges, with a divider in the middle */
 #define HOLDER_GAP 24 /* between holders */
 #define SHELF_Y 194   /* the top of the holder's floor board */
@@ -64,23 +66,49 @@ static int icon_side(int w) { return w - 8 < 16 ? w - 8 : 16; }
  * much of the cartridge's height it takes, lying on its side. */
 static float icon_scale(const char *id, int w)
 {
+    if (console_icon_drawn(id)) return 1;
     int h = console_icon_h(id);
     float scale = h > 0 ? (float)(icon_side(w) * 2) / h : 0.8f;
     return scale > 1 ? 1 : scale;
 }
-static int icon_length(const char *id, int w) { return ((int)(console_icon_w(id) * icon_scale(id, w)) + 1) / 2; }
+static int icon_length(const char *id, int w) { return console_icon_upright(id) ? console_icon_h(id) / 2 : ((int)(console_icon_w(id) * icon_scale(id, w)) + 1) / 2; }
 
 /* The narrowest cartridge, 3 times as tall as wide, that fits its texture,
  * icon and name. */
 static int min_width(const char *id, const char *name)
 {
     int w = 12;
+    int across = console_icon_drawn(id) ? (console_icon_upright(id) ? console_icon_w(id) : console_icon_h(id)) / 2 + 4 : 0;
+    if (w < across) w = across;
     while (w < 80 && w * 3 < 10 + 8 + 6 + icon_length(id, w) + 6 + font_width(name) + 6) w++;
     return w;
 }
 
+/* "My GB Games": the note when there's one console. Its paper and the block
+ * behind it are as wide as the name needs. */
+#define ONE_PAPER 88 /* the paper's usual width, as on "My Consoles" */
+static char one_text[96];
+static int one_w = ONE_PAPER;
+
+static void fit_one_note(const Library *lib)
+{
+    one_w = ONE_PAPER;
+    one_text[0] = 0;
+    if (lib->count != 1) return;
+    char label[64];
+    snprintf(label, sizeof label, "%s", lib->consoles[0].label);
+    /* a label you made very long yourself is cut */
+    for (size_t n = strlen(label); font_width(label) > 130 && n > 1; n--) snprintf(label + n - 2, 3, "..");
+    snprintf(one_text, sizeof one_text, "My %s Games", label);
+    int need = 11 + font_width(one_text) + 6;
+    if (need > one_w) one_w = need;
+}
+
+int desk_note_extra(void) { return (one_w - ONE_PAPER) * 2; }
+
 int desk_layout(const Library *lib)
 {
+    fit_one_note(lib);
     cart_count = lib->count < MAX_CARTS ? lib->count : MAX_CARTS;
     holder_count = 0;
     int x = FIRST_CART, end = FIRST_CART;
@@ -208,9 +236,10 @@ static void draw_cart(const Level *lv, int i, Cart at)
     int mx = (x0 * 2 + w - cam) & ~1, my = (icon_y0 + icon_y1) & ~1;
     int h = console_icon_h(con->id);
     float scale = icon_scale(con->id, w);
-    draw_turn_begin(mx, my);
+    bool turn = !console_icon_upright(con->id);
+    if (turn) draw_turn_begin(mx, my);
     console_icon_draw(con->id, mx, my + (int)(h * scale) / 2, scale);
-    draw_turn_end();
+    if (turn) draw_turn_end();
 
     bool pale = ((look.col >> 16) & 0xFF) + ((look.col >> 8) & 0xFF) + (look.col & 0xFF) > 420;
     write_up(x0 + w / 2 - 3, bot - 6, con->label, pale ? 0x281E32 : 0xFFFAE8);
@@ -262,13 +291,13 @@ static char owner[16]; /* from name.txt, see load_name */
 
 /* Your name on the backpack: just the letters, in the star patch's off-white,
  * centred on the blank panel. */
-static void draw_name_tag(int cx, int cy)
+static void draw_name_tag(const char *name, int cx, int cy)
 {
     /* capitals, drawn straight from the font bitmaps with each pixel doubled
      * sideways (double weight), no outline; each font pixel is 2x2 */
     char up[16];
-    size_t n = strlen(owner);
-    for (size_t i = 0; i <= n; i++) up[i] = (char)toupper((unsigned char)owner[i]);
+    snprintf(up, sizeof up, "%s", name);
+    for (char *c = up; *c; c++) *c = (char)toupper((unsigned char)*c);
     /* twice as tall as wide-dot letters; 1.5 wide while the name is short */
     const int S = strlen(up) <= NAME_TYPED_MAX ? 3 : 2, H = 4;
     int w = 0;
@@ -284,20 +313,22 @@ static void draw_name_tag(int cx, int cy)
     }
 }
 
+/* The alarm clock's hands, at the real time. Without a clock to trust
+ * (the plain Mini) it stays at ten past ten. */
 /* The props (from P_BAG) are in the order a longer hub adds them. */
 enum {
-    P_SKY, P_NEAR, P_WINDOW1, P_POSTER, P_WINDOW2,
-    P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PILE, P_NOTE, P_FAVES, P_RECENTS,
-    P_SEARCH,
-    P_BAG, P_HOMEWORK, P_MITT, P_CASSETTE, P_DINO, P_CARS, P_COMICS, P_GLOBE, P_LAMP, P_BOOKS, P_CLOCK,
+    P_SKY, P_NEAR, P_SKY_NIGHT, P_NEAR_NIGHT, P_PLANE, P_KITE, P_WINDOW1, P_POSTER, P_WINDOW2,
+    P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PLAYER, P_PILE, P_NOTE, P_FAVES, P_RECENTS,
+    P_SEARCH, P_CAT, P_PHONE,
+    P_BAG, P_HOMEWORK, P_MITT, P_COMICS, P_DINO, P_CARS, P_GLOBE, P_LAMP,
     P_COUNT
 };
 
 static const char *const FILES[P_COUNT] = {
-    "sky", "near", "window_plant", "poster_space", "window",
-    "crt", "can", "chest", "chest_open", "pile", "consoles", "faves", "recents",
-    "search",
-    "bag", "homework", "mitt", "cassette", "dino", "cars", "comics", "globe", "lamp", "books", "clock",
+    "sky", "near", "sky_night", "near_night", "plane", "kite", "window_plant", "poster_space", "window",
+    "crt", "can", "chest", "chest_open", "player", "pile", "consoles", "faves", "recents",
+    "search", "cat", "phone",
+    "bag", "homework", "mitt", "comics", "dino", "cars", "globe", "lamp",
 };
 static Image *pic[P_COUNT];
 
@@ -338,17 +369,21 @@ static void load_name(void)
     fclose(f);
 }
 
+static void load_picture(int i)
+{
+    char path[64];
+    snprintf(path, sizeof path, "desk/%s.png", FILES[i]);
+    pic[i] = image_load(path);
+}
+
 static void load(void)
 {
     static bool tried = false;
     if (tried) return;
     tried = true;
     load_name();
-    for (int i = 0; i < P_COUNT; i++) {
-        char path[64];
-        snprintf(path, sizeof path, "desk/%s.png", FILES[i]);
-        pic[i] = image_load(path);
-    }
+    for (int i = 0; i < P_COUNT; i++)
+        if (i > P_NEAR_NIGHT) load_picture(i); /* the view outside: load_view */
 }
 
 const char *desk_name(void) { load(); return owner; }
@@ -397,60 +432,205 @@ static int layer_span(const Level *lv, float speed)
     return SCREEN_W + (lv->width > SCREEN_W ? (int)((lv->width - SCREEN_W) * speed) : 0);
 }
 
+/* It's night outside from 8 in the evening until 6 in the morning, when the
+ * clock can be trusted. */
+static bool night(void)
+{
+    float h = scenery_hour();
+    return h >= 20 || (h >= 0 && h < 6);
+}
+
+/* The view is two big pictures: only the ones for now are kept in memory. */
+static void load_view(bool dark)
+{
+    static int have = -1;
+    if (have == dark) return;
+    have = dark;
+    for (int i = P_SKY; i <= P_NEAR_NIGHT; i++) {
+        image_free(pic[i]);
+        pic[i] = NULL;
+    }
+    load_picture(dark ? P_SKY_NIGHT : P_SKY);
+    load_picture(dark ? P_NEAR_NIGHT : P_NEAR);
+}
+
+/* A step of a line in the sky: one 2x2 dot. */
+static void sky_dot(float x, float y, Color c)
+{
+    draw_rect((int)x & ~1, (int)y & ~1, 2, 2, c);
+}
+
+static void bow(float x, float y, Color c)
+{
+    for (int k = 1; k <= 4; k++) {
+        int h = k < 2 ? 2 : k < 4 ? 6 : 10;
+        draw_rect(((int)x & ~1) - k * 2, ((int)y & ~1) - h / 2 + 1, 2, h, c);
+        draw_rect(((int)x & ~1) + k * 2, ((int)y & ~1) - h / 2 + 1, 2, h, c);
+    }
+}
+
+/* The kite drifts a little on the wind. Its string sags to someone out of
+ * sight, and its tail ripples. (x, y): the middle of the kite at rest. */
+static void draw_kite(float x, float y)
+{
+    if (!pic[P_KITE]) return;
+    float t = (float)platform_time(), ex = x - 108, ey = y + 228;
+    float kx = x + 9 * sinf(t * 0.55f) + 3 * sinf(t * 1.3f), ky = y + 6 * sinf(t * 0.8f + 1);
+    for (int i = 0; i <= 120; i++) {
+        float u = i / 120.0f;
+        sky_dot(kx + (ex - kx) * u, ky + (ey - ky) * u + sinf(3.14159f * u) * 28, 0xF6FCFF);
+    }
+    float bx[4], by[4];
+    for (int i = 0; i <= 44; i++) {
+        float u = i / 44.0f, wave = sinf(u * 7.5f - t * 2.2f) * 12 * u;
+        float px = kx + 22 * u + wave, py = ky + 38 + 78 * u;
+        sky_dot(px, py, 0xF6FCFF);
+        if (i && i % 11 == 0) { bx[i / 11 - 1] = px; by[i / 11 - 1] = py; }
+    }
+    for (int k = 0; k < 4; k++) bow(bx[k], by[k], k % 2 ? 0xA08DD2 : 0x7FC5AA);
+    draw_image(pic[P_KITE], ((int)kx & ~1) - 24, ((int)ky & ~1) - 28);
+}
+
+/* The plane crosses the whole view in 50 seconds, then is gone for 20. At
+ * night only its lights show. */
+static void draw_plane(bool dark)
+{
+    if (!pic[P_PLANE]) return;
+    int w = image_w(pic[P_PLANE]);
+    float u = fmodf((float)platform_time() + 12, 70) / 50;
+    if (u > 1) return;
+    int x = (int)((SCREEN_W + w) * u) - w, y = 78 - (int)(20 * u);
+    x &= ~1;
+    y &= ~1;
+    if (!dark) {
+        draw_image(pic[P_PLANE], x, y);
+        return;
+    }
+    draw_rect(x + w - 6, y + 16, 2, 2, 0xFFF6DC);
+    draw_rect(x + w - 34, y + 16, 2, 2, 0xC8D2F0);
+    if (fmodf((float)platform_time(), 1.2f) < 0.25f) draw_rect(x + w - 22, y + 18, 4, 4, 0xFF5A50);
+}
+
+/* One of several pictures side by side in a file. */
+static void put_frame(int i, int frame, int frames, int x, int y)
+{
+    if (!pic[i]) return;
+    int w = image_w(pic[i]) / frames;
+    draw_clip_rect(x, y, w, image_h(pic[i]));
+    draw_image(pic[i], x - frame * w, y);
+    draw_clip_off();
+}
+
+static void draw_hand(int cx, int cy, float turn, int len, int thick, Color c)
+{
+    for (int i = 0; i <= len; i += 1) {
+        int x = cx + (int)lroundf(sinf(turn * 6.28318f) * i), y = cy - (int)lroundf(cosf(turn * 6.28318f) * i);
+        draw_rect((x & ~1) - (thick > 2 ? 2 : 0), (y & ~1) - (thick > 2 ? 2 : 0), thick, thick, c);
+    }
+}
+
+/* The cat clock on the wall: its tail and eyes swing, and the hands tell the time. */
+#define CAT_FRAMES 9
+static void draw_cat(int x, int y)
+{
+    if (x < -160 || x >= SCREEN_W) return;
+    float swing = sinf((float)platform_time() * 3.14159f); /* there and back in 2 s */
+    put_frame(P_CAT, (int)lroundf((swing + 1) / 2 * (CAT_FRAMES - 1)), CAT_FRAMES, x, y);
+    float h = scenery_hour();
+    if (h < 0) h = 10 + 10 / 60.0f;
+    int cx = x + 80, cy = y + 126;
+    draw_hand(cx, cy, h / 12, 14, 4, 0xAF7443);
+    draw_hand(cx, cy, h - floorf(h), 22, 2, 0xAF7443);
+    fill_ellipse(cx, cy, 4, 4, 0x87B2AF);
+}
+
 #define WALL 0xFFEED0
 #define GLASS_X 26 /* the glass inside a window picture */
 #define GLASS_Y 48
 #define GLASS_W 272
 #define GLASS_H 256
 
+void desk_name_preview(const char *name, int x, int y, int w, int h, Color edge)
+{
+    load();
+    draw_rect(x - 4, y - 4, w + 8, h + 8, edge);
+    draw_rect(x, y, w, h, WALL);
+    if (!pic[P_BAG]) return;
+    draw_clip_rect(x, y, w, h);
+    int bx = (x + w / 2 - 142) & ~1, by = (y + h - 186) & ~1; /* the name near the bottom */
+    draw_image(pic[P_BAG], bx, by);
+    if (name[0]) draw_name_tag(name, bx + 142, by + 154);
+    draw_clip_off();
+}
+
+/* The view scrolls slower on a very long desk, so its picture never runs out. */
+static float view_speed(const Level *lv, int i, float speed)
+{
+    float room = (float)(image_w(pic[i]) - SCREEN_W), travel = (float)(lv->width - SCREEN_W);
+    return travel * speed > room ? room / travel : speed;
+}
+
 bool desk_background(const Level *lv)
 {
     load();
-    if (!pic[P_SKY] || !pic[P_NEAR] || !pic[P_WINDOW1] || !pic[P_WINDOW2]) return false;
+    bool dark = night();
+    load_view(dark);
+    int sky = dark ? P_SKY_NIGHT : P_SKY, near = dark ? P_NEAR_NIGHT : P_NEAR;
+    if (!pic[sky] || !pic[near] || !pic[P_WINDOW1] || !pic[P_WINDOW2]) return false;
     float c = lv->player.camera;
-    put(P_SKY, -(int)(c * 0.01f), 0);
-    put(P_NEAR, -(int)(c * 0.03f), 0);
+    int sky_x = -(int)(c * view_speed(lv, sky, 0.01f));
+    put(sky, sky_x, 0);
+    draw_plane(dark);
+    if (!dark) draw_kite(sky_x + 300, 108); /* nobody flies one in the dark */
+    put(near, -(int)(c * view_speed(lv, near, 0.03f)), 0);
 
     /* the wall: one window at the start of the hub and one at the end */
     float speed = layer_speed(lv, 1100, 0.06f, 0.12f);
     int off = -(int)(c * speed) & ~1;
-    int ww = image_w(pic[P_WINDOW1]);
-    int x1 = 214, x2 = layer_span(lv, speed) - ww - 30;
+    int ww = 328;
+    int x1 = 290, x2 = layer_span(lv, speed) - ww - 30;
     if (x2 < x1 + ww + 200) x2 = x1 + ww + 200;
-    int g1 = off + x1 + GLASS_X, g2 = off + x2 + GLASS_X;
+    /* a long desk gets more in between, evenly spaced */
+    int gaps = (x2 - x1) / 800;
+    if (gaps < 1) gaps = 1;
     /* plain wall everywhere except behind the glass */
     draw_rect(0, 0, SCREEN_W, GLASS_Y, WALL);
-    draw_rect(0, GLASS_Y, g1, GLASS_H, WALL);
-    draw_rect(g1 + GLASS_W, GLASS_Y, g2 - g1 - GLASS_W, GLASS_H, WALL);
-    draw_rect(g2 + GLASS_W, GLASS_Y, SCREEN_W, GLASS_H, WALL);
     draw_rect(0, GLASS_Y + GLASS_H, SCREEN_W, SCREEN_H - GLASS_Y - GLASS_H, WALL);
-    put(P_WINDOW1, off + x1, 34);
-    put(P_WINDOW2, off + x2, 34);
-    if (pic[P_POSTER]) put(P_POSTER, off + (x1 + ww + x2 - image_w(pic[P_POSTER])) / 2, 88);
+    int wall = 0; /* the wall is drawn up to here */
+    for (int k = 0; k <= gaps; k++) {
+        int g = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2) + GLASS_X;
+        if (g > SCREEN_W + 100) break;
+        if (g > wall) draw_rect(wall, GLASS_Y, g - wall, GLASS_H, WALL);
+        if (g + GLASS_W > wall) wall = g + GLASS_W;
+    }
+    if (wall < SCREEN_W) draw_rect(wall, GLASS_Y, SCREEN_W - wall, GLASS_H, WALL);
+    for (int k = 0; k <= gaps; k++) {
+        int wx = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2), next = off + x1 + (int)((long)(x2 - x1) * (k + 1) / gaps / 2 * 2);
+        put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16);
+        if (k < gaps && pic[P_POSTER]) put(P_POSTER, (wx + ww + next - image_w(pic[P_POSTER])) / 2 & ~1, 88);
+    }
 
-    /* The things further back on the desk. The first four are placed as in the
-     * signed-off picture; a longer hub adds more to their right. Anything that
-     * would stick out past the end of a short desk is left out. */
-    static const int placed[] = {140, 464, 356, 600};
-#define CASSETTE_CLEAR 760
-    int at = -(int)(c * 0.13f) & ~1, room = layer_span(lv, 0.13f) - 190, x = 0;
-    for (int i = P_BAG; i < P_COUNT; i++) {
+    draw_cat(off + 84, 24);
+
+    /* The things further back on the desk. The first three are always there; a
+     * longer hub adds more to their right. Anything that would stick out past
+     * the end of a short desk is left out. */
+    static const int placed[] = {200, 500, 400};
+    float drift = layer_speed(lv, 1130, 0.13f, 0.2f); /* a short desk still gets as far as the glove */
+    int at = -(int)(c * drift) & ~1, room = layer_span(lv, drift) - 190, x = 0;
+    for (int k = 0; k < 400; k++) {
+        /* a very long desk starts again after the lamp, without the backpack */
+        int n = P_COUNT - P_BAG, i = P_BAG + (k < n ? k : 1 + (k - n) % (n - 1));
         if (!pic[i]) continue;
-        int k = i - P_BAG;
-        if (k < 4) {
-            int left = placed[k];
-            if (left + image_w(pic[i]) > room) continue;
-            /* the cassette player moves clear of the mitt where the desk has room */
-            if (i == P_CASSETTE) left = room - image_w(pic[i]) < CASSETTE_CLEAR ? room - image_w(pic[i]) : CASSETTE_CLEAR;
-            put(i, at + left, GROUND_Y - image_h(pic[i]) + 2);
-            if (i == P_BAG && owner[0]) draw_name_tag(at + left + 142, GROUND_Y - image_h(pic[i]) + 2 + 154);
-            if (left + image_w(pic[i]) > x) x = left + image_w(pic[i]);
-            continue;
+        int left = k < 3 ? placed[k] : x + 20;
+        if (left + image_w(pic[i]) > room) {
+            if (k < 3) continue;
+            break;
         }
-        if (k == 4) x += 60;
-        if (x + image_w(pic[i]) > room) break;
-        put(i, at + x, GROUND_Y - image_h(pic[i]) + 2);
-        x += image_w(pic[i]) + 20;
+        int top = GROUND_Y - image_h(pic[i]) + 2;
+        put(i, at + left, top);
+        if (k == 0 && owner[0]) draw_name_tag(owner, at + left + 142, top + 154);
+        if (left + image_w(pic[i]) > x) x = left + image_w(pic[i]);
     }
     return true;
 }
@@ -473,7 +653,7 @@ void desk_top(const Level *lv, int x0, int x1)
 #define NOTE_Y 21
 #define PENCIL 0x464060
 #define NOTE_RED 0xE04640
-#define NOTE_EDGE 0x4A3048 /* the art's outline colour */
+#define NOTE_EDGE OUTLINE
 #define NOTE_H 57
 
 /* The sheet is turned 1.5 degrees: the writing stays straight and steps up with it. */
@@ -564,6 +744,41 @@ static void draw_note(const Sign *s)
     R(tx + 10, ty - 3, tx + 10, ty + 4, 0xD2C482);
 }
 
+static void wood_block(int x, int w, int h, Color c)
+{
+    int g = GROUND_Y / 2, y = g - h;
+    B(x, y, x + w, g, c);
+    R(x + 1, y + 1, x + w - 1, y + 1, lighter(c, 0.3f));
+    R(x + w - 3, y + 1, x + w - 1, g - 1, darker(c, 0.22f));
+    for (int gy = y + 6; gy < g - 2; gy += 9) R(x + 3, gy, x + w - 6, gy, darker(c, 0.12f));
+}
+
+/* The "My GB Games" note, taped to its two blocks like "My Consoles". */
+static void draw_one_note(void)
+{
+    int bx = DESK_NOTE_X / 2, x0 = bx + 6, y0 = GROUND_Y / 2 - 38, w = one_w;
+    if (bx * 2 - cam > SCREEN_W || (bx + w + 20) * 2 - cam < 0) return;
+    wood_block(bx, 44, 40, 0xD6A064);
+    wood_block(bx + 45, 58 + w - ONE_PAPER, 46, 0xBE8854);
+    for (int dx = 0; dx <= w; dx++) { /* the paper leans, like the CRT's note */
+        int x = x0 + dx, top = y0 - up(dx), bottom = top + 26;
+        R(x, top, x, bottom, dx == 0 || dx == w ? NOTE_EDGE : 0xFFFAE8);
+        if (dx == 0 || dx == w) continue;
+        R(x, top + 12, x, top + 12, 0xBED6EC);
+        if (dx == 6) R(x, top + 1, x, bottom - 1, 0xF4AAAA);
+        R(x, top, x, top, NOTE_EDGE);
+        R(x, bottom, x, bottom, NOTE_EDGE);
+    }
+    int lift = up(w / 2);
+    write(x0 + 11, y0 + 5 - lift, one_text, PENCIL);
+    int ex = write(x0 + 11, y0 + 14 - up(30), "No touching!", NOTE_RED);
+    for (int x = x0 + 11; x < ex - 1; x++) R(x, y0 + 23 - up(x - x0), x, y0 + 23 - up(x - x0), NOTE_RED);
+    int tx = x0 + w / 2, ty = y0 - lift;
+    R(tx - 9, ty - 5, tx + 9, ty + 2, 0xFAECAA);
+    R(tx - 9, ty - 5, tx - 9, ty + 2, 0xD2C482);
+    R(tx + 9, ty - 5, tx + 9, ty + 2, 0xD2C482);
+}
+
 /* Gold sparkles, one at a time: x and y from the middle, and when. */
 static const int BUTTON_SPARKS[4][3] = {{-15, -12, 0}, {14, -14, 5}, {17, 9, 10}, {-13, 13, 14}};
 static const int CHEST_SPARKS[4][3] = {{-45, -21, 2}, {36, -33, 7}, {50, 9, 12}, {-18, -39, 17}};
@@ -585,14 +800,80 @@ static void twinkle(int cx, int cy, const int sparks[4][3])
 
 /* The chest, standing on the desk with its middle at x, with its note. All
  * the pictures end at the ground, so the top follows from their height. */
-#define CHEST_HALF_W 88
 static void put_chest(int x, bool open)
 {
     const Image *im = pic[open ? P_CHEST_OPEN : P_CHEST];
     if (im) draw_image(im, x - image_w(im) / 2 - cam, GROUND_Y + 2 - image_h(im));
-    /* a note between the iron corners, over the left edge of the lock. The
-     * picture starts 10 px above the paper (the tape), see export_game.py. */
-    put(P_FAVES, x - CHEST_HALF_W + 6 - cam, 326);
+}
+
+/* ---- the cassette player ------------------------------------------------- */
+
+#define PRESS_TIME 0.18 /* how long a button stays down */
+static int pressed_button = -1;
+static double pressed_at;
+
+void desk_player_press(int button)
+{
+    pressed_button = button;
+    pressed_at = platform_time();
+}
+
+/* What a button does, 9 x 7, its middle at half-size (cx, cy). */
+static void player_sign(int button, int cx, int cy, Color c)
+{
+    int x = cx - 4, y = cy - 3;
+    if (button == PLAYER_PREV || button == PLAYER_NEXT) { /* a bar and an arrow */
+        bool next = button == PLAYER_NEXT;
+        R(next ? x + 7 : x, y, next ? x + 8 : x + 1, y + 6, c);
+        for (int r = 0; r < 7; r++) {
+            int n = r < 4 ? r : 6 - r;
+            if (next) R(x + 1, y + r, x + 1 + n + (n > 0), y + r, c);
+            else R(x + 7 - n - (n > 0), y + r, x + 7, y + r, c);
+        }
+    } else {
+        R(x + 1, y + 2, x + 7, y + 4, c);
+        if (button == PLAYER_LOUDER) R(x + 3, y, x + 5, y + 6, c);
+    }
+}
+
+static void draw_player(void)
+{
+    const Image *im = pic[P_PLAYER];
+    int x0 = DESK_PLAYER_X / 2 - 67, y0 = GROUND_Y / 2 - 63;
+    if (!im || x0 * 2 - cam > SCREEN_W || (x0 + 134) * 2 - cam < 0) return;
+    bool on = music_current() >= 0;
+
+    static const Color KEYS[] = {0xF4ECDC, 0xF4ECDC, 0xEC8246, 0xEC8246};
+    for (int b = 0; b < DESK_PLAYER_BUTTONS; b++) {
+        bool down = b == pressed_button && platform_time() - pressed_at < PRESS_TIME;
+        int x = (DESK_PLAYER_X - DESK_PLAYER_HALF) / 2 + b * 32 + 1, y = DESK_PLAYER_TOP / 2 + (down ? 4 : 0);
+        B(x, y, x + 29, y0 + 1, KEYS[b]);
+        R(x + 1, y + 1, x + 28, y + 1, lighter(KEYS[b], 0.5f));
+        player_sign(b, x + 15, y + 5, 0x3A2A48);
+    }
+    draw_image(im, x0 * 2 - cam, GROUND_Y + 2 - image_h(im));
+
+    /* the song's name on the paper label, cut to fit */
+    char line[48];
+    snprintf(line, sizeof line, "%s", on ? music_title(music_current()) : "No music");
+    while (line[0] && font_width(line) > 116) line[strlen(line) - 1] = 0;
+    write(x0 + 67 - font_width(line) / 2, y0 + 6, line, on ? 0x464060 : 0x9A94A8);
+
+    /* the reels turn while it plays */
+    for (int k = 0; k < 2; k++) {
+        int cx = x0 + 56 + k * 22, cy = y0 + 35, step = on ? (int)(platform_time() * 6) % 2 : 0;
+        R(cx - 2, cy - 4, cx + 2, cy + 4, 0xF4ECDC);
+        R(cx - 4, cy - 2, cx + 4, cy + 2, 0xF4ECDC);
+        R(cx - 3, cy - 3, cx + 3, cy + 3, 0xF4ECDC);
+        if (step) { R(cx - 2, cy - 2, cx - 2, cy - 2, 0x3A2E42); R(cx + 2, cy - 2, cx + 2, cy - 2, 0x3A2E42);
+                    R(cx - 2, cy + 2, cx - 2, cy + 2, 0x3A2E42); R(cx + 2, cy + 2, cx + 2, cy + 2, 0x3A2E42); }
+        else { R(cx, cy - 3, cx, cy + 3, 0x3A2E42); R(cx - 3, cy, cx + 3, cy, 0x3A2E42); }
+        R(cx - 1, cy - 1, cx + 1, cy + 1, 0x3A2E42);
+    }
+    /* a light for each step of the volume */
+    for (int k = 0; k < MUSIC_VOLUME_MAX; k++)
+        R(x0 + 47 + k * 4, y0 + 55, x0 + 49 + k * 4, y0 + 57,
+          k >= music_volume() ? 0x4A4458 : k < 6 ? 0x5CD07A : k < 8 ? 0xF2C230 : 0xE8584A);
 }
 
 /* Plain outlined text over a button, like "Random" over the die. */
@@ -609,6 +890,46 @@ static void button_label(const char *s, int cx)
 
 static int test_battery = -1; /* browser tests only */
 void desk_test_battery(int percent) { test_battery = percent; }
+
+static int test_wifi = -2;
+void desk_test_wifi(int level) { test_wifi = level; }
+
+int desk_wifi(void)
+{
+    static int value = -1;
+    static double read_at = -10;
+    if (test_wifi != -2) return test_wifi;
+    if (platform_time() - read_at < 5) return value;
+    read_at = platform_time();
+#ifdef __EMSCRIPTEN__
+    value = emscripten_run_script_int("navigator.onLine ? 3 : 0");
+#else
+    FILE *f = fopen("/sys/class/net/wlan0/operstate", "r");
+    value = -1;
+    if (f) {
+        char state[16] = "", line[160];
+        value = fgets(state, sizeof state, f) && !strncmp(state, "up", 2) ? 3 : 0;
+        fclose(f);
+        /* how strong: "wlan0: 0000 link level noise". The level is in dBm when
+         * it's negative; a driver without it counts as strong. */
+        FILE *s = value ? fopen("/proc/net/wireless", "r") : NULL;
+        while (s && fgets(line, sizeof line, s)) {
+            float link, level;
+            if (sscanf(line, " wlan0: %*s %f %f", &link, &level) == 2 && level < 0) value = level >= -60 ? 3 : level >= -72 ? 2 : 1;
+        }
+        if (s) fclose(s);
+    } else {
+        /* a Mini Plus or Flip with Wi-Fi turned off may have no wlan0 */
+        FILE *m = fopen("/tmp/deviceModel", "r");
+        int model = 0;
+        if (m) {
+            if (fscanf(m, "%d", &model) == 1 && (model == 354 || model == 285)) value = 0;
+            fclose(m);
+        }
+    }
+#endif
+    return value;
+}
 
 /* 0-100, DESK_CHARGING while plugged in, or -1 if not known. Onion's batmon
  * keeps it in /tmp/percBat. The browser has no battery: full, or the test's. */
@@ -666,6 +987,10 @@ void desk_things(const Level *lv)
     const Spot *at = lv->focus >= 0 ? &lv->spots[lv->focus] : NULL;
     bool entering = lv->exit_t >= 0;
 
+    if (pic[P_PHONE]) { /* its left end is behind the computer */
+        int level = desk_wifi();
+        put_frame(P_PHONE, level < 0 ? 0 : level, 4, DESK_PHONE_X - cam, GROUND_Y + 2 - image_h(pic[P_PHONE]));
+    }
     put(P_CRT, -134 - cam, 24);
     if (cam < 480) {
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
@@ -676,7 +1001,7 @@ void desk_things(const Level *lv)
     if (at && at->kind == SPOT_SEARCH && lv->card_spot < 0)
         button_label("Search", DESK_BUTTON_X - cam);
     if (at && at->kind == SPOT_NAME && lv->card_spot < 0)
-        button_label("Profile", DESK_NAME_X - cam);
+        button_label("Setup", DESK_NAME_X - cam);
 
     put(P_CAN, DESK_CAN_X - 40 - cam, 250);
 
@@ -686,6 +1011,11 @@ void desk_things(const Level *lv)
     put(P_PILE, DESK_PILE_X - cam, 204);
     draw_battery();
     put(P_RECENTS, DESK_PILE_X + 134 - cam, 364); /* taped half way down the cube's left side, mostly on the cube, its left end over the back of the truck */
+    draw_player();
+    if (lv->lib->count == 1) { /* its games are on the desk, with no cartridges */
+        draw_one_note();
+        return;
+    }
     put(P_NOTE, DESK_NOTE_X - cam, 312);
 
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;
@@ -695,14 +1025,16 @@ void desk_things(const Level *lv)
 
 int desk_extras(DeskPlatform *out, int max)
 {
-    /* the books under the monitor, the alphabet blocks behind the robot (B,
+    /* the books under the monitor, the modem and the phone on it, the alphabet blocks behind the robot (B,
      * then C and A under it), and the note's two blocks */
-    static const DeskPlatform fixed[] = {
+    const DeskPlatform fixed[] = {
         {30, 268, GROUND_Y - 60},
+        {270, DESK_PHONE_X + 292, GROUND_Y - 48},
+        {250, DESK_PHONE_X + 226, GROUND_Y - 118},
         {DESK_PILE_X + 646, DESK_PILE_X + 704, GROUND_Y - 108}, /* B */
         {DESK_PILE_X + 616, DESK_PILE_X + 736, GROUND_Y - 56},  /* C and A */
         {DESK_NOTE_X, DESK_NOTE_X + 90, GROUND_Y - 80},
-        {DESK_NOTE_X + 90, DESK_NOTE_X + 208, GROUND_Y - 92},
+        {DESK_NOTE_X + 90, DESK_NOTE_X + 208 + desk_note_extra(), GROUND_Y - 92},
     };
     int n = 0;
     for (size_t i = 0; i < sizeof fixed / sizeof fixed[0] && n < max; i++) out[n++] = fixed[i];

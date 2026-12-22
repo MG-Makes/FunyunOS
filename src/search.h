@@ -31,6 +31,7 @@ typedef struct {
     int hit_count;
     int total;     /* matches found, before cutting to SEARCH_MAX_RESULTS */
     bool naming;   /* typing your name: no games, a short limit, OK saves */
+    bool first;    /* asked by itself, the first time FunyunOS opens: B skips it */
     char bonk;     /* the key that didn't fit in your name: it flashes red */
     double bonk_at;
     bool typed;    /* a real keyboard was used: Up/Down then pick results */

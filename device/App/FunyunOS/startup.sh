@@ -3,7 +3,7 @@
 #
 # Onion and RedOnion run every .tmp_update/startup/*.sh when the device
 # starts, before they decide what to open. FunyunOS put this file there
-# because you said yes to it. To undo: FunyunOS > Profile, or delete it.
+# because you said yes to it. To undo: FunyunOS > Setup, or delete it.
 SD="${FUNYUN_SD:-/mnt/SDCARD}"
 TMP="${FUNYUN_TMP:-/tmp}"
 app="$SD/App/FunyunOS"

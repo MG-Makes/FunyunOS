@@ -508,6 +508,9 @@ static void put_block(SDL_Surface *s, int x, int y, int n, Uint32 px)
     }
 }
 
+static bool outlines = true;
+void text_outline(bool on) { outlines = on; }
+
 Text *text_render(const char *s, FontSize size, Color c)
 {
     if (!s || !*s) return NULL;
@@ -523,7 +526,7 @@ Text *text_render(const char *s, FontSize size, Color c)
     Uint32 fill = SDL_MapRGBA(surf->format, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 0xff);
     Uint32 edge = SDL_MapRGBA(surf->format, (TEXT_OUTLINE >> 16) & 0xff, (TEXT_OUTLINE >> 8) & 0xff,
                               TEXT_OUTLINE & 0xff, 0xff);
-    bool outline = is_light(c);
+    bool outline = outlines && is_light(c);
     for (int pass = outline ? 0 : 1; pass < 2; pass++) {
         int x = o;
         const char *p = s;

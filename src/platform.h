@@ -89,6 +89,8 @@ void draw_image(const Image *img, int x, int y);
 typedef enum { FONT_SMALL, FONT_MEDIUM, FONT_LARGE, FONT_COUNT } FontSize;
 
 Text *text_render(const char *s, FontSize size, Color c);
+/* Off: light text gets no dark outline (the computer's screens). */
+void text_outline(bool on);
 void text_free(Text *t);
 int text_w(const Text *t);
 int text_h(const Text *t);

@@ -12,6 +12,7 @@
  *   - every level: each game and door can be reached and picked, every game
  *     is in exactly one place, and running end to end doesn't crash */
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,9 +20,11 @@
 #include "../src/sprites.h"
 #include "../src/character.h"
 #include "../src/launch.h"
+#include "../src/desk.h"
 #include "../src/level.h"
 #include "../src/library.h"
 #include "../src/search.h"
+#include "../src/tuning.h"
 #include "platform_stub.h"
 
 #define CARD "test/sdcard"
@@ -290,6 +293,106 @@ static void test_levels(const Library *lib)
 }
 
 /* The character in your colours: white and red are the drawings as made. */
+/* The cassette player on the desk: a double jump from the ground reaches it, landing
+ * on a button presses that one once, and walking along them presses nothing. */
+static void test_player_buttons(const Library *lib)
+{
+    Level lv;
+    level_build_hub(&lv, lib);
+    Player *p = &lv.player;
+    const int gap = DESK_PLAYER_HALF * 2 / DESK_PLAYER_BUTTONS;
+    for (int b = 0; b < DESK_PLAYER_BUTTONS; b++) {
+        p->x = (float)(DESK_PLAYER_X - DESK_PLAYER_HALF + gap * b + gap / 2);
+        p->y = GROUND_Y;
+        p->vx = p->vy = 0;
+        p->on_ground = true;
+        int presses = 0, which = -1;
+        for (int i = 0; i < 90; i++) {
+            Action a = step(&lv, i < 22 || (i > 23 && i < 50) ? 1u << BTN_A : 0); /* a double jump */
+            if (a.kind == ACT_PLAYER) { presses++; which = a.spot; }
+        }
+        CHECK(presses == 1 && which == b, "button %d: pressed %d times, last %d", b, presses, which);
+        CHECK(fabsf(p->y - DESK_PLAYER_TOP) < 1, "button %d: stands at %.0f", b, p->y);
+    }
+    p->x = (float)(DESK_PLAYER_X - DESK_PLAYER_HALF + 10);
+    int walked = 0;
+    for (int i = 0; i < 25; i++) walked += step(&lv, 1u << BTN_RIGHT).kind == ACT_PLAYER;
+    CHECK(walked == 0, "walking pressed %d buttons", walked);
+    p->x = DESK_PLAYER_X;
+    p->y = 100;
+    p->vx = p->vy = 0;
+    p->on_ground = false;
+    int fell = 0;
+    for (int i = 0; i < 90; i++) fell += step(&lv, 0).kind == ACT_PLAYER;
+    CHECK(fell == 0 && fabsf(p->y - DESK_PLAYER_TOP) < 1, "falling on it pressed %d buttons, y %.0f", fell, p->y);
+    p->x = DESK_CHEST_X; /* and one gets you onto the chest */
+    p->y = GROUND_Y;
+    p->on_ground = true;
+    for (int i = 0; i < 110; i++) step(&lv, i < 22 || (i > 23 && i < 50) ? 1u << BTN_A : 0);
+    CHECK(fabsf(p->y - DESK_CHEST_TOP) < 1, "on the chest at %.0f", p->y);
+    level_free(&lv);
+}
+
+/* The consoles in an order you chose: recents, favorites and the most played
+ * game still belong to the same consoles. Unnamed ones follow, A to Z. */
+static void test_order(Library *lib)
+{
+    char recent[MAX_RECENTS][32], fav[MAX_FAVORITES][32], most[32], first[32];
+    for (int i = 0; i < lib->recent_count; i++) strcpy(recent[i], lib->consoles[lib->recents[i].console].id);
+    for (int i = 0; i < lib->favorite_count; i++) strcpy(fav[i], lib->consoles[lib->favorites[i].console].id);
+    strcpy(most, lib->consoles[lib->most_console].id);
+    strcpy(first, lib->consoles[0].id);
+    library_order(lib, "MD/NOT_THERE/GBA/GB");
+    CHECK(!strcmp(lib->consoles[0].id, "MD") && !strcmp(lib->consoles[1].id, "GBA") && !strcmp(lib->consoles[2].id, "GB"),
+          "order is %s %s %s", lib->consoles[0].id, lib->consoles[1].id, lib->consoles[2].id);
+    for (int i = 4; i < lib->count; i++)
+        CHECK(strcasecmp(lib->consoles[i - 1].name, lib->consoles[i].name) <= 0, "the rest is A to Z at %d", i);
+    for (int i = 0; i < lib->recent_count; i++)
+        CHECK(!strcmp(recent[i], lib->consoles[lib->recents[i].console].id), "recent %d moved console", i);
+    for (int i = 0; i < lib->favorite_count; i++)
+        CHECK(!strcmp(fav[i], lib->consoles[lib->favorites[i].console].id), "favorite %d moved console", i);
+    CHECK(!strcmp(most, lib->consoles[lib->most_console].id), "the most played game moved console");
+    library_order(lib, "");
+    CHECK(!strcmp(first, lib->consoles[0].id), "back to A to Z");
+}
+
+/* A card with one console: every game, pipe and folder is on the desk. */
+static void test_one_console(const Library *lib, const char *id)
+{
+    int c = library_find_console(lib, id);
+    CHECK(c >= 0, "%s is on the fake card", id);
+    if (c < 0) return;
+    Library one = *lib;
+    one.consoles = &lib->consoles[c];
+    one.count = 1;
+    one.games = one.consoles->count;
+    one.most_console = -1;
+    for (int i = 0; i < one.recent_count; i++) one.recents[i].console = one.recents[i].console == c ? 0 : -1;
+    for (int i = 0; i < one.favorite_count; i++) one.favorites[i].console = one.favorites[i].console == c ? 0 : -1;
+    int *seen = calloc((size_t)one.games, sizeof *seen);
+    char what[128], *folders[64];
+    int nf = 0;
+    Level lv;
+    level_build_hub(&lv, &one);
+    CHECK(level_find_door(&lv, 0, NULL) < 0, "%s alone: no cartridge", id);
+    for (int i = 0; i < lv.spot_count && nf < 64; i++)
+        if (lv.spots[i].kind == SPOT_DOOR && lv.spots[i].folder) folders[nf++] = strdup(lv.spots[i].folder);
+    snprintf(what, sizeof what, "%s alone", id);
+    play_level(&lv, what, seen, 0);
+    for (int i = 0; i < one.recent_count; i++) /* these are on the pile as well */
+        if (one.recents[i].console == 0) seen[one.recents[i].game]--;
+    level_free(&lv);
+    for (int k = 0; k < nf; k++) {
+        level_build_world(&lv, &one, 0, folders[k]);
+        for (int i = 0; i < lv.spot_count; i++) CHECK(lv.spots[i].kind != SPOT_UP, "one way back from %s", folders[k]);
+        play_level(&lv, folders[k], seen, 0);
+        level_free(&lv);
+        free(folders[k]);
+    }
+    for (int g = 0; g < one.games; g++) CHECK(seen[g] == 1, "%s alone: \"%s\" is in %d places", id, one.consoles->games[g].name, seen[g]);
+    free(seen);
+}
+
 static void test_colours(void)
 {
     character_set_look(LOOK_WHITE, LOOK_RED);
@@ -323,6 +426,11 @@ int main(void)
     test_launch();
     test_colours();
     test_search(&lib);
+    test_player_buttons(&lib);
+    test_order(&lib);
+    test_one_console(&lib, "GB");
+    test_one_console(&lib, "ARCADE");
+    test_one_console(&lib, "PICO");
     test_levels(&lib);
     library_free(&lib);
 

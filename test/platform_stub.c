@@ -43,6 +43,7 @@ int image_w(const Image *img) { (void)img; return 0; }
 int image_h(const Image *img) { (void)img; return 0; }
 void draw_image(const Image *img, int x, int y) { (void)img; (void)x; (void)y; }
 
+void text_outline(bool on) { (void)on; }
 Text *text_render(const char *s, FontSize size, Color c)
 {
     (void)c;

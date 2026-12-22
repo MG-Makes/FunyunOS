@@ -672,6 +672,49 @@ int library_find_console(const Library *lib, const char *id)
     return -1;
 }
 
+/* A console's place in the order, or a big number if it isn't named. */
+static int place_in(const char *order, const char *id)
+{
+    size_t len = strlen(id);
+    int place = 0;
+    for (const char *p = order; *p; place++) {
+        size_t n = strcspn(p, "/");
+        if (n == len && !strncmp(p, id, n)) return place;
+        p += n;
+        if (*p) p++;
+    }
+    return 1 << 20;
+}
+
+void library_order(Library *lib, const char *order)
+{
+    int n = lib->count;
+    if (n < 2) return;
+    Console *now = malloc((size_t)n * sizeof *now);
+    int *place = malloc((size_t)n * sizeof *place), *to = malloc((size_t)n * sizeof *to);
+    for (int i = 0; i < n; i++) place[i] = place_in(order, lib->consoles[i].id);
+    for (int i = 0; i < n; i++) {
+        int at = 0; /* how many come before this one */
+        for (int k = 0; k < n; k++) {
+            if (k == i) continue;
+            int d = place[k] - place[i];
+            if (d == 0) d = compare_consoles(&lib->consoles[k], &lib->consoles[i]);
+            if (d < 0 || (d == 0 && k < i)) at++;
+        }
+        to[i] = at;
+        now[at] = lib->consoles[i];
+    }
+    memcpy(lib->consoles, now, (size_t)n * sizeof *now);
+    for (int i = 0; i < lib->recent_count; i++)
+        if (lib->recents[i].console >= 0) lib->recents[i].console = to[lib->recents[i].console];
+    for (int i = 0; i < lib->favorite_count; i++)
+        if (lib->favorites[i].console >= 0) lib->favorites[i].console = to[lib->favorites[i].console];
+    if (lib->most_console >= 0) lib->most_console = to[lib->most_console];
+    free(now);
+    free(place);
+    free(to);
+}
+
 void library_free(Library *lib)
 {
     for (int i = 0; i < lib->count; i++) free_console(&lib->consoles[i]);

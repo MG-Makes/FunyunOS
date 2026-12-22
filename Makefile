@@ -11,7 +11,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/library.c src/level.c src/player.c src/search.c \
-	src/desk.c src/character.c src/launch.c src/font.c src/style.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
+	src/desk.c src/character.c src/icons.c src/launch.c src/font.c src/style.c src/computer.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
 HEADERS := $(wildcard src/*.h)
 
 EMSDK := tools/emsdk
@@ -22,7 +22,7 @@ EMCC := $(EMSDK)/upstream/emscripten/emcc
 export EMSDK_PYTHON := $(CURDIR)/$(EMSDK)/python/3.13.3_64bit/bin/python3
 export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 
-WEB_FLAGS := -O2 -std=c99 -Wall -Wextra \
+WEB_FLAGS := $(EXTRA) -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
 	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search,_funyun_test_hour,_funyun_test_battery -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
 	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk --embed-file web/music@/music \

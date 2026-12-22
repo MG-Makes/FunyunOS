@@ -20,6 +20,12 @@ const char *music_title(int i); /* like "Baby Bear" */
 bool music_select(int i);
 int music_current(void); /* -1 when off */
 
+/* How loud the music is, 0 to MUSIC_VOLUME_MAX. The sound effects stay as they are. */
+#define MUSIC_VOLUME_MAX 10
+#define MUSIC_VOLUME_START 7 /* the songs' own level */
+int music_volume(void);
+void music_set_volume(int v);
+
 /* The next mono sample of the music, from -1 to 1, at rate samples a second.
  * Called from the audio callback. */
 float music_sample(int rate);

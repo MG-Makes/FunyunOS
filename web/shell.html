@@ -97,6 +97,15 @@
 <script>
 {
   const statusEl = document.getElementById('status');
+  /* index.html?new starts over: forgets the name and every choice, then opens
+   * as if for the first time. A reload after that keeps what you pick. */
+  if (new URLSearchParams(location.search).has('new')) {
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('funyunos_')).forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem('funyunos_name', ''); /* or the pretend card's name is used */
+    } catch (e) {}
+    history.replaceState(null, '', location.pathname);
+  }
   const canvas = document.getElementById('canvas');
   window.Module = {
     canvas: canvas,

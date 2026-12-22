@@ -1,4 +1,5 @@
 #include "character.h"
+#include "icons.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -332,11 +333,30 @@ static void draw_head(const Head *h, int x, int y, int w, int hh, bool flat, Col
     if (face_on_screen) draw_rect(sx + 2, sy + 2, sw / 3, 2, lighter(h->screen, 0.35f));
 }
 
-int console_icon_w(const char *console_id) { return head_for(console_id)->w; }
-int console_icon_h(const char *console_id) { return head_for(console_id)->h; }
+static const IconArt *art_for(const char *id)
+{
+    if (!strcmp(id, "PS")) id = "PSX";
+    for (const IconArt *a = icon_art; a->id; a++) if (!strcmp(a->id, id)) return a;
+    return NULL;
+}
+
+int console_icon_w(const char *id) { const IconArt *a = art_for(id); return a ? a->w * 2 : head_for(id)->w; }
+int console_icon_h(const char *id) { const IconArt *a = art_for(id); return a ? a->h * 2 : head_for(id)->h; }
+bool console_icon_drawn(const char *id) { return art_for(id) != NULL; }
+bool console_icon_upright(const char *id) { const IconArt *a = art_for(id); return a && a->h > a->w; }
 
 void console_icon_draw(const char *console_id, int cx, int bottom, float scale)
 {
+    const IconArt *a = art_for(console_id);
+    if (a) { /* whole blocks only: 2, 4 or 6 screen pixels each */
+        int u = scale < 0.75f ? 1 : scale < 1.5f ? 2 : scale < 2.5f ? 4 : 6;
+        int x0 = (cx - a->w * u / 2) & ~1, y0 = (bottom - a->h * u) & ~1;
+        for (int i = a->first; i < a->first + a->count; i++) {
+            const IconRun *r = &icon_runs[i];
+            draw_rect(x0 + r->x * u, y0 + r->y * u, r->n * u, u, r->c);
+        }
+        return;
+    }
     const Head *h = head_for(console_id);
     int w = (int)(h->w * scale), hh = (int)(h->h * scale);
     draw_head(h, cx - w / 2, bottom - hh, w, hh, false, 0);

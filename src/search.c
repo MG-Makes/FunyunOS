@@ -1,5 +1,7 @@
 #include "search.h"
 
+#include "computer.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -270,59 +272,63 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
 }
 
 #define BONK_TIME 0.35
-#define BONK_RED 0xE04640
-
-static void key_cell(int x, int y, int w, int h, const char *label, bool on, bool bonk)
+/* Beside the backpack, which shows the name as you type it. */
+static void draw_naming(const Search *s)
 {
-    fill_round_rect(x - 2, y - 2, w + 4, h + 4, 7, bonk ? BONK_RED : on ? GOLD : OUTLINE);
-    fill_round_rect(x, y, w, h, 5, bonk ? BONK_RED : on ? GOLD_LIGHT : PANEL_LIGHT);
-    draw_rect(x + 4, y + h - 3, w - 8, 2, bonk ? BONK_RED : on ? GOLD : PANEL);
-    Text *t = text_render(label, FONT_SMALL, bonk ? CREAM : on ? INK : CREAM);
-    draw_text(t, x + w / 2 - text_w(t) / 2, y + h / 2 - text_h(t) / 2 + 2);
-    text_free(t);
+    const ComputerColors *c = computer_colors();
+    computer_window(8, 52, SCREEN_W - 16, 214, NULL);
+    draw_text_now("Whose room is this?", FONT_MEDIUM, c->title, 28, 82);
+    draw_text_now("Customize your experience!", FONT_SMALL, c->text, 28, 114);
+    draw_text_now("Your name goes on the", FONT_SMALL, c->text, 28, 146);
+    draw_text_now("backpack and the computer.", FONT_SMALL, c->text, 28, 170);
+    draw_text_now("Up to 8 characters.", FONT_SMALL, c->quiet, 28, 202);
+    draw_text_now(s->first ? "You can add it later in Setup." : "OK saves it.", FONT_SMALL, c->quiet, 28, 226);
+    desk_name_preview(s->query, 344, 74, 264, 172, c->quiet);
 }
 
 void search_draw(Search *s)
 {
     /* Query box with a magnifier, or a person when naming */
-    screen_header(s->naming);
+    const ComputerColors *look = computer_colors();
+    int ty = computer_text_y();
+    computer_screen(s->naming ? HEAD_NAME : HEAD_SEARCH, NULL);
     char line[80];
     bool caret = ((int)(platform_time() * 2)) % 2 == 0;
-    if (s->len == 0) draw_text_now(s->naming ? "Type your name" : "Type part of a name", FONT_MEDIUM, 0x8A86A0, 62, 16);
-    else draw_text_now(s->query, FONT_MEDIUM, CREAM, 62, 16);
+    if (s->len == 0) draw_text_now(s->naming ? "Type your name" : "Type part of a name", FONT_MEDIUM, look->input_quiet, SCREEN_TEXT_X, ty);
+    else draw_text_now(s->query, FONT_MEDIUM, look->input, SCREEN_TEXT_X, ty);
     if (caret || s->len == 0) { /* a bar at the cursor */
         snprintf(line, sizeof line, "%.*s", s->cur, s->query);
         Text *before = text_render(line, FONT_MEDIUM, CREAM);
         int cx = 62 + (s->cur ? text_w(before) : 0);
         text_free(before);
-        draw_rect(cx, 18, 2, 26, GOLD);
+        draw_rect(cx, ty - 2, 2, 24, look->input);
     }
 
     /* Results */
     int y = 64;
     if (s->naming)
-        draw_text_now("Your name can have up to 8 characters. Hit OK to save it!", FONT_SMALL, 0x9A96B0, 28, y + 8);
-    else if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_SMALL, 0x9A96B0, 28, y + 8);
+        draw_naming(s);
+    else if (s->len > 0 && s->hit_count == 0) draw_text_now("No games match", FONT_SMALL, look->quiet, 28, y + 8);
     for (int i = 0; i < s->hit_count; i++) {
         const SearchHit *h = &s->hits[i];
         const Console *c = &s->lib->consoles[h->console];
         const Game *g = &c->games[h->game];
         bool sel = i == s->selected; /* START goes here */
-        panel(18, y, SCREEN_W - 36, 32, sel);
+        computer_row(18, y, SCREEN_W - 36, 32, sel);
         if (h->thumb) draw_image(h->thumb, 30, y + 16 - image_h(h->thumb) / 2);
-        else console_icon_draw(c->id, 42, y + 30, 1);
-        Text *lab = text_render(c->label, FONT_SMALL, sel ? GOLD_LIGHT : 0xB0ACC8);
+        else console_icon_draw(c->id, 42, console_icon_h(c->id) > 36 ? y + 28 : y + 30, console_icon_h(c->id) > 36 ? 0.5f : 1);
+        Text *lab = text_render(c->label, FONT_SMALL, sel ? look->picked : look->value);
         int lw = text_w(lab);
         draw_text(lab, SCREEN_W - 28 - lw, y + 16 - text_h(lab) / 2 + 2);
         text_free(lab);
-        Text *name = text_render(g->name, FONT_SMALL, sel ? GOLD_LIGHT : CREAM);
+        Text *name = text_render(g->name, FONT_SMALL, sel ? look->picked : look->text);
         draw_text(name, 66, y + 16 - text_h(name) / 2 + 2);
         text_free(name);
         y += 38;
     }
     if (s->total > s->hit_count) {
         snprintf(line, sizeof line, "%d more. Keep typing to narrow it down.", s->total - s->hit_count);
-        draw_text_now(line, FONT_SMALL, 0x8A86A0, 24, 64 + 38 * SEARCH_MAX_RESULTS + 1);
+        draw_text_now(line, FONT_SMALL, look->quiet, 24, 64 + 38 * SEARCH_MAX_RESULTS + 1);
     }
 
     /* On-screen keyboard */
@@ -343,8 +349,8 @@ void search_draw(Search *s)
             else if (k == K_OK) label = "OK";
             bool on = !s->typed && !s->in_results && s->row == r && s->col >= c && s->col < c + span;
             bool lit = k == K_SHIFT && s->shift; /* shift is on: the key stays gold-edged */
-            key_cell(KB_X + c * UNIT, KB_Y + r * (KEY_H + 4), span * UNIT - 6, KEY_H, label, on || lit,
-                     k == s->bonk && platform_time() - s->bonk_at < BONK_TIME);
+            computer_key(KB_X + c * UNIT, KB_Y + r * (KEY_H + 4), span * UNIT - 6, KEY_H, label, on || lit,
+                         k == s->bonk && platform_time() - s->bonk_at < BONK_TIME);
         }
     }
 
@@ -353,7 +359,8 @@ void search_draw(Search *s)
     const char *keys[] = {"UP", "Pick", "DOWN", "Pick", "ENTER", "Go", "ESC", "Close", NULL};
     if (s->naming) {
         pad[9] = "Save";
-        keys[0] = "ENTER"; keys[1] = "Save"; keys[2] = "ESC"; keys[3] = "Close"; keys[4] = NULL;
+        if (s->first) pad[11] = "Skip";
+        keys[0] = "ENTER"; keys[1] = "Save"; keys[2] = "ESC"; keys[3] = s->first ? "Skip" : "Close"; keys[4] = NULL;
     }
-    hint_bar(s->typed ? keys : s->in_results ? list : pad);
+    computer_hints(s->typed ? keys : s->in_results ? list : pad);
 }

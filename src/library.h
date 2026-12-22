@@ -70,6 +70,10 @@ void library_load(Library *lib, const char *root);
  * 1: now a favorite, 0: not one, -1: couldn't save. */
 int library_toggle_favorite(Library *lib, const char *root, int console, int game);
 
+/* Puts the consoles in this order: their folder names with a / between, as in
+ * "GBA/GB/MD". Any it doesn't name come after those, A to Z; "" is A to Z. */
+void library_order(Library *lib, const char *order);
+
 void library_free(Library *lib);
 
 /* Puts a game at the front of the in-memory recents list (after launching it). */
