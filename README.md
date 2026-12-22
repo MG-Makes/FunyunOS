@@ -19,7 +19,7 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 
 ## What's in it
 
-- You start in My Room, a desk with your recent games, your favorites and a cartridge for each console.
+- You start in My Room, a desk with your recent games, your favourites and a cartridge for each console.
 - Each console has its own world, with its games shown as SD cards with box art. Longer lists are split by letter, and USB plugs jump you between the sections.
 - Subfolders are folders you walk into.
 - Search drops you in front of the game you typed.
@@ -30,6 +30,8 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 - You can [change the colours of your character](#changing-your-characters-colours).
 - Start on boot is optional. If you turn it on, the Miyoo starts in FunyunOS and returns to it after games.
 - Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
+- A cassette player on the desk has previous, next, quieter and louder buttons. Jump onto one to press it.
+- You can change the order of the consoles on your desk. Choose Console order in Setup, pick up a console with A, move it with the D-pad and put it down with A. Y saves and B cancels.
 
 The character and scenery are original. The repo includes no sprites or logos from other games or consoles.
 
@@ -46,7 +48,7 @@ If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a s
 
 To remove FunyunOS, turn Start on boot off, delete the folder and restart.
 
-To update, copy the new `FunyunOS` folder over the old one. If you're updating from 0.1.0 and had set Tweaks > System > Startup > Application to AdvanceMENU for FunyunOS, set it back to MainUI. Your name is kept. Keep a copy of any songs you added.
+To update, open the new `FunyunOS` folder, select everything in it and drag it into `App/FunyunOS` on your card, replacing what's there. Don't replace the whole folder, or you'll lose your name and settings. If you're updating from 0.1.0 and had set Tweaks > System > Startup > Application to AdvanceMENU for FunyunOS, set it back to MainUI. Keep a copy of any songs you added, because the `music` folder is replaced.
 
 ## Building
 
@@ -73,7 +75,7 @@ make sdcard
 | D-pad left and right | Arrow keys | Run |
 | A | X or Space | Jump, and jump again in the air |
 | Up | Up | Play a game or go into something |
-| X | S | At a game, add it to favorites or take it out. At a door, go in |
+| X | S | At a game, add it to favourites or take it out. At a door, go in |
 | Down | Down | Go through a plug, or drop off a ledge |
 | B | Z | Go back |
 | L1 and R1 | Q and W | Previous and next letter section |
