@@ -39,6 +39,25 @@ void draw_blend_end(void) {}
 Image *image_load(const char *path) { (void)path; return NULL; }
 Image *image_load_fit(const char *path, int max_w, int max_h) { (void)path; (void)max_w; (void)max_h; return NULL; }
 void image_free(Image *img) { (void)img; }
+/* Jobs take two frames' worth of asking, so the waiting paths run too. */
+struct ImageJob { int asked; };
+int stub_jobs;
+ImageJob *image_job_start(const char *path, int max_w, int max_h, bool urgent)
+{
+    (void)path; (void)max_w; (void)max_h;
+    if (stub_jobs >= 2 && !urgent) return NULL;
+    stub_jobs++;
+    return calloc(1, sizeof(ImageJob));
+}
+bool image_job_done(ImageJob *j, Image **img)
+{
+    if (++j->asked < 2) return false;
+    free(j);
+    stub_jobs--;
+    *img = NULL;
+    return true;
+}
+void image_job_cancel(ImageJob *j) { if (j) { free(j); stub_jobs--; } }
 int image_w(const Image *img) { (void)img; return 0; }
 int image_h(const Image *img) { (void)img; return 0; }
 void draw_image(const Image *img, int x, int y) { (void)img; (void)x; (void)y; }
@@ -56,6 +75,7 @@ Text *text_render(const char *s, FontSize size, Color c)
     return t;
 }
 void text_free(Text *t) { free(t); }
+int text_measure(const char *s, FontSize size) { return font_width(s) * FONT_SCALE[size] + 2 * FONT_OUTLINE[size]; }
 int text_w(const Text *t) { return t ? t->w : 0; }
 int text_h(const Text *t) { return t ? t->h : 0; }
 void draw_text(const Text *t, int x, int y) { (void)t; (void)x; (void)y; }

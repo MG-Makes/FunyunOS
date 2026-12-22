@@ -230,10 +230,13 @@ Theme theme_for(const char *console_id)
 void fill_ellipse(int cx, int cy, int rx, int ry, Color c)
 {
     if (rx <= 0 || ry <= 0) return;
-    for (int dy = -ry; dy <= ry; dy++) {
+    /* The screen is 2x2 blocks, so two rows at a time: the wider of the two,
+     * which is the one nearer the middle. */
+    for (int y = (cy - ry) & ~1; y <= cy + ry; y += 2) {
+        int dy = y >= cy ? y - cy : y + 1 - cy;
         float t = (float)dy / (float)ry;
         int half = (int)(rx * sqrtf(1.0f - t * t) + 0.5f);
-        draw_rect(cx - half, cy + dy, half * 2 + 1, 1, c);
+        draw_rect(cx - half, y, half * 2 + 1, 2, c);
     }
 }
 

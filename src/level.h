@@ -35,6 +35,7 @@ typedef struct {
     bool is_return;    /* a section's pipe back to the lobby */
     Color color;       /* SPOT_PIPE: cable colour, the same at both ends */
     Image *art;
+    ImageJob *art_job; /* while it's loading */
     bool art_missing;
     Text *title, *title2; /* the game's name, on up to two lines */
 } Spot;
@@ -103,6 +104,7 @@ typedef struct {
     int card_spot;     /* the spot it shows, or -1 */
     float card_t;      /* 0..1 while it opens */
     Image *card_art;
+    ImageJob *card_job; /* while card_art is loading; the panel finishes opening after it */
     Text *card_lines[8];
     int card_icons[8];   /* IconId beside each info line (4..7) */
     int card_pic;        /* what the picture shows when there's no box art */

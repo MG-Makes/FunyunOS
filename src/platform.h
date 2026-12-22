@@ -82,6 +82,16 @@ Image *image_load(const char *path);
  * Small pictures are left as they are. */
 Image *image_load_fit(const char *path, int max_w, int max_h);
 void image_free(Image *img);
+
+/* The same as image_load_fit, without making the game wait for it. Returns
+ * NULL when enough are waiting already: ask again next frame. An urgent one
+ * is always taken, and goes first. */
+typedef struct ImageJob ImageJob;
+ImageJob *image_job_start(const char *path, int max_w, int max_h, bool urgent);
+/* False while it's still loading. Once true, the job is gone and *img is the
+ * picture, or NULL if there is none. */
+bool image_job_done(ImageJob *j, Image **img);
+void image_job_cancel(ImageJob *j);
 int image_w(const Image *img);
 int image_h(const Image *img);
 void draw_image(const Image *img, int x, int y);
@@ -92,6 +102,8 @@ Text *text_render(const char *s, FontSize size, Color c);
 /* Off: light text gets no dark outline (the computer's screens). */
 void text_outline(bool on);
 void text_free(Text *t);
+/* How wide text_render would make it. */
+int text_measure(const char *s, FontSize size);
 int text_w(const Text *t);
 int text_h(const Text *t);
 void draw_text(const Text *t, int x, int y);

@@ -12,6 +12,13 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#else
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include "paint.h"
 #endif
 
 /* Pixel font sizes: how big each font pixel is on screen, and how thick
@@ -22,8 +29,17 @@ static const int FONT_SCALE[FONT_COUNT] = {2, 2, 4};
 static const int FONT_OUTLINE[FONT_COUNT] = {2, 2, 2};
 #define TEXT_OUTLINE 0x1E1620
 
-struct Image { SDL_Surface *s; };
-struct Text { SDL_Surface *s; };
+struct Image {
+    SDL_Surface *s;
+#ifndef __EMSCRIPTEN__
+    bool solid;      /* nothing in it is see-through */
+    PaintRuns *runs; /* otherwise: which parts are */
+#endif
+};
+struct Text {
+    SDL_Surface *s;
+    int users; /* text_render calls not yet freed, and the shelf below */
+};
 
 static SDL_Surface *screen; /* everything draws here */
 #ifndef __EMSCRIPTEN__
@@ -35,6 +51,9 @@ static SDL_Surface *screen; /* everything draws here */
  * down and drew see-through pixels black. */
 static SDL_Surface *hw;
 static SDL_Surface *video;
+
+/* Where a frame's time goes, for the log: ms spent since it was last written. */
+static Uint32 paint_ms, show_ms;
 #endif
 static Uint32 start_ticks;
 
@@ -77,8 +96,9 @@ bool platform_init(const char *title)
     if (!video) return false;
     hw = SDL_CreateRGBSurface(SDL_HWSURFACE, SCREEN_W, SCREEN_H, 32, 0, 0, 0, 0);
     screen = SDL_CreateRGBSurface(SDL_SWSURFACE, SCREEN_W, SCREEN_H, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0);
-    if (!hw) return false;
+    if (!hw || !screen || screen->pitch != SCREEN_W * 4 || !paint_init(screen->pixels)) return false;
     SDL_ShowCursor(SDL_DISABLE);
+    IMG_Init(IMG_INIT_PNG); /* here, so two threads never do it at once */
 #endif
     if (!screen) return false;
     SDL_WM_SetCaption(title, title);
@@ -86,8 +106,15 @@ bool platform_init(const char *title)
     return true;
 }
 
+#ifndef __EMSCRIPTEN__
+static void wait_for_loader(void);
+#endif
+
 void platform_quit(void)
 {
+#ifndef __EMSCRIPTEN__
+    wait_for_loader();
+#endif
     SDL_Quit();
 }
 
@@ -121,7 +148,7 @@ void platform_run(bool (*frame)(float dt))
     emscripten_set_main_loop(web_frame, 0, 1); /* 0 = browser's own frame rate */
 #else
     const Uint32 frame_ms = 1000 / 60;
-    Uint32 busy = 0, slowest = 0, frames = 0;
+    Uint32 busy = 0, slowest = 0, frames = 0, late = 0;
     for (;;) {
         Uint32 begin = SDL_GetTicks();
         if (!frame_fn(next_dt())) break;
@@ -129,10 +156,12 @@ void platform_run(bool (*frame)(float dt))
         /* every 5 s, to the log: how long a frame takes (16 ms is 60 a second) */
         busy += spent;
         if (spent > slowest) slowest = spent;
+        if (spent > frame_ms + 1) late++;
         if (++frames == 300) {
-            printf("frames: %.1f ms on average, slowest %u ms\n", busy / 300.0, slowest);
+            printf("frames: %.1f ms on average (painting %.1f, showing %.1f), slowest %u ms, %u of 300 late\n",
+                   busy / 300.0, paint_ms / 300.0, show_ms / 300.0, slowest, late);
             fflush(stdout);
-            busy = slowest = frames = 0;
+            busy = slowest = frames = late = paint_ms = show_ms = 0;
         }
         if (spent < frame_ms) SDL_Delay(frame_ms - spent);
     }
@@ -235,14 +264,17 @@ void platform_poll_input(Input *in)
 
 /* ---- drawing ------------------------------------------------------------ */
 
+#ifdef __EMSCRIPTEN__
 static Uint32 map(Color c)
 {
     return SDL_MapRGB(screen->format, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
 }
+#endif
 
 /* ---- see-through drawing ---- */
 
 static bool blending;
+#ifdef __EMSCRIPTEN__
 static int blend_alpha = 255;
 static Uint8 *stencil; /* which layer last touched each pixel */
 static Uint8 stamp;
@@ -269,6 +301,11 @@ void draw_blend_end(void)
     blending = false;
     SDL_UnlockSurface(screen);
 }
+#else
+void draw_blend_begin(void) { blending = true; }
+void draw_blend_layer(int alpha) { paint_layer(alpha); }
+void draw_blend_end(void) { blending = false; }
+#endif
 
 /* Nothing is drawn outside this: the whole screen unless a clip is set. */
 static int clip_x0, clip_y0, clip_x = SCREEN_W, clip_y = SCREEN_H;
@@ -298,6 +335,7 @@ void draw_clip_off(void)
     SDL_SetClipRect(screen, NULL);
 }
 
+#ifdef __EMSCRIPTEN__
 static void blend_rect(int x, int y, int w, int h, Color c)
 {
     int x1 = x + w > SCREEN_W ? SCREEN_W : x + w, y1 = y + h > clip_y ? clip_y : y + h;
@@ -310,26 +348,15 @@ static void blend_rect(int x, int y, int w, int h, Color c)
         for (int xx = x; xx < x1; xx++) {
             if (st[xx] == stamp) continue;
             st[xx] = stamp;
-#ifdef __EMSCRIPTEN__
             /* the browser's surface is bytes in R, G, B, A order */
             Uint8 *px = row + xx * 4;
             px[0] = (Uint8)(px[0] + ((cr - px[0]) * a >> 8));
             px[1] = (Uint8)(px[1] + ((cg - px[1]) * a >> 8));
             px[2] = (Uint8)(px[2] + ((cb - px[2]) * a >> 8));
-#else
-            Uint32 *px = (Uint32 *)row + xx;
-            const SDL_PixelFormat *f = screen->format;
-            int r = (int)((*px & f->Rmask) >> f->Rshift), g = (int)((*px & f->Gmask) >> f->Gshift),
-                b = (int)((*px & f->Bmask) >> f->Bshift);
-            r += (cr - r) * a >> 8;
-            g += (cg - g) * a >> 8;
-            b += (cb - b) * a >> 8;
-            *px = (*px & ~(f->Rmask | f->Gmask | f->Bmask)) | ((Uint32)r << f->Rshift) | ((Uint32)g << f->Gshift) |
-                  ((Uint32)b << f->Bshift);
-#endif
         }
     }
 }
+#endif
 
 /* The game draws a 320x240 picture doubled to fill the 640x480 screen. The
  * code still works in screen pixels, but every rectangle is widened to whole
@@ -359,12 +386,19 @@ void draw_rect(int x, int y, int w, int h, Color c)
         w = x1 - x; h = y1 - y;
     }
     if (x + w <= 0 || y + h <= 0 || x >= SCREEN_W || y >= SCREEN_H) return;
+#ifndef __EMSCRIPTEN__
+    int x0 = x < clip_x0 ? clip_x0 : x, y0 = y < clip_y0 ? clip_y0 : y;
+    int x1 = x + w > clip_x ? clip_x : x + w, y1 = y + h > clip_y ? clip_y : y + h;
+    if (blending) paint_blend(x0, y0, x1, y1, c & 0xFFFFFF);
+    else paint_fill(x0, y0, x1, y1, c & 0xFFFFFF);
+#else
     if (blending) { blend_rect(x, y, w, h, c); return; }
     SDL_Rect r = {(Sint16)x, (Sint16)y, (Uint16)w, (Uint16)h};
     /* SDL 1.2 rects use 16-bit numbers: clip big ones to the screen first. */
     if (x < 0) { r.x = 0; r.w = (Uint16)(w + x); }
     if (y < 0) { r.y = 0; r.h = (Uint16)(h + y); }
     SDL_FillRect(screen, &r, map(c));
+#endif
 }
 
 void draw_frame(int x, int y, int w, int h, int t, Color c)
@@ -375,7 +409,7 @@ void draw_frame(int x, int y, int w, int h, int t, Color c)
     draw_rect(x + w - t, y + t, t, h - 2 * t, c);
 }
 
-static void blit(SDL_Surface *s, int x, int y)
+static void blit(SDL_Surface *s, int x, int y, const Image *img)
 {
     blit_count++;
     if (!s) return;
@@ -384,35 +418,70 @@ static void blit(SDL_Surface *s, int x, int y)
     int x0 = x < clip_x0 ? clip_x0 : x, y0 = y < clip_y0 ? clip_y0 : y;
     int x1 = x + s->w < clip_x ? x + s->w : clip_x, y1 = y + s->h < clip_y ? y + s->h : clip_y;
     if (x1 <= x0 || y1 <= y0) return;
+#ifndef __EMSCRIPTEN__
+    paint_picture(s->pixels, s->pitch / 4, img && img->solid, img ? img->runs : NULL, x, y, x0, y0, x1, y1);
+#else
+    (void)img;
     SDL_Rect src = {(Sint16)(x0 - x), (Sint16)(y0 - y), (Uint16)(x1 - x0), (Uint16)(y1 - y0)};
     SDL_Rect dst = {(Sint16)x0, (Sint16)y0, src.w, src.h};
     SDL_BlitSurface(s, &src, screen, &dst);
+#endif
+}
+
+#ifndef __EMSCRIPTEN__
+/* The painter reads pictures and text when the frame is finished, so ones
+ * that are done with wait here until then. */
+#define MAX_BIN 512
+static struct { SDL_Surface *s; PaintRuns *runs; } bin[MAX_BIN];
+static int bin_count;
+
+static void finish_painting(void)
+{
+    paint_finish();
+    while (bin_count > 0) {
+        bin_count--;
+        SDL_FreeSurface(bin[bin_count].s);
+        paint_runs_free(bin[bin_count].runs);
+    }
+}
+
+static void throw_away(SDL_Surface *s, PaintRuns *runs)
+{
+    if (bin_count == MAX_BIN) finish_painting();
+    bin[bin_count].s = s;
+    bin[bin_count++].runs = runs;
+}
+#endif
+
+/* Takes over s. */
+static Image *image_from(SDL_Surface *s)
+{
+#ifndef __EMSCRIPTEN__
+    /* Convert once to the painter's format (in normal memory: see hw above).
+     * One with see-through parts keeps them, as text does. */
+    bool alpha = s->format->Amask != 0;
+    SDL_Surface *fast = SDL_CreateRGBSurface(SDL_SWSURFACE, s->w, s->h, 32, 0x00FF0000, 0x0000FF00, 0x000000FF,
+                                             alpha ? 0xFF000000 : 0);
+    if (!fast) { SDL_FreeSurface(s); return NULL; }
+    SDL_SetAlpha(s, 0, 255);
+    SDL_BlitSurface(s, NULL, fast, NULL);
+    SDL_FreeSurface(s);
+    s = fast;
+#endif
+    Image *img = calloc(1, sizeof *img);
+    if (!img) { SDL_FreeSurface(s); return NULL; }
+    img->s = s;
+#ifndef __EMSCRIPTEN__
+    img->solid = true;
+    if (alpha) img->runs = paint_runs_make(s->pixels, s->pitch / 4, s->w, s->h, &img->solid);
+#endif
+    return img;
 }
 
 Image *image_load(const char *path)
 {
     SDL_Surface *s = IMG_Load(path);
-    if (!s) return NULL;
-#ifndef __EMSCRIPTEN__
-    /* Convert once to the screen's format so drawing it every frame is a
-     * plain copy (in normal memory: see hw above). */
-    SDL_Surface *fast = NULL;
-    if (s->format->Amask) { /* keeps its see-through parts, as text does */
-        fast = SDL_CreateRGBSurface(SDL_SWSURFACE, s->w, s->h, 32, 0x00FF0000, 0x0000FF00,
-                                    0x000000FF, 0xFF000000);
-        if (fast) {
-            SDL_SetAlpha(s, 0, 255);
-            SDL_BlitSurface(s, NULL, fast, NULL);
-            SDL_SetAlpha(fast, SDL_SRCALPHA, 255);
-        }
-    } else {
-        fast = SDL_ConvertSurface(s, screen->format, SDL_SWSURFACE);
-    }
-    if (fast) { SDL_FreeSurface(s); s = fast; }
-#endif
-    Image *img = malloc(sizeof *img);
-    img->s = s;
-    return img;
+    return s ? image_from(s) : NULL;
 }
 
 static Uint32 get_pixel(SDL_Surface *s, int x, int y)
@@ -429,10 +498,9 @@ static Uint32 get_pixel(SDL_Surface *s, int x, int y)
 
 Image *image_load_fit(const char *path, int max_w, int max_h)
 {
-    Image *img = image_load(path);
-    if (!img) return NULL;
-    SDL_Surface *src = img->s;
-    if (src->w <= max_w && src->h <= max_h) return img;
+    SDL_Surface *src = IMG_Load(path);
+    if (!src) return NULL;
+    if (src->w <= max_w && src->h <= max_h) return image_from(src);
 
     /* Keep the shape: shrink by whichever side is further over. */
     int w = max_w, h = src->h * max_w / src->w;
@@ -444,7 +512,7 @@ Image *image_load_fit(const char *path, int max_w, int max_h)
      * pixels with alpha 0 as invisible. */
     SDL_Surface *dst = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, 0x00FF0000, 0x0000FF00,
                                             0x000000FF, 0xFF000000);
-    if (!dst) return img;
+    if (!dst) return image_from(src);
     SDL_LockSurface(src);
     SDL_LockSurface(dst);
     /* Average the source pixels under each new pixel, so text and edges
@@ -470,24 +538,191 @@ Image *image_load_fit(const char *path, int max_w, int max_h)
     SDL_UnlockSurface(dst);
     SDL_UnlockSurface(src);
     SDL_FreeSurface(src);
+    Image *img = calloc(1, sizeof *img);
+    if (!img) { SDL_FreeSurface(dst); return NULL; }
+    img->s = dst; /* already in the painter's format */
 #ifndef __EMSCRIPTEN__
-    SDL_Surface *fast = SDL_ConvertSurface(dst, screen->format, SDL_SWSURFACE);
-    if (fast) { SDL_FreeSurface(dst); dst = fast; }
+    img->solid = true;
 #endif
-    img->s = dst;
     return img;
 }
 
 void image_free(Image *img)
 {
     if (!img) return;
+#ifndef __EMSCRIPTEN__
+    throw_away(img->s, img->runs);
+#else
     SDL_FreeSurface(img->s);
+#endif
     free(img);
 }
 
+/* ---- loading in the background ---- */
+
+#ifndef __EMSCRIPTEN__
+/* On the Miyoo a second thread does it: one piece of box art takes longer
+ * than a whole frame, and at top speed you pass 19 games a second. */
+struct ImageJob {
+    char *path;
+    int max_w, max_h;
+    Image *img;
+    bool started, finished, dropped;
+    ImageJob *next;
+};
+
+static pthread_mutex_t jobs_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t jobs_work = PTHREAD_COND_INITIALIZER, jobs_idle = PTHREAD_COND_INITIALIZER;
+static bool loading;
+static ImageJob *jobs; /* waiting, next one first */
+static int jobs_waiting;
+
+static void job_free(ImageJob *j)
+{
+    free(j->path);
+    free(j);
+}
+
+static void *load_jobs(void *arg)
+{
+    (void)arg;
+#ifdef __linux__
+    /* let drawing and sound go first when all three want the processor */
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+#endif
+    pthread_mutex_lock(&jobs_lock);
+    for (;;) {
+        while (!jobs) {
+            loading = false;
+            pthread_cond_signal(&jobs_idle);
+            pthread_cond_wait(&jobs_work, &jobs_lock);
+        }
+        loading = true;
+        ImageJob *j = jobs;
+        jobs = j->next;
+        jobs_waiting--;
+        j->started = true;
+        pthread_mutex_unlock(&jobs_lock);
+        Image *img = image_load_fit(j->path, j->max_w, j->max_h);
+        pthread_mutex_lock(&jobs_lock);
+        if (j->dropped) {
+            /* never drawn, so it needn't wait for the painter */
+            if (img) {
+                SDL_FreeSurface(img->s);
+                paint_runs_free(img->runs);
+                free(img);
+            }
+            job_free(j);
+        } else {
+            j->img = img;
+            j->finished = true;
+        }
+    }
+    return NULL;
+}
+
+/* Before exiting: a crash on the way out would stop Onion starting the game. */
+static void wait_for_loader(void)
+{
+    pthread_mutex_lock(&jobs_lock);
+    while (loading) pthread_cond_wait(&jobs_idle, &jobs_lock);
+    pthread_mutex_unlock(&jobs_lock);
+}
+
+ImageJob *image_job_start(const char *path, int max_w, int max_h, bool urgent)
+{
+    static int running; /* 1 yes, -1 it couldn't start */
+    if (!running) {
+        pthread_t t;
+        running = pthread_create(&t, NULL, load_jobs, NULL) == 0 ? 1 : -1;
+        if (running > 0) pthread_detach(t);
+    }
+    pthread_mutex_lock(&jobs_lock);
+    bool full = jobs_waiting >= 2 && !urgent;
+    pthread_mutex_unlock(&jobs_lock);
+    if (full) return NULL;
+    ImageJob *j = calloc(1, sizeof *j);
+    if (!j || !(j->path = strdup(path))) { free(j); return NULL; }
+    j->max_w = max_w;
+    j->max_h = max_h;
+    if (running < 0) {
+        j->img = image_load_fit(path, max_w, max_h);
+        j->finished = true;
+        return j;
+    }
+    pthread_mutex_lock(&jobs_lock);
+    ImageJob **at = &jobs;
+    while (*at && !urgent) at = &(*at)->next;
+    j->next = *at;
+    *at = j;
+    jobs_waiting++;
+    pthread_cond_signal(&jobs_work);
+    pthread_mutex_unlock(&jobs_lock);
+    return j;
+}
+
+bool image_job_done(ImageJob *j, Image **img)
+{
+    pthread_mutex_lock(&jobs_lock);
+    bool finished = j->finished;
+    pthread_mutex_unlock(&jobs_lock);
+    if (!finished) return false;
+    *img = j->img;
+    job_free(j);
+    return true;
+}
+
+void image_job_cancel(ImageJob *j)
+{
+    if (!j) return;
+    pthread_mutex_lock(&jobs_lock);
+    bool mine = true; /* nobody else will free it */
+    if (!j->started && !j->finished) {
+        ImageJob **at = &jobs;
+        while (*at != j) at = &(*at)->next;
+        *at = j->next;
+        jobs_waiting--;
+    } else if (!j->finished) {
+        j->dropped = true;
+        mine = false;
+    }
+    pthread_mutex_unlock(&jobs_lock);
+    if (!mine) return;
+    image_free(j->img);
+    job_free(j);
+}
+#else
+/* The browser has one thread: load right away, one picture a frame. */
+struct ImageJob { Image *img; };
+static bool loaded_this_frame;
+
+ImageJob *image_job_start(const char *path, int max_w, int max_h, bool urgent)
+{
+    if (loaded_this_frame && !urgent) return NULL;
+    loaded_this_frame = true;
+    ImageJob *j = malloc(sizeof *j);
+    if (j) j->img = image_load_fit(path, max_w, max_h);
+    return j;
+}
+
+bool image_job_done(ImageJob *j, Image **img)
+{
+    *img = j->img;
+    free(j);
+    return true;
+}
+
+void image_job_cancel(ImageJob *j)
+{
+    if (!j) return;
+    image_free(j->img);
+    free(j);
+}
+#endif
+
 int image_w(const Image *img) { return img ? img->s->w : 0; }
 int image_h(const Image *img) { return img ? img->s->h : 0; }
-void draw_image(const Image *img, int x, int y) { if (img) blit(img->s, x, y); }
+void draw_image(const Image *img, int x, int y) { if (img) blit(img->s, x, y, img); }
 
 /* Light text gets a dark outline so it reads on any background.
  * Dark text (on signs) gets none. */
@@ -511,9 +746,8 @@ static void put_block(SDL_Surface *s, int x, int y, int n, Uint32 px)
 static bool outlines = true;
 void text_outline(bool on) { outlines = on; }
 
-Text *text_render(const char *s, FontSize size, Color c)
+static Text *text_make(const char *s, FontSize size, Color c)
 {
-    if (!s || !*s) return NULL;
     int k = FONT_SCALE[size], o = FONT_OUTLINE[size];
     int w = font_width(s) * k + 2 * o, h = FONT_ROWS * k + 2 * o;
     SDL_Surface *surf = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, 0x00FF0000, 0x0000FF00,
@@ -546,24 +780,62 @@ Text *text_render(const char *s, FontSize size, Color c)
         }
     }
     SDL_UnlockSurface(surf);
-#ifndef __EMSCRIPTEN__
-    SDL_SetAlpha(surf, SDL_SRCALPHA, 255); /* stays in normal memory: see hw above */
-#endif
     Text *t = malloc(sizeof *t);
+    if (!t) { SDL_FreeSurface(surf); return NULL; }
     t->s = surf;
+    t->users = 1;
+    return t;
+}
+
+/* Most text on screen is the same from one frame to the next, so the last
+ * ones made are kept on a shelf and handed out again. */
+#define SHELF 64
+static struct { char s[64]; FontSize size; Color c; bool outline; unsigned used; Text *t; } shelf[SHELF];
+
+Text *text_render(const char *s, FontSize size, Color c)
+{
+    static unsigned now;
+    if (!s || !*s) return NULL;
+    if (strlen(s) >= sizeof shelf[0].s) return text_make(s, size, c);
+    int oldest = 0;
+    now++;
+    for (int i = 0; i < SHELF; i++) {
+        if (shelf[i].t && shelf[i].c == c && shelf[i].size == size && shelf[i].outline == outlines &&
+            !strcmp(shelf[i].s, s)) {
+            shelf[i].used = now;
+            shelf[i].t->users++;
+            return shelf[i].t;
+        }
+        if (shelf[i].used < shelf[oldest].used) oldest = i;
+    }
+    Text *t = text_make(s, size, c);
+    if (!t) return NULL;
+    text_free(shelf[oldest].t);
+    strcpy(shelf[oldest].s, s);
+    shelf[oldest].size = size;
+    shelf[oldest].c = c;
+    shelf[oldest].outline = outlines;
+    shelf[oldest].used = now;
+    shelf[oldest].t = t;
+    t->users++;
     return t;
 }
 
 void text_free(Text *t)
 {
-    if (!t) return;
+    if (!t || --t->users > 0) return;
+#ifndef __EMSCRIPTEN__
+    throw_away(t->s, NULL);
+#else
     SDL_FreeSurface(t->s);
+#endif
     free(t);
 }
 
+int text_measure(const char *s, FontSize size) { return font_width(s) * FONT_SCALE[size] + 2 * FONT_OUTLINE[size]; }
 int text_w(const Text *t) { return t ? t->s->w : 0; }
 int text_h(const Text *t) { return t ? t->s->h : 0; }
-void draw_text(const Text *t, int x, int y) { if (t) blit(t->s, x, y); }
+void draw_text(const Text *t, int x, int y) { if (t) blit(t->s, x, y, NULL); }
 
 void draw_text_now(const char *s, FontSize size, Color c, int x, int y)
 {
@@ -576,10 +848,16 @@ void platform_present(void)
 {
 #ifdef __EMSCRIPTEN__
     SDL_Flip(screen);
+    loaded_this_frame = false;
 #else
+    Uint32 begin = SDL_GetTicks();
+    finish_painting();
+    Uint32 painted = SDL_GetTicks();
     SDL_BlitSurface(screen, NULL, hw, NULL);
     SDL_BlitSurface(hw, NULL, video, NULL);
     SDL_Flip(video);
+    paint_ms += painted - begin;
+    show_ms += SDL_GetTicks() - painted;
 #endif
 }
 

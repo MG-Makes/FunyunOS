@@ -634,6 +634,7 @@ void level_free(Level *lv)
 {
     card_close(lv);
     for (int i = 0; i < lv->spot_count; i++) {
+        image_job_cancel(lv->spots[i].art_job);
         image_free(lv->spots[i].art);
         text_free(lv->spots[i].title);
         text_free(lv->spots[i].title2);
@@ -878,7 +879,9 @@ Action level_update(Level *lv, const Input *in, float dt)
         card_close(lv);
         if (want >= 0) card_open(lv, want);
     }
-    if (lv->card_spot >= 0 && lv->card_t < 1) lv->card_t = fminf(1, lv->card_t + dt / CARD_GROW_TIME);
+    if (lv->card_job && image_job_done(lv->card_job, &lv->card_art)) lv->card_job = NULL;
+    if (lv->card_spot >= 0 && lv->card_t < 1)
+        lv->card_t = fminf(lv->card_job ? 0.99f : 1, lv->card_t + dt / CARD_GROW_TIME);
     Action act = {ACT_NONE, -1};
     Player *p = &lv->player;
 
@@ -1395,9 +1398,7 @@ static const Game *spot_game(const Level *lv, const Spot *s)
 /* Splits a game's name over two lines that fit max_w. */
 static void make_titles(Spot *s, const char *name, int max_w)
 {
-    Text *one = text_render(name, FONT_SMALL, CREAM);
-    if (!one || text_w(one) <= max_w) { s->title = one; return; }
-    text_free(one);
+    if (text_measure(name, FONT_SMALL) <= max_w) { s->title = text_render(name, FONT_SMALL, CREAM); return; }
     /* the most words that fit on the first line */
     char first[128] = "";
     int len = (int)strlen(name), cut = 0;
@@ -1405,10 +1406,7 @@ static void make_titles(Spot *s, const char *name, int max_w)
         if (name[i] == ' ' || name[i] == 0) {
             char buf[128];
             snprintf(buf, sizeof buf, "%.*s", i, name);
-            Text *t = text_render(buf, FONT_SMALL, CREAM);
-            bool fits = t && text_w(t) <= max_w;
-            text_free(t);
-            if (!fits) break;
+            if (text_measure(buf, FONT_SMALL) > max_w) break;
             cut = i;
             snprintf(first, sizeof first, "%s", buf);
         }
@@ -1420,27 +1418,45 @@ static void make_titles(Spot *s, const char *name, int max_w)
     s->title2 = fit_text(rest, FONT_SMALL, CREAM, max_w);
 }
 
+/* Box art and names, for the games on screen and some way to each side. */
 static void manage_assets(Level *lv)
 {
     float cam = lv->player.camera;
-    int loads = 0; /* box art loads this frame: one at most, so running stays smooth */
+    /* where you're looking: the middle of the screen, or ahead when running */
+    float eye = cam + SCREEN_W / 2 + lv->player.vx * 0.15f;
     for (int i = 0; i < lv->spot_count; i++) {
         Spot *s = &lv->spots[i];
         if (s->kind != SPOT_GAME) continue;
         float x = (float)s->x;
+        if (s->art_job && image_job_done(s->art_job, &s->art)) {
+            s->art_job = NULL;
+            s->art_missing = !s->art;
+        }
         if (x >= cam - 500 && x <= cam + SCREEN_W + 500) {
-            const Game *g = spot_game(lv, s);
-            if (!s->art && !s->art_missing && loads++ == 0) {
-                s->art = image_load_fit(g->img, ART_W, ART_H);
-                if (!s->art) s->art_missing = true;
-            }
-            if (!s->title) make_titles(s, g->name, GAME_SPACING - 16);
+            if (!s->title) make_titles(s, spot_game(lv, s)->name, GAME_SPACING - 16);
         } else if (x < cam - 2000 || x > cam + SCREEN_W + 2000) {
-            if (s->art) { image_free(s->art); s->art = NULL; }
+            image_job_cancel(s->art_job);
+            s->art_job = NULL;
+            image_free(s->art);
+            s->art = NULL;
             text_free(s->title);
             text_free(s->title2);
             s->title = s->title2 = NULL;
         }
+    }
+    /* load what's nearest to that, until the loader has enough to do */
+    for (;;) {
+        Spot *best = NULL;
+        float best_d = SCREEN_W / 2 + 700;
+        for (int i = 0; i < lv->spot_count; i++) {
+            Spot *s = &lv->spots[i];
+            if (s->kind != SPOT_GAME || s->art || s->art_job || s->art_missing) continue;
+            float d = fabsf((float)s->x - eye);
+            if (d < best_d) { best_d = d; best = s; }
+        }
+        if (!best) return;
+        best->art_job = image_job_start(spot_game(lv, best)->img, ART_W, ART_H, false);
+        if (!best->art_job) return;
     }
 }
 
@@ -1635,6 +1651,8 @@ enum { PIC_CONSOLE, PIC_STAR, PIC_HOME };
 
 static void card_close(Level *lv)
 {
+    image_job_cancel(lv->card_job);
+    lv->card_job = NULL;
     image_free(lv->card_art);
     lv->card_art = NULL;
     for (int i = 0; i < 8; i++) {
@@ -1687,7 +1705,7 @@ static void card_open_game(Level *lv, int spot)
     const Spot *s = &lv->spots[spot];
     const Game *g = spot_game(lv, s);
     const Console *c = &lv->lib->consoles[s->console];
-    lv->card_art = image_load_fit(g->img, CARD_ART_W, CARD_ART_H);
+    lv->card_job = image_job_start(g->img, CARD_ART_W, CARD_ART_H, true);
     lv->card_pic = PIC_CONSOLE;
     snprintf(lv->card_pic_id, sizeof lv->card_pic_id, "%s", c->id);
     lv->card_verb = "Play";
