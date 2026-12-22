@@ -82,7 +82,7 @@ void desk_test_wifi(int level); /* -2: the real one */
 /* The room behind the desk. False if the pictures aren't there. */
 bool desk_background(const Level *lv);
 /* The desk top, between screen x0 and x1. */
-void desk_top(const Level *lv, int x0, int x1);
+void desk_top(const Level *lv, int x0, int x1, int slid);
 /* Everything that stands on the desk. */
 void desk_things(const Level *lv);
 

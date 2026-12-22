@@ -26,7 +26,7 @@ The desk stops 170 px past the last cartridge holder. With few consoles the desk
 
 The sky follows the clock, as it does now. Layers may need to be baked into repeating strips instead of drawn as rectangles (speed on the device).
 
-The pictures in `web/desk/` are made by `export_game.py` (run it after changing any art) and go to both builds. `src/desk.c` places them and draws the cartridge holders, 6 consoles each. Daytime only.
+Most pictures in `web/desk/` are now made by `polish.py` (see "Dec 22 redraw" below). They go to both builds. `src/desk.c` places them and draws the cartridge holders, 6 consoles each. Daytime only.
 
 Not built yet: the chest and cartridge animations squeezing him as he drops in (he just sinks in).
 
@@ -103,6 +103,17 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - The monitor is named RetroNAV: the name is on the shell strip below the glass, centred between the vent lines and the search button, in the same 5x7 font size as the CHORES note (drawn in `crt_picture` in `export_game.py`).
 - The overworld shows no place name at the top left (`draw_top_left` skips the hub).
 - The overworld button bar reads A Jump, Y Track, Up In, L2/R2 Console, Select Search. Y changes the song (see `src/music.c` in CLAUDE.md).
+
+## Dec 22 redraw (signed off, in the game)
+
+- `polish.py` (things you can touch), `polish_props.py` (background) and `pixelkit.py` (shared drawing tools and colours) make 24 of the pictures. Run `python3 design/theme/polish.py [names]`, then copy the results from `design/theme/polish/` to `web/desk/`.
+- Don't run `export_game.py`, `refresh.py` or `cat_phone.py` on their own any more: they write the older art over `web/desk/`.
+- Kept from before, because the redrawn ones were rejected: the baseball mitt, the homework, every lined paper note (Faves, Recents, My Consoles, Comics), and the monitor's gear and search buttons.
+- The can has the redrawn shape, with the original star, lettering and stripes: the star sits in line with "Cola". The marbles are piled as in the original, mixed sizes and overlapping, but cut to the inside of the jar.
+- No line across the lower part of the monitor: it ran into the buttons.
+- The lamp stands left of the backpack (`LAMP_X` in `src/desk.c`), leaning right, toward it. It was redrawn shorter (216 px tall, it was 298) so the cat clock's face stays clear. It no longer comes after the globe on a long desk.
+- When you jump you see a bit more: the background rises behind the things in front, the view most, then the wall, then the props, and more of the desk's top shows. The amounts are `LIFT_*` in `src/tuning.h`. The console worlds do the same (`layer()` in `src/scenery.c`). Sinking the background was rejected.
+- The name on the backpack must fit `NAME_ROOM` (160 px). The zip ends above it, so keep half-pixel rows 70 to 84 of the bag clear, and the mitt stands far enough right not to cover the last letter.
 
 ## Rules and open points
 

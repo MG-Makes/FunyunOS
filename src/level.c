@@ -1030,14 +1030,14 @@ Action level_update(Level *lv, const Input *in, float dt)
 static void draw_background(const Level *lv)
 {
     if (lv->kind == LEVEL_HUB && desk_background(lv)) return;
-    scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera);
+    scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera, lv->player.lift);
 }
 
 /* The ground between screen x0 and x1. */
-static void draw_ground_span(const Level *lv, int x0, int x1)
+static void draw_ground_span(const Level *lv, int x0, int x1, int slid)
 {
     if (lv->kind == LEVEL_HUB) {
-        desk_top(lv, x0, x1);
+        desk_top(lv, x0, x1, slid);
         return;
     }
     scenery_ground(&lv->theme, x0, x1, lv->player.camera);
@@ -2071,11 +2071,13 @@ void level_draw(Level *lv)
     draw_background(lv);
     /* On the desk, high up, the camera looks up: the room stays put and
      * everything on the desk slides down. */
+    int slid = 0;
     if (lv->kind == LEVEL_HUB) {
         int up = HEADROOM - (int)lv->player.y;
-        draw_lift((up < 0 ? 0 : up > LIFT_MAX ? LIFT_MAX : up) & ~1);
+        slid = (up < 0 ? 0 : up > LIFT_MAX ? LIFT_MAX : up) & ~1;
+        draw_lift(slid);
     }
-    draw_ground_span(lv, 0, SCREEN_W);
+    draw_ground_span(lv, 0, SCREEN_W, slid);
 
     int cam = (int)lv->player.camera;
     bool desk = lv->kind == LEVEL_HUB;

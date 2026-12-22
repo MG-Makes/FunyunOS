@@ -10,7 +10,8 @@
 /* Call once a frame before drawing a level: works out the time of day. */
 void scenery_begin(const Theme *t, bool cave);
 
-void scenery_back(const Theme *t, bool cave, float camera);
+/* lift: how far above the ground the player is. The background rises a little with it. */
+void scenery_back(const Theme *t, bool cave, float camera, float lift);
 /* The ground between screen x0 and x1. */
 void scenery_ground(const Theme *t, int x0, int x1, float camera);
 

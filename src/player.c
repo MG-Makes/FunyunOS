@@ -8,6 +8,12 @@
 #include "sprites.h"
 #include "tuning.h"
 
+static float lift_now(const Player *p)
+{
+    float up = GROUND_Y - p->y;
+    return up < 0 ? 0 : up > LIFT_LIMIT ? LIFT_LIMIT : up;
+}
+
 void player_place(Player *p, float x, float y, int level_width)
 {
     memset(p, 0, sizeof *p);
@@ -20,6 +26,7 @@ void player_place(Player *p, float x, float y, int level_width)
     p->blink_timer = 2.0f;
     p->force_anim = -1;
     p->fade = 255;
+    p->lift = lift_now(p);
     p->camera = x - SCREEN_W * 0.5f;
     if (p->camera < 0) p->camera = 0;
     if (p->camera > level_width - SCREEN_W) p->camera = (float)(level_width - SCREEN_W);
@@ -116,6 +123,7 @@ void player_drop(Player *p, float x)
     p->on_ground = false;
     p->warp = WARP_DROP;
     p->stretch = 0.25f;
+    p->lift = lift_now(p);
     snap_camera(p);
     p->camera = x - SCREEN_W * 0.5f; /* centre on the landing spot */
     if (p->camera < 0) p->camera = 0;
@@ -309,6 +317,12 @@ static void choose_frame(const Player *p, Pose *pose)
     }
 }
 
+static void update_lift(Player *p, float dt)
+{
+    float k = LIFT_FOLLOW * dt;
+    p->lift += (lift_now(p) - p->lift) * (k > 1 ? 1 : k);
+}
+
 static void update_camera(Player *p, float dt)
 {
     float ahead = p->vx * CAMERA_LOOKAHEAD;
@@ -325,6 +339,7 @@ static void update_camera(Player *p, float dt)
 void player_update(Player *p, const Input *in, float dt, const Stop *stops, int stop_count,
                    const Platform *plats, int plat_count)
 {
+    update_lift(p, dt);
     if (p->through > 0) p->through -= dt;
     /* where the shadow falls: the nearest platform under the feet, else the ground */
     p->shadow_y = GROUND_Y;

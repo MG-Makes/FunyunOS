@@ -289,6 +289,17 @@ static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int fi
 
 static char owner[16]; /* from name.txt, see load_name */
 
+#define NAME_CX 150   /* the middle of the backpack's front, from its picture's left edge */
+#define NAME_ROOM 160 /* the widest a name can be there: the front is 172 across */
+
+/* S: from one dot of a letter to the next. dot: how wide each is drawn. */
+static int name_width(const char *s, int S, int dot, int gap)
+{
+    int w = -gap;
+    for (; *s; s++) w += (font_glyph((unsigned char)*s)->w - 1) * S + dot + gap;
+    return w;
+}
+
 /* Your name on the backpack: just the letters, in the star patch's off-white,
  * centred on the blank panel. */
 static void draw_name_tag(const char *name, int cx, int cy)
@@ -298,18 +309,26 @@ static void draw_name_tag(const char *name, int cx, int cy)
     char up[16];
     snprintf(up, sizeof up, "%s", name);
     for (char *c = up; *c; c++) *c = (char)toupper((unsigned char)*c);
-    /* twice as tall as wide-dot letters; 1.5 wide while the name is short */
-    const int S = strlen(up) <= NAME_TYPED_MAX ? 3 : 2, H = 4;
-    int w = 0;
-    for (const char *q = up; *q; q++) w += (font_glyph((unsigned char)*q)->w + 2) * S;
-    w -= S; /* no gap after the last letter */
+    /* Twice as tall as wide-dot letters; 1.5 wide while the name is short. If
+     * it's too wide for the bag the gaps close up, then the letters get
+     * thinner, then the end is cut (only a long name.txt gets that far). */
+    size_t len = strlen(up);
+    int S = len <= NAME_TYPED_MAX ? 3 : 2, dot = 2 * S, gap = S;
+    int w = name_width(up, S, dot, gap);
+    if (w > NAME_ROOM) w = name_width(up, S, dot, gap = 2);
+    if (w > NAME_ROOM) w = name_width(up, S = 2, dot = 2, gap = 2);
+    while (w > NAME_ROOM && len > 1) {
+        up[--len] = 0;
+        w = name_width(up, S, dot, gap);
+    }
+    const int H = 4;
     int x = (cx - w / 2) & ~1, y = (cy - 7 * H / 2) & ~1;
     for (const char *q = up; *q; q++) {
         const Glyph *g = font_glyph((unsigned char)*q);
         for (int r = 0; r < 7; r++)
             for (int c = 0; c < g->w; c++)
-                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * H, 2 * S, H, 0xFDF6E5);
-        x += (g->w + 2) * S;
+                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * H, dot, H, 0xFDF6E5);
+        x += (g->w - 1) * S + dot + gap;
     }
 }
 
@@ -493,13 +512,13 @@ static void draw_kite(float x, float y)
 
 /* The plane crosses the whole view in 50 seconds, then is gone for 20. At
  * night only its lights show. */
-static void draw_plane(bool dark)
+static void draw_plane(bool dark, int sink)
 {
     if (!pic[P_PLANE]) return;
     int w = image_w(pic[P_PLANE]);
     float u = fmodf((float)platform_time() + 12, 70) / 50;
     if (u > 1) return;
-    int x = (int)((SCREEN_W + w) * u) - w, y = 78 - (int)(20 * u);
+    int x = (int)((SCREEN_W + w) * u) - w, y = 78 - (int)(20 * u) + sink;
     x &= ~1;
     y &= ~1;
     if (!dark) {
@@ -545,6 +564,7 @@ static void draw_cat(int x, int y)
 }
 
 #define WALL 0xFFEED0
+#define LAMP_X 28
 #define GLASS_X 26 /* the glass inside a window picture */
 #define GLASS_Y 48
 #define GLASS_W 272
@@ -557,9 +577,9 @@ void desk_name_preview(const char *name, int x, int y, int w, int h, Color edge)
     draw_rect(x, y, w, h, WALL);
     if (!pic[P_BAG]) return;
     draw_clip_rect(x, y, w, h);
-    int bx = (x + w / 2 - 142) & ~1, by = (y + h - 186) & ~1; /* the name near the bottom */
+    int bx = (x + w / 2 - NAME_CX) & ~1, by = (y + h - 186) & ~1; /* the name near the bottom */
     draw_image(pic[P_BAG], bx, by);
-    if (name[0]) draw_name_tag(name, bx + 142, by + 154);
+    if (name[0]) draw_name_tag(name, bx + NAME_CX, by + 154);
     draw_clip_off();
 }
 
@@ -577,12 +597,16 @@ bool desk_background(const Level *lv)
     load_view(dark);
     int sky = dark ? P_SKY_NIGHT : P_SKY, near = dark ? P_NEAR_NIGHT : P_NEAR;
     if (!pic[sky] || !pic[near] || !pic[P_WINDOW1] || !pic[P_WINDOW2]) return false;
-    float c = lv->player.camera;
+    float c = lv->player.camera, lift = lv->player.lift;
+    /* how far each layer has risen with a jump */
+    int sky_y = -((int)(lift * LIFT_SKY) & ~1), near_y = -((int)(lift * LIFT_VIEW) & ~1);
+    int wall_y = -((int)(lift * LIFT_WALL) & ~1), props_y = -((int)(lift * LIFT_PROPS) & ~1);
+    int glass_y = GLASS_Y + wall_y;
     int sky_x = -(int)(c * view_speed(lv, sky, 0.01f));
-    put(sky, sky_x, 0);
-    draw_plane(dark);
-    if (!dark) draw_kite(sky_x + 300, 108); /* nobody flies one in the dark */
-    put(near, -(int)(c * view_speed(lv, near, 0.03f)), 0);
+    put(sky, sky_x, sky_y);
+    draw_plane(dark, sky_y);
+    if (!dark) draw_kite(sky_x + 300, 108 + sky_y); /* nobody flies one in the dark */
+    put(near, -(int)(c * view_speed(lv, near, 0.03f)), near_y);
 
     /* the wall: one window at the start of the hub and one at the end */
     float speed = layer_speed(lv, 1100, 0.06f, 0.12f);
@@ -594,57 +618,62 @@ bool desk_background(const Level *lv)
     int gaps = (x2 - x1) / 800;
     if (gaps < 1) gaps = 1;
     /* plain wall everywhere except behind the glass */
-    draw_rect(0, 0, SCREEN_W, GLASS_Y, WALL);
-    draw_rect(0, GLASS_Y + GLASS_H, SCREEN_W, SCREEN_H - GLASS_Y - GLASS_H, WALL);
+    draw_rect(0, 0, SCREEN_W, glass_y, WALL);
+    draw_rect(0, glass_y + GLASS_H, SCREEN_W, SCREEN_H - glass_y - GLASS_H, WALL);
     int wall = 0; /* the wall is drawn up to here */
     for (int k = 0; k <= gaps; k++) {
         int g = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2) + GLASS_X;
         if (g > SCREEN_W + 100) break;
-        if (g > wall) draw_rect(wall, GLASS_Y, g - wall, GLASS_H, WALL);
+        if (g > wall) draw_rect(wall, glass_y, g - wall, GLASS_H, WALL);
         if (g + GLASS_W > wall) wall = g + GLASS_W;
     }
-    if (wall < SCREEN_W) draw_rect(wall, GLASS_Y, SCREEN_W - wall, GLASS_H, WALL);
+    if (wall < SCREEN_W) draw_rect(wall, glass_y, SCREEN_W - wall, GLASS_H, WALL);
     for (int k = 0; k <= gaps; k++) {
         int wx = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2), next = off + x1 + (int)((long)(x2 - x1) * (k + 1) / gaps / 2 * 2);
-        put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16);
-        if (k < gaps && pic[P_POSTER]) put(P_POSTER, (wx + ww + next - image_w(pic[P_POSTER])) / 2 & ~1, 88);
+        put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16 + wall_y);
+        if (k < gaps && pic[P_POSTER]) put(P_POSTER, (wx + ww + next - image_w(pic[P_POSTER])) / 2 & ~1, 88 + wall_y);
     }
 
-    draw_cat(off + 84, 24);
+    draw_cat(off + 84, 18 + wall_y);
 
     /* The things further back on the desk. The first three are always there; a
      * longer hub adds more to their right. Anything that would stick out past
      * the end of a short desk is left out. */
-    static const int placed[] = {200, 500, 400};
+    static const int placed[] = {200, 500, 440}; /* the glove stays clear of the name on the backpack */
     float drift = layer_speed(lv, 1130, 0.13f, 0.2f); /* a short desk still gets as far as the glove */
     int at = -(int)(c * drift) & ~1, room = layer_span(lv, drift) - 190, x = 0;
+    /* the lamp fills the space left of the backpack */
+    if (pic[P_LAMP]) put(P_LAMP, at + LAMP_X, GROUND_Y - image_h(pic[P_LAMP]) + 2 + props_y);
     for (int k = 0; k < 400; k++) {
-        /* a very long desk starts again after the lamp, without the backpack */
-        int n = P_COUNT - P_BAG, i = P_BAG + (k < n ? k : 1 + (k - n) % (n - 1));
+        /* a very long desk starts again after the globe, without the backpack */
+        int n = P_LAMP - P_BAG, i = P_BAG + (k < n ? k : 1 + (k - n) % (n - 1));
         if (!pic[i]) continue;
         int left = k < 3 ? placed[k] : x + 20;
         if (left + image_w(pic[i]) > room) {
             if (k < 3) continue;
             break;
         }
-        int top = GROUND_Y - image_h(pic[i]) + 2;
+        int top = GROUND_Y - image_h(pic[i]) + 2 + props_y;
         put(i, at + left, top);
-        if (k == 0 && owner[0]) draw_name_tag(owner, at + left + 142, top + 154);
+        if (k == 0 && owner[0]) draw_name_tag(owner, at + left + NAME_CX, top + 154);
         if (left + image_w(pic[i]) > x) x = left + image_w(pic[i]);
     }
     return true;
 }
 
-void desk_top(const Level *lv, int x0, int x1)
+/* slid: how far the desk has moved down (draw_lift). The things at the back
+ * don't move with it, so that much more of the desk's top shows. */
+void desk_top(const Level *lv, int x0, int x1, int slid)
 {
     int end = lv->edge + 16 - (int)lv->player.camera;
     if (end < x1) x1 = end;
     if (x1 <= x0) return;
     draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, 0xCE8C5A);
-    draw_rect(x0, GROUND_Y, x1 - x0, 20, 0xF6BE7C);
-    draw_rect(x0, GROUND_Y, x1 - x0, 2, OUTLINE);
+    int back = GROUND_Y - slid - ((int)(lv->player.lift * LIFT_PROPS) & ~1);
+    draw_rect(x0, back, x1 - x0, GROUND_Y + 20 - back, 0xF6BE7C);
+    draw_rect(x0, back, x1 - x0, 2, OUTLINE);
     draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, 0x965E44);
-    if (x1 == end) draw_rect(end - 4, GROUND_Y, 4, SCREEN_H - GROUND_Y, OUTLINE);
+    if (x1 == end) draw_rect(end - 4, back, 4, SCREEN_H - back, OUTLINE);
 }
 
 /* ---- what's written on the CRT's note ----------------------------------- */

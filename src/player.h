@@ -50,6 +50,7 @@ typedef struct {
     int trail_head;
     Puff puffs[MAX_PUFFS];
 
+    float lift; /* how far up you are, eased: the background follows it (LIFT_* in tuning.h) */
     float camera;
     int level_width;
     float edge;       /* the floor ends here (the desk in the hub); 0 = it doesn't */
