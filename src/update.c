@@ -585,6 +585,9 @@ static void *download(void *unused)
         answer.error = said == 22 ? UPDATE_UNSIGNED : said == 23 ? UPDATE_CARD_FULL
                      : said == 20 || said == 21 || said == 24 ? UPDATE_DAMAGED : UPDATE_BROKEN;
         answer.http = said;
+        char *words = said ? read_start(err_path, 300) : NULL;
+        if (words && *words) printf("Update: update.sh says: %s\n", words);
+        free(words);
     } else if (answer.curl == 23) answer.error = UPDATE_CARD_FULL; /* couldn't write the file */
     else if (answer.curl == 63) answer.error = UPDATE_DAMAGED;     /* bigger than GitHub said */
     if (!answer.ok) {

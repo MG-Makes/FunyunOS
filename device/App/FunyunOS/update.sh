@@ -100,7 +100,15 @@ newer() {
     echo "$1.$2" | awk -F. '{ for (i = 1; i <= 3; i++) if ($i + 0 != $(i + 3) + 0) exit !($i + 0 > $(i + 3) + 0); exit 1 }'
 }
 
+good_unpacked() {
+    [ "$(head -n 1 "$new/files.txt" 2> /dev/null)" = "FunyunOS $version" ] || { echo "its files.txt isn't for $version" >&2; return 1; }
+    good_list "$new/files.txt" || { echo "its files.txt has something it shouldn't" >&2; return 1; }
+    files_match "$new" "$new/files.txt" || { echo "its files don't match its files.txt" >&2; return 1; }
+    for f in "$new"/*.sh; do sh -n "$f" || return 1; done
+}
+
 prepare() {
+    said=""
     version=$1 size=$2 sum=$3 zip="$up/FunyunOS.zip"
     version_ok "$version" || return $BROKEN
     [ -f "$app/update_key.pem" ] && command -v 7z > /dev/null && command -v openssl > /dev/null || return $BROKEN
@@ -112,20 +120,20 @@ prepare() {
     7z l -slt "$zip" 2> /dev/null | tr -d '\r' | sed '1,/^----------/d' > "$up/listing.tmp"
     sed -n 's/^Path = //p' "$up/listing.tmp" > "$up/names.tmp"
     [ -s "$up/names.tmp" ] || return $WRONG_FILES
-    grep -qvE '^(INSTALL\.txt|FunyunOS(/[A-Za-z0-9_+-]+([./][A-Za-z0-9_+-]+)*)?/?)$' "$up/names.tmp" && return $WRONG_FILES
+    grep -qvE '^(INSTALL\.txt|FunyunOS(/[A-Za-z0-9_+-]+([./][A-Za-z0-9_+-]+)*)?/?)$' "$up/names.tmp" && { echo "a name in the zip isn't allowed" >&2; return $WRONG_FILES; }
     # room for the new files and a copy of the old ones
     need=$(awk '/^Size = / { n += $3 } END { print int(n / 1024) * 2 + 4096 }' "$up/listing.tmp")
     [ "$(free_kb)" -ge "$need" ] || return $CARD_FULL
 
     rm -rf "${new:?}" "${up:?}/unpacked"
-    if ! 7z x -y -o"$up/unpacked" "$zip" > /dev/null 2>&1; then
+    # 7z can end with an error only because FAT has no permissions to set, so
+    # what counts is whether every file is right.
+    7z x -y -o"$up/unpacked" "$zip" > "$up/unpack.tmp" 2>&1 || said="7z ended with $?: $(grep -iE 'error|warning|denied|permitted' "$up/unpack.tmp" | head -n 3)"
+    if ! mv "$up/unpacked/FunyunOS" "$new" || ! good_unpacked; then
+        echo "$said" >&2
         [ "$(free_kb)" -lt 1024 ] && return $CARD_FULL
         return $WRONG_FILES
     fi
-    mv "$up/unpacked/FunyunOS" "$new" || return $WRONG_FILES
-    [ "$(head -n 1 "$new/files.txt" 2> /dev/null)" = "FunyunOS $version" ] || return $WRONG_FILES
-    good_list "$new/files.txt" && files_match "$new" "$new/files.txt" || return $WRONG_FILES
-    for f in "$new"/*.sh; do sh -n "$f" || return $WRONG_FILES; done
     rm -rf "${up:?}/unpacked" "${zip:?}" "${zip:?}.sig"
     say "ready $version" || return $CARD_FULL
 }

@@ -5,7 +5,7 @@
 # UPDATE_TEST_DIR puts the pretend cards somewhere else, such as a FAT disk.
 # With 7z on this computer it uses the real one; otherwise unzip stands in.
 root=$(mktemp -d) || exit 1
-work=$(mktemp -d "${UPDATE_TEST_DIR:-$root}/cards.XXXXXX") || exit 1
+work=$(mktemp -d "$(cd "${UPDATE_TEST_DIR:-$root}" && pwd)/cards.XXXXXX") || exit 1
 trap 'rm -rf "${root:?}" "${work:?}"' EXIT
 export COPYFILE_DISABLE=1 # no ._ files on FAT, on a Mac
 repo=$(pwd)
@@ -140,7 +140,7 @@ refuse() { # <exit code> <what> <zip> [version] [size] [sum]
     shift 2
     copy_card base refuse
     download "$1"
-    prepare "$@"
+    prepare "$@" 2> /dev/null
     got=$?
     [ $got = "$want" ] || fail "$what: expected $want, got $got"
     open_app
