@@ -116,6 +116,8 @@ To install it, open Updates in Setup, read what's new and press A. Nothing downl
 
 Each release is signed. FunyunOS checks the signature and every file before it changes anything. The old version stays as a backup until the new one has run for a few seconds. If the new one doesn't open, the old one comes back by itself.
 
+FunyunOS also helps keep the Miyoo's clock right. If "Set automatically via internet" is on in Tweaks, it asks Onion to try again when the time couldn't be set at startup, and saves the synced time to the Miyoo's clock.
+
 If it says "Check the date", the Miyoo's clock is wrong. Set it in Onion, under Apps, Tweaks, System, Date and time. Versions 0.3.1 and older can't update themselves, so install the next version by hand.
 
 To try versions before they're released, put an empty file called `testing.txt` in `App/FunyunOS` on your card. FunyunOS then looks in the [test repo](https://github.com/MG-Makes/FunyunOS-update-test/releases) instead, and Setup says "test versions" next to the version. They may not work. Delete the file to go back to the released ones. You'll be offered the next one with a higher number than the version you have.
