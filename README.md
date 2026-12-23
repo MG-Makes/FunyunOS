@@ -109,7 +109,7 @@ The top right corner shows the battery and how strong the Wi-Fi is. The battery 
 
 If Wi-Fi is already connected, FunyunOS asks GitHub for the newest version once each time you turn the Miyoo on. When there's a newer one, the computer on the desk says so. FunyunOS never turns Wi-Fi on, and it sends nothing about you or your games.
 
-To install it, open Updates in Setup, read what's new and press A. Nothing downloads until you do, and B cancels the download. When it's ready, install it right away or leave it for the next time you open FunyunOS. Your name, settings and added songs are kept.
+To install it, open Updates in Setup, read what's new and press A. Nothing downloads until you do, and B cancels the download. When the download is done, FunyunOS checks it, closes, installs it and opens again by itself. Your name, settings and added songs are kept.
 
 Each release is signed. FunyunOS checks the signature and every file before it changes anything. The old version stays as a backup until the new one has run for a few seconds. If the new one doesn't open, the old one comes back by itself.
 
