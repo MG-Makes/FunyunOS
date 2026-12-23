@@ -1223,7 +1223,7 @@ static void draw_update_screen(void)
             if (update_error() == UPDATE_BAD_DATE)
                 draw_centered("It's in Onion, under Apps, Tweaks, System.", FONT_SMALL, ui->quiet, 256);
         } else {
-            draw_centered("You have the newest version.", FONT_SMALL, ui->title, 196);
+            draw_centered(update_testing() ? "You have the newest test version." : "You have the newest version.", FONT_SMALL, ui->title, 196);
             draw_centered("Version " FUNYUN_VERSION, FONT_SMALL, ui->text, 226);
         }
         const char *wait[] = {"B", "Back", NULL};
@@ -1236,7 +1236,7 @@ static void draw_update_screen(void)
     }
     const UpdateRelease *r = update_release();
     computer_window(28, 58, SCREEN_W - 56, 288, NULL);
-    snprintf(line, sizeof line, "Version %s is out", r->version);
+    snprintf(line, sizeof line, update_testing() ? "Test version %s" : "Version %s is out", r->version);
     draw_text_now(line, FONT_SMALL, ui->title, 52, 76);
     snprintf(line, sizeof line, "You have %s", FUNYUN_VERSION);
     draw_text_now(line, FONT_SMALL, ui->quiet, SCREEN_W - 56 - text_measure(line, FONT_SMALL), 76);
@@ -1416,7 +1416,8 @@ static void draw_style(void)
 static void draw_version(void)
 {
     int x = SCREEN_TEXT_X + text_measure("Setup", FONT_MEDIUM) + 16;
-    draw_text_now("Version " FUNYUN_VERSION, FONT_SMALL, computer_style == COMPUTER_DOS ? 0x46465C : 0xC8BEDA, x, computer_text_y());
+    const char *s = update_testing() ? "Version " FUNYUN_VERSION ", test versions" : "Version " FUNYUN_VERSION;
+    draw_text_now(s, FONT_SMALL, computer_style == COMPUTER_DOS ? 0x46465C : 0xC8BEDA, x, computer_text_y());
 }
 
 static void draw_profile(void)
@@ -1472,7 +1473,7 @@ static void draw_profile(void)
         [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
         [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
         [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
-        [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {update_state() == UPDATE_READY ? "Install it, or it installs by itself" : found ? "See what's new and install it." : "Look for a newer version.",
+        [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {update_state() == UPDATE_READY ? "Install it, or it installs by itself" : found ? "See what's new and install it." : update_testing() ? "Look for a newer test version." : "Look for a newer version.",
                                       update_state() == UPDATE_READY ? "the next time you open FunyunOS." : "It needs Wi-Fi."}},
     };
     computer_window(28, 58, SCREEN_W - 56, 266, NULL);
@@ -1749,6 +1750,8 @@ int main(int argc, char **argv)
     /* The page's address can ask for a pretend update: ?update=new */
     const char *asked = emscripten_run_script_string("new URLSearchParams(location.search).get('update')||'none'");
     if (asked) update_test_answer(asked);
+    /* and that there's a testing.txt: ?update=new&testing=1 */
+    update_test_testing(emscripten_run_script_int("new URLSearchParams(location.search).has('testing')?1:0"));
 #endif
     update_start();
     platform_run(frame);

@@ -20,16 +20,7 @@ printf '#!/bin/sh\nexit 0\n' > "$bin/sync"
 printf '#!/bin/sh\nexit 0\n' > "$bin/pgrep"
 printf '#!/bin/sh\n[ -z "$FAKE_FREE" ] || { echo h; echo "d 1 1 $FAKE_FREE 1%% /"; exit; }\nexec /bin/df "$@"\n' > "$bin/df"
 if ! command -v 7z > /dev/null; then
-    cat > "$bin/7z" <<'END'
-#!/bin/sh
-case $1 in
-l)
-    printf 'Path = archive\nType = zip\n\n----------\n'
-    unzip -l "$3" | awk 'NR > 3 && NF >= 4 { size = $1; sub(/^ *[0-9]+ +[^ ]+ +[^ ]+ +/, ""); print "Path = " $0 "\nSize = " size "\n" }'
-    ;;
-x) unzip -q -o "$4" -d "${3#-o}" ;;
-esac
-END
+    cp "$repo/test/7z_stand_in.sh" "$bin/7z"
 fi
 chmod +x "$bin"/*
 export PATH="$bin:$PATH"
@@ -71,7 +62,7 @@ sign() { openssl dgst -sha256 -sign "$key" -out "$root/$1.sig" "$root/$1"; }
 make_zip good.zip
 
 # ---- a card
-personal="name.txt boot.txt colours.txt computer.txt console_order.txt music.txt volume.txt last_time.txt state.txt update.txt music/my_own_song.ogg"
+personal="name.txt boot.txt colours.txt computer.txt console_order.txt music.txt volume.txt last_time.txt state.txt update.txt testing.txt music/my_own_song.ogg"
 # new_card <name> <on or off>: sets sd, app and FUNYUN_*
 use_card() {
     sd="$work/$1/sd"

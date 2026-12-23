@@ -23,13 +23,17 @@ extern char **environ;
 #endif
 
 #define RELEASE_URL "https://api.github.com/repos/MG-Makes/FunyunOS/releases/latest"
+/* with a file called testing.txt in the app folder: where releases are tried first */
+#define TEST_URL "https://api.github.com/repos/MG-Makes/FunyunOS-update-test/releases/latest"
 #define FIRST_CHECK 5.0f   /* seconds after opening, so it doesn't slow the start */
 #define TRY_AGAIN 30.0f    /* Wi-Fi can say it's connected before it works */
 #define TRIES 3
 #define WORKS_AFTER 4.0f    /* seconds a new version must run to count as working */
 #define ANSWER_MAX (256 * 1024)
+#define TEST_MARK " test"   /* after the version in update.txt, when it came from TEST_URL */
 
 static UpdateState state;
+static bool testing;       /* there is a testing.txt */
 static UpdateError error;
 static UpdateRelease release;
 static char known[16];     /* the newest version we've heard of, "" for none */
@@ -298,6 +302,7 @@ static bool fake_download;
 static long got_bytes;
 
 void update_test_answer(const char *a) { snprintf(fake, sizeof fake, "%s", a); }
+void update_test_testing(bool on) { testing = on; }
 
 void update_start(void)
 {
@@ -525,7 +530,7 @@ static void *check(void *unused)
     begin();
     in_dir(json, sizeof json, tmp_dir, "funyunos_update.json");
     remove(json);
-    if (get(RELEASE_URL, json, "1000000", false)) {
+    if (get(testing ? TEST_URL : RELEASE_URL, json, "1000000", false)) {
         char *text = read_start(json, ANSWER_MAX);
         answer.error = UPDATE_BAD_ANSWER;
         answer.ok = text && update_read_release(text, &answer.release, &answer.error);
@@ -539,12 +544,12 @@ static void *check(void *unused)
         char path[PATH_MAX], part[PATH_MAX];
         in_dir(path, sizeof path, app_dir, "update.txt");
         in_dir(part, sizeof part, app_dir, "update.tmp");
-        char *old = read_start(path, 15);
-        if (old) old[strcspn(old, "\r\n")] = 0;
-        if (!old || strcmp(old, answer.release.version)) {
+        char *old = read_start(path, 30), line[32];
+        snprintf(line, sizeof line, "%s%s\n", answer.release.version, testing ? TEST_MARK : "");
+        if (!old || strcmp(old, line)) {
             FILE *f = fopen(part, "w");
             if (f) {
-                bool good = fprintf(f, "%s\n", answer.release.version) > 0;
+                bool good = fputs(line, f) >= 0;
                 good = fclose(f) == 0 && good;
                 if (!good || rename(part, path)) remove(part);
             }
@@ -602,9 +607,18 @@ void update_start(void)
 {
     char path[PATH_MAX];
     int v[3];
+    in_dir(path, sizeof path, app_dir, "testing.txt");
+    testing = access(path, F_OK) == 0;
+    if (testing) printf("Update: looking for test versions, because there's a testing.txt\n");
     in_dir(path, sizeof path, app_dir, "update.txt");
-    char *s = read_start(path, 15);
-    if (s) s[strcspn(s, "\r\n")] = 0;
+    char *s = read_start(path, 30);
+    if (s) {
+        /* one heard of in the other place doesn't count */
+        s[strcspn(s, "\r\n")] = 0;
+        char *mark = strstr(s, TEST_MARK);
+        if (mark) *mark = 0;
+        if (!mark != !testing) *s = 0;
+    }
     if (s && update_parse_version(s, v)) snprintf(known, sizeof known, "%d.%d.%d", v[0], v[1], v[2]);
     free(s);
     in_dir(path, sizeof path, tmp_dir, "funyunos_checked");
@@ -779,6 +793,7 @@ bool update_just_installed(void)
 }
 
 UpdateState update_state(void) { return state; }
+bool update_testing(void) { return testing; }
 const UpdateRelease *update_release(void) { return &release; }
 UpdateError update_error(void) { return error; }
 

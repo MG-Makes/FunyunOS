@@ -1,0 +1,27 @@
+FunyunOS @VERSION@
+
+Back up your SD card first.
+
+1. Drag the FunyunOS folder into the App folder on your SD card.
+2. Eject the card, start the Miyoo and open FunyunOS from Apps.
+
+The first time, FunyunOS asks which menu style you like, your name (you
+can skip it), and if you want it to start when you turn the Miyoo on and
+return to it after games. You can change these later in Setup, the button
+with a gear beside the search button.
+
+Menu quits back to Onion.
+
+Updating from 0.4.0 or newer: you don't need this zip. Connect Wi-Fi in
+Onion, open Setup in FunyunOS and choose Updates.
+
+Updating from 0.3.1 or older: don't replace the whole folder, or you'll
+lose your name and settings. Open the new FunyunOS folder, select
+everything in it and drag it into App/FunyunOS on your card, replacing
+what's there. Keep a copy of any songs you added, because the music folder
+is replaced.
+
+Updating from 0.1.0: if you set Tweaks > System > Startup > Application
+to AdvanceMENU for FunyunOS, set it back to MainUI.
+
+To remove it: turn Start on boot off, delete the FunyunOS folder, restart.

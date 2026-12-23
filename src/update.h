@@ -54,6 +54,8 @@ void update_cancel(void);
 /* How much has arrived, in bytes, while UPDATE_DOWNLOADING. */
 long update_got(void);
 UpdateState update_state(void);
+/* Looking for test versions, because App/FunyunOS/testing.txt is there. */
+bool update_testing(void);
 const UpdateRelease *update_release(void); /* when UPDATE_NEWER */
 /* What went wrong, as two short lines, when UPDATE_FAILED. */
 UpdateError update_error(void);
@@ -76,5 +78,6 @@ void update_test_setup(const char *app, const char *tmp, const char *curl, time_
 /* Browser: what the pretend GitHub says: "new", "none", an error's number, or
  * "new" and a number for an error when you download. */
 void update_test_answer(const char *answer);
+void update_test_testing(bool on); /* ... and that there is a testing.txt */
 
 #endif

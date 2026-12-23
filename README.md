@@ -115,6 +115,8 @@ Each release is signed. FunyunOS checks the signature and every file before it c
 
 If it says "Check the date", the Miyoo's clock is wrong. Set it in Onion, under Apps, Tweaks, System, Date and time. Versions 0.3.1 and older can't update themselves, so install the next version by hand.
 
+To try versions before they're released, put an empty file called `testing.txt` in `App/FunyunOS` on your card. FunyunOS then looks in the [test repo](https://github.com/MG-Makes/FunyunOS-update-test/releases) instead, and Setup says "test versions" next to the version. They may not work. Delete the file to go back to the released ones. You'll be offered the next one with a higher number than the version you have.
+
 ## Changing your character's colours
 
 Jump into the Setup button on the monitor and choose Customize your MM. Pick one of 24 colours for the handheld and one for its cap. You see your current look next to the new one. Move with the D-pad and press A to try a colour. Y saves and exits, and B cancels.

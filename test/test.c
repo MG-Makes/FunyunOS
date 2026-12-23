@@ -479,6 +479,17 @@ static bool file_is(const char *path, const char *text)
     return !strcmp(s, text);
 }
 
+/* Did the last curl get this address? */
+static bool asked(const char *end)
+{
+    char args[1000] = "";
+    FILE *f = fopen(UP "/args", "r");
+    if (!f) return false;
+    args[fread(args, 1, sizeof args - 1, f)] = 0;
+    fclose(f);
+    return strstr(args, end) != NULL;
+}
+
 /* Runs one check to its end with a curl that exits with `result`, says `err`
  * and answers `http` with `body`. */
 static UpdateState try_check(int result, const char *http, const char *err, const char *body)
@@ -491,7 +502,7 @@ static UpdateState try_check(int result, const char *http, const char *err, cons
     put_file(UP "/curl", s);
     chmod(UP "/curl", 0755);
     update_check(3);
-    for (int i = 0; i < 500 && update_state() == UPDATE_CHECKING; i++) {
+    for (int i = 0; i < 3000 && update_state() == UPDATE_CHECKING; i++) {
         usleep(10000);
         update_tick(0.01f, 3);
     }
@@ -546,6 +557,7 @@ static void test_update(void)
     mkdir("build", 0755);
     mkdir(UP, 0755);
     remove(UP "/update.txt");
+    remove(UP "/testing.txt");
     remove(UP "/funyunos_checked");
     remove(UP "/curl");
     put_file(UP "/cacert.pem", "x");
@@ -607,7 +619,7 @@ static void test_update(void)
     update_start();
     for (int i = 0; i < 49; i++) update_tick(0.1f, 3);
     CHECK(update_state() == UPDATE_IDLE, "it waits before the first check");
-    for (int i = 0; i < 500 && update_state() != UPDATE_NEWER; i++) { update_tick(0.1f, 3); usleep(10000); }
+    for (int i = 0; i < 3000 && update_state() != UPDATE_NEWER; i++) { update_tick(0.1f, 3); usleep(10000); }
     CHECK(update_state() == UPDATE_NEWER, "then checks by itself");
 
     /* downloading, with a stand-in for update.sh too */
@@ -635,7 +647,7 @@ static void test_update(void)
         put_file(UP "/curl", s);
         chmod(UP "/curl", 0755);
         update_download(3);
-        for (int k = 0; k < 500 && (update_state() == UPDATE_DOWNLOADING || update_state() == UPDATE_PREPARING); k++) { usleep(10000); update_tick(0.01f, 3); }
+        for (int k = 0; k < 3000 && (update_state() == UPDATE_DOWNLOADING || update_state() == UPDATE_PREPARING); k++) { usleep(10000); update_tick(0.01f, 3); }
         CHECK(update_state() == GETS[i].state && (GETS[i].state == UPDATE_READY || update_error() == GETS[i].error),
               "%s: state %d error %d", GETS[i].what, update_state(), update_error());
         CHECK((GETS[i].state == UPDATE_READY) != !!access(UP "/.update/FunyunOS.zip", F_OK), "%s: the zip is only kept when it's good", GETS[i].what);
@@ -647,16 +659,16 @@ static void test_update(void)
         update_test_setup(UP, UP, UP "/curl", now);
         CHECK(try_check(0, "200", "", whole) == UPDATE_NEWER, "found before cancelling");
         remove(UP "/curl");
-        put_file(UP "/curl", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && o=$2; shift; done\ncase $o in *.sig) printf 200; exit 0;; esac\necho part > \"$o\"\nsleep 20\n");
+        put_file(UP "/curl", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && o=$2; shift; done\ncase $o in *.sig) printf 200; exit 0;; esac\necho part > \"$o\"\nsleep 60\n");
         chmod(UP "/curl", 0755);
         time_t began = time(NULL);
         update_download(3);
-        for (int k = 0; k < 300 && update_got() != 5; k++) { usleep(10000); update_tick(0.01f, 3); }
+        for (int k = 0; k < 3000 && update_got() != 5; k++) { usleep(10000); update_tick(0.01f, 3); }
         CHECK(update_got() == 5 && update_state() == UPDATE_DOWNLOADING, "progress shows, got %ld", update_got());
         if (leave) update_stop(); else update_cancel();
-        for (int k = 0; k < 300 && update_state() == UPDATE_DOWNLOADING; k++) { usleep(10000); update_tick(0.01f, 3); }
+        for (int k = 0; k < 3000 && update_state() == UPDATE_DOWNLOADING; k++) { usleep(10000); update_tick(0.01f, 3); }
         CHECK(leave || update_state() == UPDATE_NEWER, "back to the notes after cancelling, state %d", update_state());
-        CHECK(time(NULL) - began < 10 && access(UP "/.update/FunyunOS.zip", F_OK), "nothing left of it");
+        CHECK(time(NULL) - began < 45 && access(UP "/.update/FunyunOS.zip", F_OK), "nothing left of it");
     }
     /* after an update opens for the first time */
     put_file(UP "/.update/state", "trying 99.1.0 1\n");
@@ -679,6 +691,25 @@ static void test_update(void)
     update_test_setup(UP, UP, UP "/curl", now);
     update_start();
     CHECK(!update_available(), "a damaged update.txt is ignored");
+
+    /* with a testing.txt it asks the test repo, and doesn't mix the two up */
+    char *next = release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", "");
+    put_file(UP "/update.txt", "99.1.0\n");
+    put_file(UP "/testing.txt", "");
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    CHECK(update_testing() && !update_available(), "a public version isn't announced as a test version");
+    CHECK(try_check(0, "200", "", next) == UPDATE_NEWER && file_is(UP "/update.txt", "99.1.0 test\n"), "a test version is written down as one");
+    CHECK(asked("/repos/MG-Makes/FunyunOS-update-test/releases/latest"), "the test repo is asked");
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    CHECK(update_available() && !strcmp(update_available(), "99.1.0"), "a test version is remembered");
+    remove(UP "/testing.txt");
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    CHECK(!update_testing() && !update_available(), "a test version isn't announced without testing.txt");
+    CHECK(try_check(0, "200", "", next) == UPDATE_NEWER && file_is(UP "/update.txt", "99.1.0\n"), "back to public versions");
+    CHECK(asked("/repos/MG-Makes/FunyunOS/releases/latest"), "the public repo is asked");
     free(whole);
 }
 

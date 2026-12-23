@@ -76,7 +76,7 @@ names() { sed -n 's/^[0-9a-f]\{64\} \*//p' "$1"; }
 good_list() {
     [ -f "$1" ] || return 1
     sed 1d "$1" | grep -qvE '^[0-9a-f]{64} \*[A-Za-z0-9_][A-Za-z0-9_+-]*([./][A-Za-z0-9_+-]+)*$' && return 1
-    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update)\.txt$' && return 1
+    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update|testing)\.txt$' && return 1
     [ "$(names "$1" | grep -cxE 'funyunos|(launch|run|setup|update)\.sh|update_key\.pem')" = 6 ]
 }
 
