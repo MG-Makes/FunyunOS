@@ -32,3 +32,4 @@ jobs:
           [ "$(echo a | old/grep -cx a)" = 0 ] || { echo "this BusyBox doesn't have the bug"; exit 1; }
           PATH="$PWD/old:$PATH" sh test/update_test.sh
           PATH="$PWD/old:$PATH" sh test/boot_test.sh
+          PATH="$PWD/old:$PATH" sh test/clock_test.sh

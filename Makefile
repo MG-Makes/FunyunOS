@@ -12,7 +12,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/paint.c src/library.c src/level.c src/player.c src/search.c \
-	src/desk.c src/character.c src/appicon.c src/icons.c src/launch.c src/update.c src/wifi.c src/program.c src/font.c src/style.c src/computer.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
+	src/desk.c src/character.c src/appicon.c src/icons.c src/launch.c src/update.c src/wifi.c src/clock.c src/program.c src/font.c src/style.c src/computer.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
 HEADERS := $(wildcard src/*.h)
 
 # The version is the one line in the file VERSION. To build one that says it's
@@ -109,6 +109,7 @@ test-game: build/sqlite3-host.o test/sdcard/Roms/recentlist.json
 
 test-scripts:
 	sh test/boot_test.sh
+	sh test/clock_test.sh
 
 test-update:
 	sh test/update_test.sh

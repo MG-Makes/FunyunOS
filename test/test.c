@@ -18,11 +18,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "../src/sprites.h"
 #include "../src/appicon.h"
 #include "../src/character.h"
+#include "../src/clock.h"
 #include "../src/launch.h"
 #include "../src/desk.h"
 #include "../src/level.h"
@@ -789,6 +791,78 @@ static bool wifi_finish(void)
     return !access(WF "/ran", F_OK) && !remove(WF "/ran");
 }
 
+/* Ticks until the script it started has ended. */
+static void clock_wait(int strength)
+{
+    for (int i = 0; i < 40; i++) { usleep(10000); clock_tick(5, strength); }
+}
+
+static void test_clock(void)
+{
+#define CL "build/clock_test"
+    static const char *const DIRS[] = {"build", CL, CL "/App", CL "/App/FunyunOS", CL "/.tmp_update", CL "/.tmp_update/config"};
+    for (size_t i = 0; i < sizeof DIRS / sizeof *DIRS; i++) mkdir(DIRS[i], 0755);
+    static const char *const OLD[] = {CL "/ran", CL "/ntp_synced", CL "/funyunos_clock_saved", CL "/funyunos_clock_tries", CL "/chip", CL "/.tmp_update/config/.ntpState", CL "/.tmp_update/config/.tz", CL "/.tmp_update/config/.hotspotState"};
+    for (size_t i = 0; i < sizeof OLD / sizeof *OLD; i++) remove(OLD[i]);
+    put_file(CL "/App/FunyunOS/clock.sh", "echo $1 >> " CL "/ran\n[ ! -f " CL "/busy ] || exit 75\n");
+    remove(CL "/busy");
+    char *old = getenv("TZ") ? strdup(getenv("TZ")) : NULL;
+    unsetenv("TZ");
+    clock_test_setup(CL, CL, CL "/chip");
+
+    time_t noon = 1766491200; /* 12:00 UTC */
+    clock_start();
+    CHECK(!getenv("TZ"), "no time zone saved: left alone");
+    put_file(CL "/.tmp_update/config/.tz", "UTC+05:00\n");
+    clock_start();
+    CHECK(localtime(&noon)->tm_hour == 7, "Onion's time zone: %d o'clock", localtime(&noon)->tm_hour);
+    put_file(CL "/.tmp_update/config/.tz", "UTC-02:00\n");
+    clock_tick(5, 0);
+    CHECK(localtime(&noon)->tm_hour == 14, "a new time zone while running: %d o'clock", localtime(&noon)->tm_hour);
+    put_file(CL "/.tmp_update/config/.tz", "$(rm)\n");
+    clock_tick(5, 0);
+    CHECK(localtime(&noon)->tm_hour == 14, "an odd time zone is ignored");
+
+    clock_wait(3);
+    CHECK(access(CL "/ran", F_OK), "nothing runs when the clock is set by hand");
+    put_file(CL "/.tmp_update/config/.ntpState", "");
+    clock_wait(3);
+    CHECK(access(CL "/ran", F_OK), "or without a clock chip");
+    put_file(CL "/chip", "");
+    clock_test_setup(CL, CL, CL "/chip");
+    clock_wait(0);
+    CHECK(access(CL "/ran", F_OK), "or without Wi-Fi");
+    put_file(CL "/.tmp_update/config/.hotspotState", "");
+    clock_wait(3);
+    CHECK(access(CL "/ran", F_OK), "or with the hotspot on");
+    remove(CL "/.tmp_update/config/.hotspotState");
+
+    put_file(CL "/busy", "");
+    clock_wait(3);
+    CHECK(!access(CL "/ran", F_OK) && access(CL "/funyunos_clock_tries", F_OK), "Onion being busy isn't a try");
+    clock_wait(0);
+    remove(CL "/busy");
+    remove(CL "/ran");
+    for (int i = 0; i < 5; i++) clock_wait(3);
+    CHECK(file_is(CL "/ran", "sync\nsync\nsync\n"), "three tries");
+    clock_test_setup(CL, CL, CL "/chip");
+    clock_wait(3);
+    CHECK(file_is(CL "/ran", "sync\nsync\nsync\n"), "and no more after opening again");
+
+    remove(CL "/ran");
+    put_file(CL "/ntp_synced", "");
+    clock_wait(0);
+    clock_wait(0);
+    CHECK(file_is(CL "/ran", "save\n"), "a sync is saved to the chip once");
+    struct timeval later[2] = {{time(NULL) + 60, 0}, {time(NULL) + 60, 0}};
+    utimes(CL "/ntp_synced", later);
+    clock_wait(0);
+    CHECK(file_is(CL "/ran", "save\nsave\n"), "and again after the next sync");
+    if (old) setenv("TZ", old, 1); else unsetenv("TZ");
+    tzset();
+    free(old);
+}
+
 static void test_wifi(void)
 {
     static const char *const DIRS[] = {"build", WF, WF "/.tmp_update", WF "/.tmp_update/script", WF "/.tmp_update/script/network", WF "/.tmp_update/config"};
@@ -858,6 +932,7 @@ int main(void)
     test_colours();
     test_icon();
     test_update();
+    test_clock();
     test_wifi();
     test_search(&lib);
     test_rooms(&lib);

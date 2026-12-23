@@ -12,6 +12,7 @@
 
 #include "appicon.h"
 #include "character.h"
+#include "clock.h"
 #include "launch.h"
 #include "level.h"
 #include "library.h"
@@ -1636,6 +1637,7 @@ static bool step(const Input *in, float dt)
 {
     desk_timer_tick(dt);
     wifi_tick(dt, desk_wifi());
+    clock_tick(dt, desk_wifi());
     update_tick(dt, desk_wifi());
     if (update_just_installed()) {
         song_toast = SONG_TOAST_TIME * 2;
@@ -1857,6 +1859,7 @@ int main(int argc, char **argv)
         return 1;
     }
     printf("FunyunOS %s\n", FUNYUN_VERSION);
+    clock_start();
     start_music();
     load_look();
     load_computer();
