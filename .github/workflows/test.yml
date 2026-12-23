@@ -14,4 +14,11 @@ jobs:
       - name: Build the fake SD card
         run: python3 tools/make_fake_sdcard.py
       - name: Run the tests
-        run: make test
+        run: make -j3 test
+      - name: Install updates on a FAT disk, like the card
+        run: |
+          truncate -s 60M fat.img && mkfs.vfat fat.img
+          mkdir card && sudo mount -o loop,uid=$(id -u) fat.img card
+          7z | head -n 2
+          UPDATE_TEST_DIR=card sh test/update_test.sh
+          mkdir card/mounts && sudo sh test/mount_test.sh card/mounts

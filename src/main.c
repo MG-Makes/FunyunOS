@@ -77,6 +77,7 @@ static float wipe;        /* 1 = screen covered, counts down to 0 */
 typedef enum { WIPE_CIRCLE, WIPE_HOME, WIPE_STAR, WIPE_DIE, WIPE_LENS, WIPE_FALL } WipeShape;
 static WipeShape wipe_shape;
 static bool launched;     /* a game was handed to Onion: exit with 0 */
+static bool reopen;       /* install an update now: exit with 3 */
 
 static Level *top(void) { return &levels[depth - 1]; }
 
@@ -290,6 +291,7 @@ static void start_music(void)
 }
 
 static bool toast_volume; /* the note at the top is about the volume, not the song */
+static bool toast_update; /* ... or about the update that was just installed */
 
 /* The next song (step 1) or the one before (-1). "No music" is one of the
  * tracks: it comes after the last song and before the first. */
@@ -300,7 +302,7 @@ static void change_song(int step)
     music_select((music_current() + 1 + step + tracks) % tracks - 1);
     save_song(music_current() >= 0 ? music_file(music_current()) : "off");
     song_toast = SONG_TOAST_TIME;
-    toast_volume = false;
+    toast_volume = toast_update = false;
 }
 
 /* The cassette player's buttons, pressed by jumping on them. */
@@ -316,13 +318,15 @@ static void player_button(int b)
     save_volume();
     song_toast = SONG_TOAST_TIME;
     toast_volume = true;
+    toast_update = false;
 }
 
 static void draw_song_toast(void)
 {
     if (song_toast <= 0) return;
     char line[100];
-    if (toast_volume) snprintf(line, sizeof line, "Volume: %d", music_volume());
+    if (toast_update) snprintf(line, sizeof line, "Updated to " FUNYUN_VERSION);
+    else if (toast_volume) snprintf(line, sizeof line, "Volume: %d", music_volume());
     else if (music_current() >= 0) snprintf(line, sizeof line, "Music: %s", music_title(music_current()));
     else snprintf(line, sizeof line, "No music");
     Text *t = text_render(line, FONT_SMALL, CREAM);
@@ -1101,7 +1105,7 @@ static void ask_name_first(void)
     search_t = 1;
 }
 
-/* ---- the Updates screen: is there a new version, and what's in it ---------- */
+/* ---- the Updates screen: what's in the new version, and getting it --------- */
 
 #define NOTES_ROWS 9
 #define NOTES_MAX 120
@@ -1140,9 +1144,11 @@ static void update_screen_open(void)
     if (update_state() != UPDATE_NEWER) update_check(desk_wifi());
 }
 
-static void update_screen(const Input *in)
+/* Returns false to quit and install. */
+static bool update_screen(const Input *in)
 {
     UpdateState now = update_state();
+    bool busy = now == UPDATE_CHECKING || now == UPDATE_DOWNLOADING || now == UPDATE_PREPARING;
     if (now != notes_for) {
         notes_for = now;
         if (now == UPDATE_NEWER) wrap_notes(SCREEN_W - 120);
@@ -1152,13 +1158,26 @@ static void update_screen(const Input *in)
         if (in->pressed[BTN_DOWN] && notes_top < last) { notes_top++; sound_play(SND_TICK); }
         if (in->pressed[BTN_UP] && notes_top > 0) { notes_top--; sound_play(SND_TICK); }
     }
-    if (in->pressed[BTN_B]) {
+    if (in->pressed[BTN_B] && now == UPDATE_DOWNLOADING) {
+        sound_play(SND_TICK);
+        update_cancel();
+    } else if (in->pressed[BTN_B] && now != UPDATE_PREPARING) {
         profile = PROFILE_MENU;
         profile_row = ROW_UPDATE;
-    } else if (in->pressed[BTN_A] && now != UPDATE_CHECKING) {
+    } else if (in->pressed[BTN_A] && !busy) {
         sound_play(SND_OPEN);
-        update_check(desk_wifi());
+        if (now == UPDATE_NEWER) update_download(desk_wifi());
+        else if (now != UPDATE_READY) update_check(desk_wifi());
+        else {
+#ifdef __EMSCRIPTEN__
+            profile = PROFILE_CLOSED; /* only pretend: nothing to install here */
+#else
+            reopen = true;
+            return false;
+#endif
+        }
     }
+    return true;
 }
 
 static void draw_centered(const char *s, FontSize size, Color c, int y)
@@ -1174,7 +1193,27 @@ static void draw_update_screen(void)
     computer_screen(HEAD_SETUP, "Updates");
     if (now != UPDATE_NEWER || notes_for != UPDATE_NEWER) {
         computer_window(28, 66, SCREEN_W - 56, 360, NULL);
-        if (now == UPDATE_CHECKING) {
+        const char *version = update_release()->version;
+        if (now == UPDATE_DOWNLOADING) {
+            double mb = 1024 * 1024, all = update_release()->size, got = update_got();
+            int w = 400, x = (SCREEN_W - w) / 2, full = all > 0 ? (int)((w - 8) * (got < all ? got / all : 1)) & ~1 : 0;
+            snprintf(line, sizeof line, "Downloading version %s", version);
+            draw_centered(line, FONT_SMALL, ui->title, 186);
+            draw_rect(x, 216, w, 24, ui->track);
+            draw_rect(x + 4, 220, full, 16, ui->title);
+            snprintf(line, sizeof line, "%.1f of %.1f MB", got / mb, all / mb);
+            draw_centered(line, FONT_SMALL, ui->text, 252);
+        } else if (now == UPDATE_PREPARING) {
+            draw_centered("Checking the download...", FONT_SMALL, ui->title, 196);
+            draw_centered("This takes a few seconds.", FONT_SMALL, ui->text, 226);
+        } else if (now == UPDATE_READY) {
+            snprintf(line, sizeof line, "Version %s is ready.", version);
+            draw_centered(line, FONT_SMALL, ui->title, 172);
+            draw_centered("Press A to install it now. FunyunOS", FONT_SMALL, ui->text, 208);
+            draw_centered("closes and opens again by itself.", FONT_SMALL, ui->text, 232);
+            draw_centered("Or press B, and it installs the next", FONT_SMALL, ui->text, 268);
+            draw_centered("time you open FunyunOS.", FONT_SMALL, ui->text, 292);
+        } else if (now == UPDATE_CHECKING) {
             static const char *const dots[] = {"", ".", "..", "..."};
             snprintf(line, sizeof line, "Asking GitHub%s", dots[(int)(platform_time() * 3) % 4]);
             draw_text_now(line, FONT_SMALL, ui->text, SCREEN_W / 2 - text_measure("Asking GitHub...", FONT_SMALL) / 2, 226);
@@ -1188,8 +1227,11 @@ static void draw_update_screen(void)
             draw_centered("Version " FUNYUN_VERSION, FONT_SMALL, ui->text, 226);
         }
         const char *wait[] = {"B", "Back", NULL};
+        const char *cancel[] = {"B", "Cancel", NULL}, *none[] = {NULL};
+        const char *install[] = {"A", "Install now", "B", "Later", NULL};
         const char *again[] = {"A", now == UPDATE_FAILED ? "Try again" : "Check again", "B", "Back", NULL};
-        computer_hints(now == UPDATE_CHECKING ? wait : again);
+        computer_hints(now == UPDATE_CHECKING ? wait : now == UPDATE_DOWNLOADING ? cancel : now == UPDATE_PREPARING ? none
+                       : now == UPDATE_READY ? install : again);
         return;
     }
     const UpdateRelease *r = update_release();
@@ -1209,19 +1251,19 @@ static void draw_update_screen(void)
         draw_rect(SCREEN_W - 54, 108 + (h - bar) * notes_top / (notes_count - NOTES_ROWS), 6, bar, ui->thumb);
     }
     computer_info(28, 354, SCREEN_W - 56, 84, NULL);
-    draw_text_now("To get it, go to this page on a computer:", FONT_SMALL, ui->info, 52, 374);
-    draw_text_now("github.com/MG-Makes/FunyunOS", FONT_SMALL, ui->info, 52, 398);
-    const char *more[] = {"UP", "Read", "A", "Check again", "B", "Back", NULL};
-    const char *hints[] = {"A", "Check again", "B", "Back", NULL};
+    const char *failed = update_failed_version();
+    if (failed && !strcmp(failed, r->version)) snprintf(line, sizeof line, "It didn't open last time. A tries again.");
+    else snprintf(line, sizeof line, "Press A to download it (%.1f MB).", r->size / (1024.0 * 1024));
+    draw_text_now(line, FONT_SMALL, ui->info, 52, 374);
+    draw_text_now("Your name, settings and songs are kept.", FONT_SMALL, ui->info, 52, 398);
+    const char *more[] = {"UP", "Read", "A", "Download", "B", "Back", NULL};
+    const char *hints[] = {"A", "Download", "B", "Back", NULL};
     computer_hints(notes_count > NOTES_ROWS ? more : hints);
 }
 
 static void profile_update(const Input *in, float dt)
 {
-    if (profile == PROFILE_UPDATE) {
-        update_screen(in);
-        return;
-    }
+
     if (profile == PROFILE_LOOK) {
         look_update(in);
         return;
@@ -1419,7 +1461,9 @@ static void draw_profile(void)
     }
     char look[64], count[24], newer[32];
     const char *found = update_available();
-    if (found) snprintf(newer, sizeof newer, "%s is out", found);
+    const char *failed = update_failed_version();
+    if (found) snprintf(newer, sizeof newer, update_state() == UPDATE_READY ? "%s is ready"
+                        : failed && !strcmp(found, failed) ? "%s didn't open" : "%s is out", found);
     snprintf(look, sizeof look, "%s / %s", LOOK_LIST[saved_look[0]].name, LOOK_LIST[saved_look[1]].name);
     snprintf(count, sizeof count, "%d consoles", lib.count);
     const struct { const char *label, *value, *help[2]; } rows[ROW_COUNT] = {
@@ -1428,7 +1472,8 @@ static void draw_profile(void)
         [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
         [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
         [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
-        [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {found ? "See what's new in it." : "Look for a newer version.", found ? "" : "It needs Wi-Fi."}},
+        [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {update_state() == UPDATE_READY ? "Install it, or it installs by itself" : found ? "See what's new and install it." : "Look for a newer version.",
+                                      update_state() == UPDATE_READY ? "the next time you open FunyunOS." : "It needs Wi-Fi."}},
     };
     computer_window(28, 58, SCREEN_W - 56, 266, NULL);
     int y = 74;
@@ -1462,6 +1507,10 @@ static void draw_screen(void)
 static bool step(const Input *in, float dt)
 {
     update_tick(dt, desk_wifi());
+    if (update_just_installed()) {
+        song_toast = SONG_TOAST_TIME * 2;
+        toast_update = true;
+    }
     if (flash <= 0 && profile == PROFILE_CLOSED) clock_now += dt;
     if (wipe > 0) wipe -= dt * 4.0f;
     if (toast > 0) toast -= dt;
@@ -1480,6 +1529,7 @@ static bool step(const Input *in, float dt)
 
     if (profile != PROFILE_CLOSED) {
         if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
+        if (profile == PROFILE_UPDATE) return update_screen(in);
         profile_update(in, dt);
         return true;
     }
@@ -1709,5 +1759,5 @@ int main(int argc, char **argv)
     library_free(&lib);
     platform_quit();
     /* launch.sh only tells Onion to run cmd_to_run.sh when this is 0. */
-    return launched ? 0 : 2;
+    return launched ? 0 : reopen ? 3 : 2;
 }

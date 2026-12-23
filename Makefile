@@ -34,7 +34,7 @@ WEB_FLAGS := $(EXTRA) $(VERSION_FLAG) -O2 -std=c99 -Wall -Wextra \
 	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk --embed-file web/music@/music \
 	--shell-file web/shell.html
 
-.PHONY: web device serve sdcard dump test test-game test-scripts nettest clean
+.PHONY: web device serve sdcard dump test test-game test-scripts test-update nettest clean
 
 web: build/web/index.html
 
@@ -69,6 +69,7 @@ device: $(SRC) $(HEADERS) VERSION third-party/sqlite3/sqlite3.c
 	cp -r web/music $(DEVICE)/App/FunyunOS/music
 	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
 	rm -rf $(DEVICE)/obj
+	sh tools/make_files_list.sh $(DEVICE)/App/FunyunOS $(VERSION)
 
 test/sdcard/Roms/recentlist.json: tools/make_fake_sdcard.py
 	python3 tools/make_fake_sdcard.py
@@ -98,8 +99,8 @@ build/sqlite3-host.o: third-party/sqlite3/sqlite3.c
 	@mkdir -p build
 	cc -O1 -w $(SQLITE_FLAGS) -c $< -o $@
 
-# "make -j2 test" runs the two halves side by side.
-test: test-game test-scripts
+# "make -j3 test" runs the parts side by side.
+test: test-game test-scripts test-update
 
 test-game: build/sqlite3-host.o test/sdcard/Roms/recentlist.json
 	cc $(TEST_FLAGS) $(VERSION_FLAG) $(TEST_SRC) build/sqlite3-host.o -lm -lpthread -o build/test
@@ -107,6 +108,9 @@ test-game: build/sqlite3-host.o test/sdcard/Roms/recentlist.json
 
 test-scripts:
 	sh test/boot_test.sh
+
+test-update:
+	sh test/update_test.sh
 
 # A one-off app for the Miyoo: does Onion's curl reach GitHub with our
 # certificate list? Copy build/nettest/FunyunNetTest into App on the card.

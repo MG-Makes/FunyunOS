@@ -1136,7 +1136,8 @@ void desk_things(const Level *lv)
         draw_note(lv->sign_count ? &lv->signs[0] : NULL);
         twinkle(DESK_BUTTON_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);
     }
-    const char *newer = update_available();
+    const char *newer = update_available(), *failed = update_failed_version();
+    if (newer && failed && !strcmp(newer, failed)) newer = NULL; /* it didn't open: Setup still offers it */
     if (cam < 480 && newer) draw_update(newer);
     /* the Setup button twinkles until you've set a name, and for an update */
     if (cam < 480 && (!owner[0] || newer)) twinkle(DESK_NAME_X / 2, DESK_BUTTON_Y / 2, BUTTON_SPARKS);

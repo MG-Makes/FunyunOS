@@ -456,9 +456,10 @@ static char *release_json(const char *tag, const char *file, const char *digest,
     snprintf(s, sizeof s,
              "{\"url\":\"https://x\",\"author\":{\"login\":\"a\",\"ids\":[1,2,{\"n\":null}]},\"tag_name\":\"%s\",\"draft\":false,"
              "\"prerelease\":false,\"assets\":[{\"name\":\"other.txt\",\"size\":5},{\"name\":\"%s\",\"uploader\":{\"name\":\"no\"},"
-             "\"size\":%s,\"digest\":\"%s\",\"browser_download_url\":\"https://github.com/a/b.zip\"}],"
+             "\"size\":%s,\"digest\":\"%s\",\"browser_download_url\":\"https://github.com/a/b.zip\"},"
+             "{\"name\":\"%s.sig\",\"size\":71,\"browser_download_url\":\"https://github.com/a/b.sig\"}],"
              "\"body\":\"Hi \\ud83d\\ude00there.\\r\\n\\r\\n## New\\r\\n\\r\\n* **One** `two` [three](https://x.y)\\r\\n- It\\u2019s caf\xc3\xa9 \xe2\x80\x94 ok\\r\\n\"%s}",
-             tag, file, size, digest, extra);
+             tag, file, size, digest, file, extra);
     return s;
 }
 
@@ -521,6 +522,10 @@ static void test_update(void)
     CHECK(!strcmp(r.notes, "Hi there.\n\nNew\n- One two three\n- It's caf - ok"), "notes are plain text, got \"%s\"", r.notes);
     CHECK(!update_read_release(release_json("v99.1.0", "Other.zip", digest, "7000", ""), &r, &why) && why == UPDATE_NOT_READY, "no zip yet");
     CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", "sha256:12", "7000", ""), &r, &why) && why == UPDATE_NOT_READY, "short sum");
+    char *nosig = strdup(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ""));
+    memcpy(strstr(nosig, ".zip.sig"), ".zip.sum", 8);
+    CHECK(!update_read_release(nosig, &r, &why) && why == UPDATE_NOT_READY, "no signature yet");
+    free(nosig);
     CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "0", ""), &r, &why), "empty zip");
     CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ",\"prerelease\":true"), &r, &why), "a prerelease is ignored");
     CHECK(!update_read_release(release_json("v99.1.0", "FunyunOS-99.1.0.zip", digest, "7000", ",\"draft\":true"), &r, &why), "a draft is ignored");
@@ -604,6 +609,68 @@ static void test_update(void)
     CHECK(update_state() == UPDATE_IDLE, "it waits before the first check");
     for (int i = 0; i < 500 && update_state() != UPDATE_NEWER; i++) { update_tick(0.1f, 3); usleep(10000); }
     CHECK(update_state() == UPDATE_NEWER, "then checks by itself");
+
+    /* downloading, with a stand-in for update.sh too */
+    static const struct { int curl, script; UpdateState state; UpdateError error; const char *what; } GETS[] = {
+        {0, 0, UPDATE_READY, 0, "a good download"},
+        {23, 0, UPDATE_FAILED, UPDATE_CARD_FULL, "card full while downloading"},
+        {56, 0, UPDATE_FAILED, UPDATE_NO_NETWORK, "Wi-Fi lost while downloading"},
+        {63, 0, UPDATE_FAILED, UPDATE_DAMAGED, "a bigger file than GitHub said"},
+        {0, 20, UPDATE_FAILED, UPDATE_DAMAGED, "wrong size"},
+        {0, 21, UPDATE_FAILED, UPDATE_DAMAGED, "wrong SHA-256"},
+        {0, 22, UPDATE_FAILED, UPDATE_UNSIGNED, "not signed"},
+        {0, 23, UPDATE_FAILED, UPDATE_CARD_FULL, "card full while unpacking"},
+        {0, 24, UPDATE_FAILED, UPDATE_DAMAGED, "wrong files in it"},
+        {0, 127, UPDATE_FAILED, UPDATE_BROKEN, "update.sh missing"},
+    };
+    for (size_t i = 0; i < sizeof GETS / sizeof *GETS; i++) {
+        update_test_setup(UP, UP, UP "/curl", now);
+        CHECK(try_check(0, "200", "", whole) == UPDATE_NEWER, "found before downloading");
+        CHECK(access(UP "/.update/FunyunOS.zip", F_OK), "nothing downloads before you say yes");
+        char s[300];
+        snprintf(s, sizeof s, "echo \"$*\" > %s/said\nexit %d\n", UP, GETS[i].script);
+        put_file(UP "/update.sh", s);
+        snprintf(s, sizeof s, "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && echo zip > \"$2\"; shift; done\nprintf 200\nexit %d\n", GETS[i].curl);
+        remove(UP "/curl");
+        put_file(UP "/curl", s);
+        chmod(UP "/curl", 0755);
+        update_download(3);
+        for (int k = 0; k < 500 && (update_state() == UPDATE_DOWNLOADING || update_state() == UPDATE_PREPARING); k++) { usleep(10000); update_tick(0.01f, 3); }
+        CHECK(update_state() == GETS[i].state && (GETS[i].state == UPDATE_READY || update_error() == GETS[i].error),
+              "%s: state %d error %d", GETS[i].what, update_state(), update_error());
+        CHECK((GETS[i].state == UPDATE_READY) != !!access(UP "/.update/FunyunOS.zip", F_OK), "%s: the zip is only kept when it's good", GETS[i].what);
+        if (!i) CHECK(file_is(UP "/said", "prepare 99.1.0 7000 " SUM "\n"), "update.sh is told what to expect");
+        remove(UP "/.update/FunyunOS.zip");
+    }
+    /* cancelled in the middle, and leaving FunyunOS in the middle: curl ends at once */
+    for (int leave = 0; leave < 2; leave++) {
+        update_test_setup(UP, UP, UP "/curl", now);
+        CHECK(try_check(0, "200", "", whole) == UPDATE_NEWER, "found before cancelling");
+        remove(UP "/curl");
+        put_file(UP "/curl", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && o=$2; shift; done\ncase $o in *.sig) printf 200; exit 0;; esac\necho part > \"$o\"\nsleep 20\n");
+        chmod(UP "/curl", 0755);
+        time_t began = time(NULL);
+        update_download(3);
+        for (int k = 0; k < 300 && update_got() != 5; k++) { usleep(10000); update_tick(0.01f, 3); }
+        CHECK(update_got() == 5 && update_state() == UPDATE_DOWNLOADING, "progress shows, got %ld", update_got());
+        if (leave) update_stop(); else update_cancel();
+        for (int k = 0; k < 300 && update_state() == UPDATE_DOWNLOADING; k++) { usleep(10000); update_tick(0.01f, 3); }
+        CHECK(leave || update_state() == UPDATE_NEWER, "back to the notes after cancelling, state %d", update_state());
+        CHECK(time(NULL) - began < 10 && access(UP "/.update/FunyunOS.zip", F_OK), "nothing left of it");
+    }
+    /* after an update opens for the first time */
+    put_file(UP "/.update/state", "trying 99.1.0 1\n");
+    update_test_setup(UP, UP, UP "/curl", now);
+    update_start();
+    for (int i = 0; i < 39; i++) update_tick(0.1f, 0);
+    CHECK(file_is(UP "/.update/state", "trying 99.1.0 1\n") && !update_just_installed(), "too early to say it works");
+    for (int i = 0; i < 3; i++) update_tick(0.1f, 0);
+    CHECK(file_is(UP "/.update/state", "done 99.1.0\n") && update_just_installed() && !update_just_installed(), "it works, said once");
+    put_file(UP "/.update/state", "failed 99.1.0\n");
+    update_start();
+    CHECK(update_failed_version() && !strcmp(update_failed_version(), "99.1.0"), "one that didn't open is remembered");
+    remove(UP "/.update/state");
+    update_test_setup(UP, UP, UP "/curl", now);
 
     CHECK(try_check(0, "200", "", release_json("v" FUNYUN_VERSION, "FunyunOS-" FUNYUN_VERSION ".zip", digest, "7000", "")) == UPDATE_CURRENT, "same version");
     CHECK(!update_available(), "nothing to announce");

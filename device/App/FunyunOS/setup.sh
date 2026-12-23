@@ -4,6 +4,7 @@
 #   setup.sh on     add our startup file and Tweaks entry, remember "on"
 #   setup.sh off    remove both, remember "off"
 #   setup.sh mount  stand in for AdvanceMENU until the device turns off
+#   setup.sh refresh  after an update: bring our two files up to date, if they're there
 #
 # No Onion file is changed. SD and TMP can be overridden for testing.
 SD="${FUNYUN_SD:-/mnt/SDCARD}"
@@ -28,6 +29,15 @@ do_mount() {
 case "$1" in
 mount)
     do_mount
+    ;;
+refresh)
+    # The mount keeps showing the old advmenu.sh until a restart, which works.
+    renew() {
+        [ -f "$2" ] || return 0
+        cmp -s "$1" "$2" || { cp "$1" "$2.tmp" && mv -f "$2.tmp" "$2"; }
+    }
+    renew "$app/startup.sh" "$startup"
+    renew "$app/tweak_off.sh" "$tweak"
     ;;
 on)
     do_mount || exit 1
