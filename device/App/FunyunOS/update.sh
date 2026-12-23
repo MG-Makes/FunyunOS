@@ -35,6 +35,8 @@ new="$up/new"
 old="$up/old"
 plan="$old/plan.txt"
 PATH="$SD/.tmp_update/bin:$PATH"
+# grep, sed, awk and sh are the Miyoo's own, which act like BusyBox 1.20 from
+# 2012. Its "grep -x" never matches, so don't use that.
 unset LD_PRELOAD # Onion's sound helper
 
 WRONG_SIZE=20 WRONG_SUM=21 WRONG_SIGNATURE=22 CARD_FULL=23 WRONG_FILES=24 BROKEN=25
@@ -77,7 +79,7 @@ good_list() {
     [ -f "$1" ] || return 1
     sed 1d "$1" | grep -qvE '^[0-9a-f]{64} \*[A-Za-z0-9_][A-Za-z0-9_+-]*([./][A-Za-z0-9_+-]+)*$' && return 1
     names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update|testing)\.txt$' && return 1
-    [ "$(names "$1" | grep -cxE 'funyunos|(launch|run|setup|update)\.sh|update_key\.pem')" = 6 ]
+    [ "$(names "$1" | grep -cE '^(funyunos|(launch|run|setup|update)\.sh|update_key\.pem)$')" = 6 ]
 }
 
 # Do the files in folder $1 match the list $2?
@@ -201,10 +203,10 @@ install() {
     # files the new version no longer has, unless they were changed by hand
     if good_list "$app/files.txt"; then
         names "$new/files.txt" > "$up/names.tmp"
-        names "$app/files.txt" | grep -vxFf "$up/names.tmp" | while read -r f; do
+        names "$app/files.txt" | awk -v list="$up/names.tmp" 'BEGIN { while ((getline name < list) > 0) kept[name] = 1 } !($0 in kept)' | while read -r f; do
             [ -f "$app/$f" ] || continue
             sum=$(openssl dgst -sha256 -r "$app/$f" | cut -c 1-64)
-            grep -qxF "$sum *$f" "$app/files.txt" && echo "remove $f"
+            awk -v want="$sum *$f" '$0 == want { found = 1 } END { exit !found }' "$app/files.txt" && echo "remove $f"
         done >> "$plan"
     fi
     while read -r kind f; do

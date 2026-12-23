@@ -25,6 +25,9 @@ fi
 chmod +x "$bin"/*
 export PATH="$bin:$PATH"
 
+# The Miyoo's grep has an -x that never matches.
+grep -nE 'grep +-[A-Za-z]*x' "$repo"/device/App/FunyunOS/*.sh | grep -v ':#' && fail "grep -x doesn't work on the Miyoo"
+
 # ---- the versions
 openssl ecparam -name prime256v1 -genkey -noout -out "$key" 2> /dev/null
 openssl ec -in "$key" -pubout -out "$root/public.pem" 2> /dev/null

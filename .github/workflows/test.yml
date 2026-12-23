@@ -22,3 +22,13 @@ jobs:
           7z | head -n 2
           UPDATE_TEST_DIR=card sh test/update_test.sh
           mkdir card/mounts && sudo sh test/mount_test.sh card/mounts
+      - name: Install updates with tools as old as the Miyoo's (BusyBox 1.20)
+        run: |
+          curl -sfL --retry 3 -o bb.deb http://archive.debian.org/debian/pool/main/b/busybox/busybox-static_1.20.0-7_amd64.deb
+          echo "444b40eb42384b413160615c023a2536c6002c853db1159ac1c8c44a7eb584f1  bb.deb" | sha256sum -c
+          dpkg -x bb.deb bb && mkdir old
+          for t in sh grep sed awk cut tr wc head cmp cp mv rm mkdir touch cat dirname; do ln -s "$PWD/bb/bin/busybox" old/$t; done
+          # the bug that stopped the first update on a real Miyoo: grep -x finds nothing
+          [ "$(echo a | old/grep -cx a)" = 0 ]
+          PATH="$PWD/old:$PATH" sh test/update_test.sh
+          PATH="$PWD/old:$PATH" sh test/boot_test.sh
