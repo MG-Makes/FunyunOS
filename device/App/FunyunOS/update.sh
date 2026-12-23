@@ -77,9 +77,9 @@ names() { sed -n 's/^[0-9a-f]\{64\} \*//p' "$1"; }
 # Is it a list we can trust to only touch FunyunOS's own files?
 good_list() {
     [ -f "$1" ] || return 1
-    sed 1d "$1" | grep -qvE '^[0-9a-f]{64} \*[A-Za-z0-9_][A-Za-z0-9_+-]*([./][A-Za-z0-9_+-]+)*$' && return 1
-    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update|testing)\.txt$' && return 1
-    [ "$(names "$1" | grep -cE '^(funyunos|(launch|run|setup|update)\.sh|update_key\.pem)$')" = 6 ]
+    sed 1d "$1" | grep -qvE '^[0-9a-f]{64} \*[A-Za-z0-9_][A-Za-z0-9_+-]*([./][A-Za-z0-9_+-]+)*$' && { echo "files.txt has a line it shouldn't" >&2; return 1; }
+    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update|testing)\.txt$' && { echo "files.txt names a personal file" >&2; return 1; }
+    [ "$(names "$1" | grep -cE '^(funyunos|(launch|run|setup|update)\.sh|update_key\.pem)$')" = 6 ] || { echo "files.txt misses one of the main files" >&2; return 1; }
 }
 
 # Do the files in folder $1 match the list $2?
@@ -104,7 +104,7 @@ newer() {
 
 good_unpacked() {
     [ "$(head -n 1 "$new/files.txt" 2> /dev/null)" = "FunyunOS $version" ] || { echo "its files.txt isn't for $version" >&2; return 1; }
-    good_list "$new/files.txt" || { echo "its files.txt has something it shouldn't" >&2; return 1; }
+    good_list "$new/files.txt" || return 1
     files_match "$new" "$new/files.txt" || { echo "its files don't match its files.txt" >&2; return 1; }
     for f in "$new"/*.sh; do sh -n "$f" || return 1; done
 }
