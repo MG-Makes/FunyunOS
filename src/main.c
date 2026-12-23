@@ -45,6 +45,7 @@
 #define COMPUTER_FILE SDCARD "/App/FunyunOS/computer.txt" /* MSDOS or WIN95 */
 #define ORDER_FILE SDCARD "/App/FunyunOS/console_order.txt" /* "GBA/GB/MD", see library_order */
 #define BOOT_FILE SDCARD "/App/FunyunOS/boot.txt" /* "on" or "off"; not there until you're asked */
+#define ROOM_FILE SDCARD "/App/FunyunOS/room.txt" /* one of ROOM_NAMES */
 #define SETUP_SCRIPT SDCARD "/App/FunyunOS/setup.sh"
 
 #define FLASH_TIME 1.9f /* how long the time flashes after picking a game */
@@ -706,10 +707,10 @@ static void draw_search_growing(void)
 
 /* ---- the setup menu and the start-on-boot question ----------------------- */
 
-typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_STYLE, PROFILE_UPDATE } ProfileScreen;
+typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_ROOM, PROFILE_STYLE, PROFILE_UPDATE } ProfileScreen;
 static ProfileScreen profile;
 static int profile_row;    /* the menu: a MenuRow; the boot question: 0 yes, 1 no */
-typedef enum { ROW_NAME, ROW_LOOK, ROW_WIFI, ROW_UPDATE, ROW_STYLE, ROW_ORDER, ROW_BOOT, ROW_COUNT } MenuRow;
+typedef enum { ROW_NAME, ROW_LOOK, ROW_WIFI, ROW_UPDATE, ROW_ROOM, ROW_STYLE, ROW_ORDER, ROW_BOOT, ROW_COUNT } MenuRow;
 static bool asked_first;   /* the question came up by itself, not from the menu */
 static bool boot_failed;   /* the last try to turn it on didn't work */
 static bool wifi_failed;
@@ -915,6 +916,44 @@ static void save_computer(void)
 #endif
 }
 
+/* ---- the room: a kid's in the 1990s, or a 30-year-old's in 2026 ------------- */
+
+static void load_room(void)
+{
+    char v[16] = "";
+#ifdef __EMSCRIPTEN__
+    const char *s = emscripten_run_script_string(
+        "(function(){try{return localStorage.getItem('funyunos_room')||''}catch(e){return ''}})()");
+    if (s) snprintf(v, sizeof v, "%s", s);
+#else
+    FILE *f = fopen(ROOM_FILE, "r");
+    if (f) {
+        if (!fgets(v, sizeof v, f)) v[0] = 0;
+        fclose(f);
+        v[strcspn(v, "\r\n")] = 0;
+    }
+#endif
+    for (int i = 0; i < ROOMS; i++)
+        if (!strcmp(v, ROOM_NAMES[i])) desk_set_room((Room)i);
+}
+
+/* The next room, straight away. Some ledges differ, so the hub is built again. */
+static void switch_room(void)
+{
+    desk_set_room((Room)((desk_room + 1) % ROOMS));
+    rebuild_hub();
+#ifdef __EMSCRIPTEN__
+    char js[96];
+    snprintf(js, sizeof js, "try{localStorage.setItem('funyunos_room','%s')}catch(e){}", ROOM_NAMES[desk_room]);
+    emscripten_run_script(js);
+#else
+    FILE *f = fopen(ROOM_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", ROOM_NAMES[desk_room]);
+    fclose(f);
+#endif
+}
+
 /* ---- the order of the consoles ---------------------------------------------- */
 
 #define ORDER_MAX 128
@@ -1094,10 +1133,12 @@ static void ask_boot_first(void)
     search_t = 1;
 }
 
+/* The first run: welcome, the room, your name, the menu style, then the
+ * start-on-boot question. */
 static void ask_name_first(void)
 {
     if (desk_name()[0]) {
-        ask_boot_first();
+        profile = PROFILE_STYLE;
         return;
     }
     profile = PROFILE_CLOSED;
@@ -1263,6 +1304,18 @@ static void draw_update_screen(void)
     computer_hints(notes_count > NOTES_ROWS ? more : hints);
 }
 
+/* Pictures of how each room opens, for choosing one the first time. See
+ * "Room previews" in DESK_GUIDE.md for making them again. */
+static Image *previews[ROOMS];
+
+static void free_previews(void)
+{
+    for (int i = 0; i < ROOMS; i++) {
+        image_free(previews[i]);
+        previews[i] = NULL;
+    }
+}
+
 /* Rows that make no sense here: ordering one console, Wi-Fi on a Miyoo without it. */
 static bool row_hidden(int row)
 {
@@ -1283,7 +1336,22 @@ static void profile_update(const Input *in, float dt)
     if (profile == PROFILE_WELCOME) {
         if (!in->pressed[BTN_A] && !in->pressed[BTN_START]) return;
         sound_play(SND_OPEN);
-        profile = PROFILE_STYLE;
+        profile = PROFILE_ROOM;
+        return;
+    }
+    if (profile == PROFILE_ROOM) {
+        if (in->pressed[BTN_LEFT] || in->pressed[BTN_RIGHT] || in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) {
+            switch_room(); /* there are two */
+            sound_play(SND_TICK);
+        }
+        if (in->pressed[BTN_B]) {
+            sound_play(SND_TICK);
+            profile = PROFILE_WELCOME;
+        } else if (in->pressed[BTN_A]) {
+            sound_play(SND_OPEN);
+            free_previews();
+            ask_name_first();
+        }
         return;
     }
     if (profile == PROFILE_STYLE) { /* each one shows itself as you reach it */
@@ -1294,11 +1362,11 @@ static void profile_update(const Input *in, float dt)
         }
         if (in->pressed[BTN_B]) {
             sound_play(SND_TICK);
-            profile = PROFILE_WELCOME;
+            profile = PROFILE_ROOM;
         } else if (in->pressed[BTN_A]) {
             sound_play(SND_OPEN);
             save_computer();
-            ask_name_first();
+            ask_boot_first();
         }
         return;
     }
@@ -1314,6 +1382,11 @@ static void profile_update(const Input *in, float dt)
         if (profile_row == ROW_STYLE && (in->pressed[BTN_A] || in->pressed[BTN_LEFT] || in->pressed[BTN_RIGHT])) {
             computer_style = (computer_style + (in->pressed[BTN_LEFT] ? COMPUTER_STYLES - 1 : 1)) % COMPUTER_STYLES;
             save_computer();
+            sound_play(SND_OPEN);
+            return;
+        }
+        if (profile_row == ROW_ROOM && (in->pressed[BTN_A] || in->pressed[BTN_LEFT] || in->pressed[BTN_RIGHT])) {
+            switch_room();
             sound_play(SND_OPEN);
             return;
         }
@@ -1400,7 +1473,7 @@ static void draw_welcome(void)
     Pose pose = {ANIM_WAVE, (int)(platform_time() * 4) % 2, 1, 0, 0, MOOD_HAPPY};
     fill_ellipse(SCREEN_W / 2, 240, 52, 6, darker(ui->backdrop, 0.4f));
     character_draw_scaled(SCREEN_W / 2, 242, &pose, CHARACTER_NORMAL, 4);
-    static const char *const lines[] = {"FunyunOS turns your game library into", "a platformer: run and jump around your", "childhood desk to pick your next game!"};
+    static const char *const lines[] = {"FunyunOS turns your game library into", "a platformer: run and jump around your", "desk to pick your next game!"};
     for (int i = 0; i < 3; i++) {
         Text *l = text_render(lines[i], FONT_SMALL, ui->text);
         draw_text(l, SCREEN_W / 2 - text_w(l) / 2, 274 + i * 26);
@@ -1411,6 +1484,30 @@ static void draw_welcome(void)
     draw_text(go, SCREEN_W / 2 - text_w(go) / 2, 376);
     text_free(go);
     const char *hints[] = {"A", "Get started", NULL};
+    computer_hints(hints);
+}
+
+static void draw_room_choice(void)
+{
+    static const char *const files[ROOMS] = {"desk/preview.png", "desk2026/preview.png"};
+    const ComputerColors *ui = computer_colors();
+    computer_screen(HEAD_SETUP, "Choose your room");
+    computer_window(16, 60, SCREEN_W - 32, 298, NULL);
+    for (int i = 0; i < ROOMS; i++) {
+        if (!previews[i]) previews[i] = image_load(files[i]);
+        bool sel = i == (int)desk_room;
+        int x = 40 + i * 296, y = 92;
+        draw_rect(x - 6, y - 6, 276, 206, sel ? GOLD : OUTLINE);
+        draw_rect(x - 2, y - 2, 268, 198, OUTLINE);
+        if (previews[i]) draw_image(previews[i], x, y);
+        computer_row(x - 6, y + 206, 276, 34, sel);
+        Text *t = text_render(ROOM_NAMES[i], FONT_SMALL, sel ? ui->picked : ui->text);
+        draw_text(t, x + 132 - text_w(t) / 2, y + 214);
+        text_free(t);
+    }
+    computer_info(28, 370, SCREEN_W - 56, 58, NULL);
+    draw_text_now("You can change it any time in Setup.", FONT_SMALL, ui->info, 56, 390);
+    const char *hints[] = {"UP", "Pick", "A", "Choose", "B", "Back", NULL};
     computer_hints(hints);
 }
 
@@ -1450,8 +1547,9 @@ static void draw_profile(void)
         draw_order();
         return;
     }
-    if (profile == PROFILE_WELCOME || profile == PROFILE_STYLE) {
+    if (profile == PROFILE_WELCOME || profile == PROFILE_ROOM || profile == PROFILE_STYLE) {
         if (profile == PROFILE_WELCOME) draw_welcome();
+        else if (profile == PROFILE_ROOM) draw_room_choice();
         else draw_style();
         return;
     }
@@ -1493,21 +1591,24 @@ static void draw_profile(void)
     };
     const int net = wifi_state();
     const struct { const char *label, *value, *help[2]; } rows[ROW_COUNT] = {
-        [ROW_NAME] = {"Your name", desk_name()[0] ? desk_name() : "Not set", {"The name on your backpack and", "on the computer's note."}},
+        [ROW_NAME] = {"Your name", desk_name()[0] ? desk_name() : "Not set", {desk_room == ROOM_MODERN ? "The name on your tote bag and" : "The name on your backpack and", "on the computer's note."}},
         [ROW_LOOK] = {"Customize your MM", look, {"Pick a colour for the handheld", "and one for its cap."}},
         [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
         [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
+        [ROW_ROOM] = {"Room style", ROOM_NAMES[desk_room], {"RETRO is a kid's room in the 1990s,", "MODERN a 30-year-old's in 2026."}},
         [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
         [ROW_WIFI] = {"Wi-Fi", wifi[net].value, {wifi_failed ? "That didn't work." : wifi[net].help[0], wifi_failed ? "Try it in Onion's Settings." : wifi[net].help[1]}},
         [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {found ? "See what's new and install it." : update_testing() ? "Look for a newer test version." : "Look for a newer version.",
                                       "It needs Wi-Fi."}},
     };
     computer_window(28, 56, SCREEN_W - 56, 288, NULL);
-    int y = 70;
+    int shown = 0;
+    for (int r = 0; r < ROW_COUNT; r++) shown += !row_hidden(r);
+    int pitch = shown > 7 ? 34 : 38, y = 56 + (288 - pitch * shown) / 2; /* eight only fit close together */
     for (int r = 0; r < ROW_COUNT; r++) {
         if (row_hidden(r)) continue;
         profile_row_draw(rows[r].label, rows[r].value, y, profile_row == r);
-        y += 38;
+        y += pitch;
     }
     computer_info(28, 354, SCREEN_W - 56, 80, "Help");
     if (boot_failed) {
@@ -1515,7 +1616,7 @@ static void draw_profile(void)
     } else {
         for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 372 + i * 24);
     }
-    const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE || profile_row == ROW_WIFI ? "Switch" : "Choose", "B", "Close", NULL};
+    const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE || profile_row == ROW_WIFI || profile_row == ROW_ROOM ? "Switch" : "Choose", "B", "Close", NULL};
     computer_hints(menu);
 }
 
@@ -1533,6 +1634,7 @@ static void draw_screen(void)
 /* Returns false to quit. */
 static bool step(const Input *in, float dt)
 {
+    desk_timer_tick(dt);
     wifi_tick(dt, desk_wifi());
     update_tick(dt, desk_wifi());
     if (update_just_installed()) {
@@ -1580,7 +1682,10 @@ static bool step(const Input *in, float dt)
             go_to_game(c, g, true);
             wipe_shape = WIPE_LENS;
         }
-        if (first && !searching) ask_boot_first();
+        if (first && !searching) {
+            profile = PROFILE_STYLE;
+            search_t = 1;
+        }
         return true;
     }
 
@@ -1755,6 +1860,7 @@ int main(int argc, char **argv)
     start_music();
     load_look();
     load_computer();
+    load_room();
     double load_start = platform_time();
     library_load(&lib, SDCARD);
     load_order();

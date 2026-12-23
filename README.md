@@ -28,6 +28,7 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 - You can [put your name on the desk](#putting-your-name-on-the-desk).
 - Each console has a chest with just that console's favourites.
 - You can [change the colours of your character](#changing-your-characters-colours).
+- You can [choose between two rooms](#choosing-your-room): a kid's in the 1990s or a 30-year-old's in 2026.
 - Start on boot is optional. If you turn it on, the Miyoo starts in FunyunOS and returns to it after games.
 - Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
 - A cassette player on the desk has previous, next, quieter and louder buttons. Jump onto one to press it.
@@ -42,7 +43,7 @@ Download the zip from the [releases page](https://github.com/MG-Makes/FunyunOS/r
 1. Drag the `FunyunOS` folder into the `App` folder on your SD card.
 2. Eject the card, start the Miyoo and open FunyunOS from Apps.
 
-The first time, FunyunOS welcomes you and asks three things: which menu style you like, whose room it is (your name, which you can skip), and if you want it to start when you turn the Miyoo on and to return to it after games. You can change your answer later: jump into the Setup button beside the search button and choose Start on boot.
+The first time, FunyunOS welcomes you and asks four things: which room you like, from a picture of each, whose room it is (your name, which you can skip), which menu style you like, and if you want it to start when you turn the Miyoo on and to return to it after games. You can change your answer later: jump into the Setup button beside the search button and choose Start on boot.
 
 If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a startup script and an entry under Tweaks > Advanced > Diagnostics that turns it off. It doesn't change any of Onion's files or settings. To return after a game, it temporarily takes the place of AdvanceMENU's launch script until you turn the Miyoo off. AdvanceMENU still opens from Apps.
 
@@ -125,6 +126,10 @@ Jump into the Setup button on the monitor and choose Customize your MM. Pick one
 
 The colours are saved in `App/FunyunOS/colours.txt`. The FunyunOS icon in Onion's Apps list changes to match them.
 
+## Choosing your room
+
+In Setup, choose Room style and press A to switch between RETRO, a kid's room in the 1990s, and MODERN, a 30-year-old's in 2026. The same things are in the same places in both. In MODERN the phone on the desk shows the time and your battery, and the calendar shows the date. Jump onto the kitchen timer to count down a minute. It starts as RETRO. The choice is saved in `App/FunyunOS/room.txt`.
+
 ## Choosing how the computer looks
 
 Setup and search open on the desk's computer. In Setup, choose Menu style and press A to switch between MODERN (the same dark panels as the rest of the game), MSDOS (blue) and WIN95 (grey). It starts as MODERN. The choice is saved in `App/FunyunOS/computer.txt`.
@@ -135,8 +140,8 @@ In My Room, jump into the Setup button, the one with a gear on it on the monitor
 
 Your name shows in two places in My Room:
 
-- on the backpack, in capital letters
-- on the note on the monitor, as "YOUR NAME'S CHORES GAMES", with "CHORES" crossed out
+- on the backpack (a tote bag in the MODERN room), in capital letters
+- on the note on the monitor, as "YOUR NAME'S CHORES GAMES", with "CHORES" crossed out ("TO DOs" in the MODERN room)
 
 The name is saved in `App/FunyunOS/name.txt`. You can also edit that file on a computer. Anything longer than 15 characters is cut off, and a long name can run off the backpack and the note.
 

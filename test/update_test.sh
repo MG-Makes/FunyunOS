@@ -65,7 +65,7 @@ sign() { openssl dgst -sha256 -sign "$key" -out "$root/$1.sig" "$root/$1"; }
 make_zip good.zip
 
 # ---- a card
-personal="name.txt boot.txt colours.txt computer.txt console_order.txt music.txt volume.txt last_time.txt state.txt update.txt testing.txt music/my_own_song.ogg"
+personal="name.txt boot.txt colours.txt computer.txt console_order.txt music.txt volume.txt last_time.txt room.txt state.txt update.txt testing.txt music/my_own_song.ogg"
 # new_card <name> <on or off>: sets sd, app and FUNYUN_*
 use_card() {
     sd="$work/$1/sd"

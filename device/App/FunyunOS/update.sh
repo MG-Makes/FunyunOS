@@ -78,7 +78,7 @@ names() { sed -n 's/^[0-9a-f]\{64\} \*//p' "$1"; }
 good_list() {
     [ -f "$1" ] || return 1
     sed 1d "$1" | grep -qvE '^[0-9a-f]{64} \*[A-Za-z0-9_][A-Za-z0-9_+-]*([./][A-Za-z0-9_+-]+)*$' && { echo "files.txt has a line it shouldn't" >&2; return 1; }
-    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|state|log|update|testing)\.txt$' && { echo "files.txt names a personal file" >&2; return 1; }
+    names "$1" | grep -qE '^(name|boot|colours|computer|console_order|music|volume|last_time|room|state|log|update|testing)\.txt$' && { echo "files.txt names a personal file" >&2; return 1; }
     [ "$(names "$1" | grep -cE '^(funyunos|(launch|run|setup|update)\.sh|update_key\.pem)$')" = 6 ] || { echo "files.txt misses one of the main files" >&2; return 1; }
 }
 

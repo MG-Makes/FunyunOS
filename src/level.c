@@ -463,15 +463,16 @@ void level_build_hub(Level *lv, const Library *lib)
 
     /* Recent games on the pile, the latest lowest. All five places are there
      * to stand on, with or without a game. */
+    const DeskStand *stand = desk_stands();
     for (int i = 0; i < DESK_STANDS; i++)
-        add_platform(lv, DESK_STAND_X[i] - DESK_STAND_HALF[i], DESK_STAND_X[i] + DESK_STAND_HALF[i], DESK_STAND_Y[i]);
+        add_platform(lv, stand[i].x - stand[i].half, stand[i].x + stand[i].half, stand[i].y);
     for (int i = 0, n = 0; i < lib->recent_count && n < DESK_STANDS; i++) {
         const Recent *r = &lib->recents[i];
         if (r->console < 0) continue;
-        Spot *g = add_spot(lv, SPOT_GAME, DESK_STAND_X[n]);
+        Spot *g = add_spot(lv, SPOT_GAME, stand[n].x);
         g->console = r->console;
         g->game = r->game;
-        g->y = DESK_STAND_Y[n++];
+        g->y = stand[n++].y;
     }
 
     /* a cartridge for every console, in their holders */
@@ -1016,6 +1017,11 @@ Action level_update(Level *lv, const Input *in, float dt)
         if (p->x >= DESK_PLAYER_X - DESK_PLAYER_HALF && b < DESK_PLAYER_BUTTONS) return (Action){ACT_PLAYER, b};
     }
 
+    /* and jumping onto the kitchen timer starts it; choosing goes on as usual */
+    const DeskStand *timer = &desk_stands()[DESK_TIMER_STAND];
+    if (lv->kind == LEVEL_HUB && desk_room == ROOM_MODERN && jumped && p->on_ground && !was_on_ground && !player_busy(p) &&
+        fabsf(p->y - timer->y) < 2 && fabsf(p->x - timer->x) <= timer->half) desk_timer_start();
+
     int was = lv->focus;
     lv->focus = (!player_busy(p) && p->on_ground && fabsf(p->vx) < 120.0f)
                     ? spot_near(lv, p->x, p->y, FOCUS_RANGE) : -1;
@@ -1353,7 +1359,7 @@ static void draw_folder(const Level *lv, const Spot *s, int sx, bool lit, float 
     }
     Color back = darker(col, 0.18f);
     int x = sx - FOLDER_W / 2, top = GROUND_Y - FOLDER_H;
-    fill_ellipse(sx, GROUND_Y + 2, FOLDER_W / 2 + 8, 3, darker(lv->kind == LEVEL_HUB ? 0xF6BE7C : lv->theme.ground, 0.3f));
+    fill_ellipse(sx, GROUND_Y + 2, FOLDER_W / 2 + 8, 3, darker(lv->kind == LEVEL_HUB ? desk_color() : lv->theme.ground, 0.3f));
     if (lit) folder_back(x, top, 6, GOLD);
     folder_back(x, top, 2, OUTLINE);
     folder_back(x, top, 0, back);
@@ -1377,11 +1383,12 @@ static void draw_way_back(const Level *lv, const Spot *s, int sx, bool lit, bool
         fill_ellipse(cx, cy, 20, 20, OUTLINE);
         fill_ellipse(cx, cy, 18, 18, 0xE0503C);
         fill_ellipse(cx, cy, 16, 16, 0xFFF4E0);
-        draw_rect(cx - 12, cy - 8, 4, 16, WOOD_DARK); /* headboard, footboard, frame */
-        draw_rect(cx + 8, cy - 2, 4, 10, WOOD_DARK);
+        bool now = desk_room == ROOM_MODERN; /* that bed has a rust headboard and no footboard */
+        draw_rect(cx - 12, cy - 8, 4, 16, now ? 0xCC6242 : WOOD_DARK); /* headboard, footboard, frame */
+        draw_rect(cx + 8, cy - (now ? -2 : 2), 4, now ? 6 : 10, WOOD_DARK);
         draw_rect(cx - 8, cy + 2, 16, 4, WOOD_DARK);
-        draw_rect(cx - 8, cy - 2, 6, 4, 0x8CC4E8);    /* pillow */
-        draw_rect(cx - 2, cy - 4, 10, 6, 0xE0503C);   /* blanket */
+        draw_rect(cx - 8, cy - 2, 6, 4, now ? 0xD8CCD8 : 0x8CC4E8);    /* pillow */
+        draw_rect(cx - 2, cy - 4, 10, 6, now ? 0x7AA884 : 0xE0503C);   /* blanket */
     }
     if (lv->card_spot < 0 && !entering) plain_name(s->label, sx, chest ? GROUND_Y - (lit ? 188 : 162) : top - 26, FOLDER_LABEL_W);
 }
@@ -1544,7 +1551,7 @@ static void draw_game(const Level *lv, const Spot *s, int sx, bool focused, bool
 
     int shadow = focused ? 18 : 22 + bob;
     /* the shadow takes the colour of what's under it */
-    Color under = lv->kind != LEVEL_HUB ? lv->theme.ground : ledge ? desk_stand_color(s->x) : 0xF6BE7C;
+    Color under = lv->kind != LEVEL_HUB ? lv->theme.ground : ledge ? desk_stand_color(s->x) : desk_color();
     fill_ellipse(sx, s->y + 2, shadow, 3, darker(under, 0.3f));
     if (dark_world(lv)) sd_shape(x - 4, y - 4, w + 8, h + 8, focused || fav ? GOLD_LIGHT : 0xA8B4E0);
     sd_shape(x - 2, y - 2, w + 4, h + 4, OUTLINE);
@@ -1909,9 +1916,7 @@ static void draw_card(const Level *lv)
         draw_rect(ax, ay + ah - 30, aw, 30, 0x5A3A50);
         draw_star_cart(ax + aw / 2, ay + ah - 34);
     } else if (lv->card_pic == PIC_HOME) {
-        draw_rect(ax, ay, aw, ah, 0xFFEED0);
-        draw_rect(ax, ay + ah - 30, aw, 30, 0xCE8C5A);
-        draw_bed_icon(ax + aw / 2, ay + ah - 26, 4);
+        desk_home_picture(ax, ay, aw, ah);
     } else {
         Theme t = theme_for(lv->card_pic_id);
         draw_rect(ax, ay, aw, ah, t.sky_top);

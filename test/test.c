@@ -339,6 +339,72 @@ static void test_player_buttons(const Library *lib)
     level_free(&lv);
 }
 
+/* Both rooms: every ledge on the desk holds you, and each recent game's
+ * place can be jumped to from the ground or the one before it. */
+static void test_rooms(const Library *lib)
+{
+    for (int room = 0; room < ROOMS; room++) {
+        desk_set_room((Room)room);
+        test_player_buttons(lib);
+        Level lv;
+        level_build_hub(&lv, lib);
+        Player *p = &lv.player;
+        const DeskStand *stand = desk_stands();
+        DeskPlatform extra[DESK_EXTRAS_MAX];
+        int extras = desk_extras(extra, DESK_EXTRAS_MAX);
+        for (int i = 0; i < DESK_STANDS + extras; i++) {
+            float x = i < DESK_STANDS ? stand[i].x : (extra[i - DESK_STANDS].x0 + extra[i - DESK_STANDS].x1) / 2;
+            float y = i < DESK_STANDS ? stand[i].y : extra[i - DESK_STANDS].y;
+            p->x = x;
+            p->y = y - 6;
+            p->vx = p->vy = 0;
+            p->on_ground = false;
+            for (int k = 0; k < 30; k++) step(&lv, 0);
+            CHECK(fabsf(p->y - y) < 1, "room %s, ledge %d: stands at %.0f, not %.0f", ROOM_NAMES[room], i, p->y, y);
+        }
+        for (int i = 0; i < DESK_STANDS; i++) {
+            float from = i ? stand[i - 1].y : GROUND_Y;
+            p->x = stand[i].x;
+            p->y = GROUND_Y;
+            p->vx = p->vy = 0;
+            p->on_ground = true;
+            for (int k = 0; k < 110; k++) step(&lv, k < 22 || (k > 23 && k < 50) ? 1u << BTN_A : 0);
+            CHECK(fabsf(p->y - stand[i].y) < 1, "room %s, place %d: a double jump ends at %.0f", ROOM_NAMES[room], i, p->y);
+            if (room == ROOM_MODERN && i == DESK_TIMER_STAND) { /* landing there started the timer */
+                CHECK(desk_timer_seconds() == 60, "the timer shows %d after a jump", desk_timer_seconds());
+                desk_timer_tick(20.5f);
+                CHECK(desk_timer_seconds() == 40, "the timer shows %d after 20.5 s", desk_timer_seconds());
+                desk_timer_tick(50);
+                desk_timer_tick(1);
+                CHECK(desk_timer_seconds() == 0, "the timer stops at %d", desk_timer_seconds());
+            } else {
+                CHECK(desk_timer_seconds() == (room == ROOM_MODERN && i > DESK_TIMER_STAND ? 0 : 60), "place %d in %s moved the timer", i, ROOM_NAMES[room]);
+            }
+            CHECK(from - stand[i].y <= 100, "room %s, place %d is %.0f above the one before", ROOM_NAMES[room], i, from - stand[i].y);
+        }
+        /* The end of the desk: running stops him there, holding on or jumping takes
+         * him over, and he drops back in at the start. */
+        for (int jump = 0; jump < 2; jump++) {
+            p->x = p->edge - 200;
+            p->y = GROUND_Y;
+            p->vx = p->vy = 0;
+            p->on_ground = true;
+            p->fell = false;
+            int stopped = 0, frames = 0;
+            for (; frames < 600 && !p->fell; frames++) {
+                step(&lv, 1u << BTN_RIGHT | (jump && p->x > p->edge - 60 ? 1u << BTN_A : 0));
+                if (p->on_ground && p->x == p->edge) stopped++;
+            }
+            CHECK(p->fell, "room %s: can't fall off the desk (%s)", ROOM_NAMES[room], jump ? "jumping" : "running");
+            CHECK(jump || stopped > 10, "room %s: stopped at the edge for only %d frames", ROOM_NAMES[room], stopped);
+            for (int k = 0; k < 180; k++) step(&lv, 0);
+            CHECK(p->on_ground && fabsf(p->x - p->home_x) < 40, "room %s: back at %.0f, not %.0f", ROOM_NAMES[room], p->x, p->home_x);
+        }
+        level_free(&lv);
+    }
+    desk_set_room(ROOM_RETRO);
+}
+
 /* The consoles in an order you chose: recents, favorites and the most played
  * game still belong to the same consoles. Unnamed ones follow, A to Z. */
 static void test_order(Library *lib)
@@ -794,7 +860,7 @@ int main(void)
     test_update();
     test_wifi();
     test_search(&lib);
-    test_player_buttons(&lib);
+    test_rooms(&lib);
     test_order(&lib);
     test_one_console(&lib, "GB");
     test_one_console(&lib, "ARCADE");

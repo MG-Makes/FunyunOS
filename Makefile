@@ -31,14 +31,14 @@ export EM_CONFIG := $(CURDIR)/$(EMSDK)/.emscripten
 WEB_FLAGS := $(EXTRA) $(VERSION_FLAG) -O2 -std=c99 -Wall -Wextra \
 	-sUSE_SDL=1 -sSTB_IMAGE=1 -sALLOW_MEMORY_GROWTH=1 \
 	-sEXPORTED_FUNCTIONS=_main,_funyun_test_frames,_funyun_test_search,_funyun_test_hour,_funyun_test_battery,_funyun_test_update -sEXPORTED_RUNTIME_METHODS=ccall -sMINIFY_HTML=0 \
-	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk --embed-file web/music@/music \
+	--embed-file test/sdcard@/mnt/SDCARD --embed-file web/desk@/desk --embed-file web/desk2026@/desk2026 --embed-file web/music@/music \
 	--shell-file web/shell.html
 
 .PHONY: web device serve sdcard dump test test-game test-scripts test-update nettest clean
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) $(HEADERS) VERSION web/shell.html $(wildcard web/desk/*.png) $(wildcard web/music/*) test/sdcard/Roms/recentlist.json build/web/sqlite3.o
+build/web/index.html: $(SRC) $(HEADERS) VERSION web/shell.html $(wildcard web/desk/*.png web/desk2026/*.png) $(wildcard web/music/*) test/sdcard/Roms/recentlist.json build/web/sqlite3.o
 	@mkdir -p build/web
 	"$(CURDIR)/$(EMCC)" $(SRC) build/web/sqlite3.o $(WEB_FLAGS) -o $@
 
@@ -66,6 +66,7 @@ device: $(SRC) $(HEADERS) VERSION third-party/sqlite3/sqlite3.c
 	$(CROSS_COMPILE)strip $(DEVICE)/App/FunyunOS/funyunos
 	cp device/App/FunyunOS/* $(DEVICE)/App/FunyunOS/
 	cp -r web/desk $(DEVICE)/App/FunyunOS/desk
+	cp -r web/desk2026 $(DEVICE)/App/FunyunOS/desk2026
 	cp -r web/music $(DEVICE)/App/FunyunOS/music
 	cp README.md LICENSE $(DEVICE)/App/FunyunOS/
 	rm -rf $(DEVICE)/obj

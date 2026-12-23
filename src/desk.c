@@ -1,7 +1,11 @@
 /* The overworld's desk. The big things (CRT, can, chest, pile, note) and the
- * room behind are pictures, made by design/theme/export_game.py into
- * web/desk/. The cartridge holders are drawn here, one cartridge per console,
- * after design/theme/cart.py. */
+ * room behind are pictures in web/desk/. The cartridge holders are drawn here, one cartridge per console,
+ * after design/theme/cart.py.
+ *
+ * There are two rooms to choose from in Setup: RETRO, a kid's in the 1990s,
+ * and MODERN, a 30-year-old's in 2026 (web/desk2026/, made by design/theme/room2026.py).
+ * The same things stand in the same places, so only their looks and a few
+ * ledges differ. */
 #include "desk.h"
 
 #ifdef __EMSCRIPTEN__
@@ -12,6 +16,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "font.h"
 #include "music.h"
@@ -20,19 +25,48 @@
 #include "tuning.h"
 #include "update.h"
 
-const int DESK_STAND_X[DESK_STANDS] = {DESK_PILE_X + 120, DESK_PILE_X + 214, DESK_PILE_X + 306, DESK_PILE_X + 424,
-                                       DESK_PILE_X + 570};
-const int DESK_STAND_Y[DESK_STANDS] = {GROUND_Y - 48, GROUND_Y - 80, GROUND_Y - 112, GROUND_Y - 144,
-                                       GROUND_Y - 176};
-const int DESK_STAND_HALF[DESK_STANDS] = {44, 36, 38, 60, 36};
+Room desk_room = ROOM_RETRO;
+const char *const ROOM_NAMES[ROOMS] = {"RETRO", "MODERN"};
+
+/* The colours the code draws with, in each room. */
+typedef struct {
+    Color wall, desk, front, line;               /* the wall, the desk's top, its front edge and the line between */
+    Color wood, wood_high, wood_low, back_wood;  /* the cartridge holders */
+    Color name;                                  /* your name on the bag */
+    Color hands, pin;                            /* the clock on the wall */
+} Colors;
+static const Colors COLORS[ROOMS] = {
+    {0xFFEED0, 0xF6BE7C, 0xCE8C5A, 0x965E44, 0xCE9660, 0xECB87C, 0xA87046, 0xB07C50, 0xFDF6E5, 0xAF7443, 0x87B2AF},
+    {0xF6EADA, 0xBE825A, 0x86543C, 0x603A30, 0x9E6444, 0xC08A66, 0x7A4A38, 0x704640, 0x505C84, 0x34303C, 0xCC6242},
+};
+static const Colors *colors(void) { return &COLORS[desk_room]; }
+static bool modern(void) { return desk_room == ROOM_MODERN; }
+
+static const DeskStand STANDS[ROOMS][DESK_STANDS] = {
+    { /* the truck's deck, the cube, the jar's lid, the top book, the robot's head */
+        {DESK_PILE_X + 120, GROUND_Y - 48, 44, 0xC48C60},
+        {DESK_PILE_X + 214, GROUND_Y - 80, 36, 0xDCA86A},
+        {DESK_PILE_X + 306, GROUND_Y - 112, 38, 0xC4C4D2},
+        {DESK_PILE_X + 424, GROUND_Y - 144, 60, 0xB2423A},
+        {DESK_PILE_X + 570, GROUND_Y - 176, 36, 0x96C4D6},
+    },
+    { /* the pad of stickies, the timer's button, the jar's lid, the top book, the phone */
+        {DESK_PILE_X + 98, GROUND_Y - 36, 52, 0xFFE87A},
+        {DESK_PILE_X + 216, GROUND_Y - 80, 30, 0xE8B246},
+        {DESK_PILE_X + 306, GROUND_Y - 112, 38, 0xE8B246},
+        {DESK_PILE_X + 424, GROUND_Y - 144, 60, 0xF0D6A0},
+        {DESK_PILE_X + 570, GROUND_Y - 174, 36, 0x484256},
+    },
+};
+const DeskStand *desk_stands(void) { return STANDS[desk_room]; }
+
+Color desk_color(void) { return colors()->desk; }
 
 Color desk_stand_color(int x)
 {
-    /* the truck's deck, the cube, the jar's lid, the top book, the robot's head */
-    static const Color top[DESK_STANDS] = {0xC48C60, 0xDCA86A, 0xC4C4D2, 0xB2423A, 0x96C4D6};
     for (int i = 0; i < DESK_STANDS; i++)
-        if (x == DESK_STAND_X[i]) return top[i];
-    return 0xF6BE7C; /* the desk */
+        if (x == STANDS[desk_room][i].x) return STANDS[desk_room][i].top;
+    return desk_color();
 }
 
 /* ---- the cartridge holders ----------------------------------------------
@@ -58,6 +92,8 @@ static const Look LOOKS[] = {
     {0xE26254, 't', false, true},  {0xF0DEB0, 's', true, false}, {0x5A8CD2, 0, false, true},
     {0x8E6AB8, 'q', false, false}, {0xF0A848, 't', true, true},
 };
+/* the same cartridges in the 2026 room: softer colours */
+static const Color SOFT[] = {0x86AA70, 0xA8A8B8, 0x42425C, 0xD2624C, 0xEAD8AE, 0x5880BA, 0x8A74A8, 0xE0AC58};
 #define LOOK_COUNT ((int)(sizeof LOOKS / sizeof LOOKS[0]))
 static const int WANT[] = {24, 36, 26, 30, 38, 28}; /* widths they'd like to be */
 
@@ -191,6 +227,7 @@ static void draw_cart(const Level *lv, int i, Cart at)
 {
     const Console *con = &lv->lib->consoles[i];
     Look look = LOOKS[(i + i / LOOK_COUNT) % LOOK_COUNT];
+    if (modern()) look.col = SOFT[(i + i / LOOK_COUNT) % LOOK_COUNT];
     int w = at.w, x0 = at.x, x1 = x0 + w;
     int bot = SHELF_Y - 1, top = bot - w * 3;
     Color lit = lighter(look.col, 0.3f), dark = darker(look.col, 0.25f);
@@ -246,21 +283,17 @@ static void draw_cart(const Level *lv, int i, Cart at)
     write_up(x0 + w / 2 - 3, bot - 6, con->label, pale ? 0x281E32 : 0xFFFAE8);
 }
 
-#define BACK_WOOD 0xB07C50
-#define WOOD_C    0xCE9660
-#define WOOD_HIGH 0xECB87C
-#define WOOD_LOW  0xA87046
-
 /* lit: the cartridge you're at or going into, or -1 */
 static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int first, int lit, bool entering)
 {
     int x0 = h->wall[0] - 4, x1 = h->wall[h->count] + 4, top = SHELF_Y - h->wall_h;
+    const Colors *c = colors();
     if (x1 * 2 - cam < -20 || x0 * 2 - cam > SCREEN_W + 20) return;
 
-    B(x0, top, x1, SHELF_Y, BACK_WOOD);
-    R(x0 + 1, top + 1, x1 - 1, top + 1, WOOD_HIGH);
-    for (int y = SHELF_Y - 12; y > top; y -= 14) R(x0 + 1, y, x1 - 1, y, darker(BACK_WOOD, 0.14f));
-    for (int k = 0; k <= h->count; k++) R(h->wall[k] + 3, top, h->wall[k] + 5, SHELF_Y - 1, darker(BACK_WOOD, 0.22f));
+    B(x0, top, x1, SHELF_Y, c->back_wood);
+    R(x0 + 1, top + 1, x1 - 1, top + 1, c->wood_high);
+    for (int y = SHELF_Y - 12; y > top; y -= 14) R(x0 + 1, y, x1 - 1, y, darker(c->back_wood, 0.14f));
+    for (int k = 0; k <= h->count; k++) R(h->wall[k] + 3, top, h->wall[k] + 5, SHELF_Y - 1, darker(c->back_wood, 0.22f));
 
     for (int k = 0; k < h->count; k++) {
         int i = first + k;
@@ -275,14 +308,14 @@ static void draw_holder(const Level *lv, const Holder *h, const Cart *at, int fi
         draw_cart(lv, i, at[k]);
     }
 
-    B(x0, SHELF_Y, x1, GROUND_Y / 2 - 1, WOOD_C);
-    R(x0 + 1, SHELF_Y + 1, x1 - 1, SHELF_Y + 1, WOOD_HIGH);
+    B(x0, SHELF_Y, x1, GROUND_Y / 2 - 1, c->wood);
+    R(x0 + 1, SHELF_Y + 1, x1 - 1, SHELF_Y + 1, c->wood_high);
     for (int k = 0; k <= h->count; k++) {
         int g = h->wall[k];
-        B(g - 3, top, g + 3, SHELF_Y, WOOD_C);
-        R(g - 2, top + 1, g + 2, top + 1, WOOD_HIGH);
-        R(g - 2, top + 2, g - 2, SHELF_Y - 1, WOOD_HIGH);
-        R(g + 2, top + 2, g + 2, SHELF_Y - 1, WOOD_LOW);
+        B(g - 3, top, g + 3, SHELF_Y, c->wood);
+        R(g - 2, top + 1, g + 2, top + 1, c->wood_high);
+        R(g - 2, top + 2, g - 2, SHELF_Y - 1, c->wood_high);
+        R(g + 2, top + 2, g + 2, SHELF_Y - 1, c->wood_low);
     }
 }
 
@@ -364,7 +397,7 @@ static int name_glyph(char ch, int x, int y, bool draw)
         for (int c = 0; c < w; c++) {
             int from = c;
             while (c < w && (b ? b[r * (w + 1) + c] == '#' : (g->rows[r] >> c) & 1)) c++;
-            if (c > from) draw_rect(x + from * dot, y, (c - from) * dot, h, 0xFDF6E5);
+            if (c > from) draw_rect(x + from * dot, y, (c - from) * dot, h, colors()->name);
         }
         y += h;
     }
@@ -401,7 +434,7 @@ static void draw_name_tag(const char *name, int cx, int cy)
         const Glyph *g = font_glyph((unsigned char)*q);
         for (int r = 0; r < 7; r++)
             for (int c = 0; c < g->w; c++)
-                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * H, dot, H, 0xFDF6E5);
+                if (g->rows[r] & (1u << c)) draw_rect(x + c * S, y + r * H, dot, H, colors()->name);
         x += (g->w - 1) * S + dot + gap;
     }
 }
@@ -413,15 +446,28 @@ enum {
     P_SKY, P_NEAR, P_SKY_NIGHT, P_NEAR_NIGHT, P_PLANE, P_KITE, P_WINDOW1, P_POSTER, P_WINDOW2,
     P_CRT, P_CAN, P_CHEST, P_CHEST_OPEN, P_PLAYER, P_PILE, P_NOTE, P_FAVES, P_RECENTS,
     P_SEARCH, P_CAT, P_PHONE,
-    P_BAG, P_HOMEWORK, P_MITT, P_COMICS, P_DINO, P_CARS, P_GLOBE, P_LAMP,
+    P_BAG, P_HOMEWORK, P_MITT, P_COMICS, P_DINO, P_CARS, P_GLOBE, P_LAMP, P_LAMP_NIGHT,
     P_COUNT
 };
 
-static const char *const FILES[P_COUNT] = {
-    "sky", "near", "sky_night", "near_night", "plane", "kite", "window_plant", "poster_space", "window",
-    "crt", "can", "chest", "chest_open", "player", "pile", "consoles", "faves", "recents",
-    "search", "cat", "phone",
-    "bag", "homework", "mitt", "comics", "dino", "cars", "globe", "lamp",
+/* From the app folder. NULL: that room has none. The plane, the poster, the
+ * globe and the search button are the same in both. In 2026 the kite is a
+ * bird on a branch and the Recents note a pad of stickies. */
+#define OLD(name) "desk/" name ".png"
+#define NEW(name) "desk2026/" name ".png"
+static const char *const FILES[ROOMS][P_COUNT] = {
+    {
+        OLD("sky"), OLD("near"), OLD("sky_night"), OLD("near_night"), OLD("plane"), OLD("kite"), OLD("window_plant"), OLD("poster_space"), OLD("window"),
+        OLD("crt"), OLD("can"), OLD("chest"), OLD("chest_open"), OLD("player"), OLD("pile"), OLD("consoles"), OLD("faves"), OLD("recents"),
+        OLD("search"), OLD("cat"), OLD("phone"),
+        OLD("bag"), OLD("homework"), OLD("mitt"), OLD("comics"), OLD("dino"), OLD("cars"), OLD("globe"), OLD("lamp"), NULL,
+    },
+    {
+        NEW("sky"), NEW("near"), NEW("sky_night"), NEW("near_night"), OLD("plane"), NEW("branch"), NEW("window_plant"), OLD("poster_space"), NEW("window"),
+        NEW("crt"), NEW("can"), NEW("chest"), NEW("chest_open"), NEW("player"), NEW("pile"), NEW("consoles"), NULL, NEW("pad"),
+        OLD("search"), NEW("cat"), NEW("phone"),
+        NEW("bag"), NEW("homework"), NEW("mitt"), NEW("comics"), NEW("dino"), NEW("cars"), OLD("globe"), NEW("lamp"), NEW("lamp_night"),
+    },
 };
 static Image *pic[P_COUNT];
 
@@ -464,19 +510,36 @@ static void load_name(void)
 
 static void load_picture(int i)
 {
-    char path[64];
-    snprintf(path, sizeof path, "desk/%s.png", FILES[i]);
-    pic[i] = image_load(path);
+    pic[i] = FILES[desk_room][i] ? image_load(FILES[desk_room][i]) : NULL;
 }
+
+static bool loaded;
+static int view_loaded = -1; /* the view outside: 0 day, 1 night, see load_view */
 
 static void load(void)
 {
-    static bool tried = false;
-    if (tried) return;
-    tried = true;
-    load_name();
+    static bool named = false;
+    if (loaded) return;
+    loaded = true;
+    if (!named) load_name();
+    named = true;
     for (int i = 0; i < P_COUNT; i++)
         if (i > P_NEAR_NIGHT) load_picture(i); /* the view outside: load_view */
+}
+
+/* Only one room's pictures are kept in memory. */
+void desk_set_room(Room room)
+{
+    if (room == desk_room) return;
+    desk_room = room;
+    if (!loaded) return;
+    for (int i = 0; i < P_COUNT; i++) {
+        image_free(pic[i]);
+        pic[i] = NULL;
+    }
+    loaded = false;
+    view_loaded = -1;
+    load();
 }
 
 const char *desk_name(void) { load(); return owner; }
@@ -536,9 +599,8 @@ static bool night(void)
 /* The view is two big pictures: only the ones for now are kept in memory. */
 static void load_view(bool dark)
 {
-    static int have = -1;
-    if (have == dark) return;
-    have = dark;
+    if (view_loaded == dark) return;
+    view_loaded = dark;
     for (int i = P_SKY; i <= P_NEAR_NIGHT; i++) {
         image_free(pic[i]);
         pic[i] = NULL;
@@ -584,6 +646,17 @@ static void draw_kite(float x, float y)
     draw_image(pic[P_KITE], ((int)kx & ~1) - 24, ((int)ky & ~1) - 28);
 }
 
+/* The bird on its branch, in the 2026 room, moved by a light wind that comes
+ * and goes. */
+#define BRANCH_FRAMES 5
+static void put_frame(int i, int frame, int frames, int x, int y);
+static void draw_branch(int x, int y)
+{
+    if (x > SCREEN_W || x < -200) return;
+    float t = (float)platform_time(), swing = 0.7f * sinf(t * 1.5f) + 0.3f * sinf(t * 0.6f + 1);
+    put_frame(P_KITE, (int)lroundf((swing + 1) / 2 * (BRANCH_FRAMES - 1)), BRANCH_FRAMES, x, y);
+}
+
 /* The plane crosses the whole view in 50 seconds, then is gone for 20. At
  * night only its lights show. */
 static void draw_plane(bool dark, int sink)
@@ -622,22 +695,22 @@ static void draw_hand(int cx, int cy, float turn, int len, int thick, Color c)
     }
 }
 
-/* The cat clock on the wall: its tail and eyes swing, and the hands tell the time. */
+/* The cat clock on the wall: its tail and eyes swing, and the hands tell the time.
+ * In 2026 a real cat lies on a shelf over a clock, and its tail takes its time. */
 #define CAT_FRAMES 9
 static void draw_cat(int x, int y)
 {
     if (x < -160 || x >= SCREEN_W) return;
-    float swing = sinf((float)platform_time() * 3.14159f); /* there and back in 2 s */
+    float swing = sinf((float)platform_time() * (modern() ? 1.2f : 3.14159f)); /* there and back in 2 s, or 5 */
     put_frame(P_CAT, (int)lroundf((swing + 1) / 2 * (CAT_FRAMES - 1)), CAT_FRAMES, x, y);
     float h = scenery_hour();
     if (h < 0) h = 10 + 10 / 60.0f;
     int cx = x + 80, cy = y + 126;
-    draw_hand(cx, cy, h / 12, 14, 4, 0xAF7443);
-    draw_hand(cx, cy, h - floorf(h), 22, 2, 0xAF7443);
-    fill_ellipse(cx, cy, 4, 4, 0x87B2AF);
+    draw_hand(cx, cy, h / 12, 14, 4, colors()->hands);
+    draw_hand(cx, cy, h - floorf(h), 22, 2, colors()->hands);
+    fill_ellipse(cx, cy, 4, 4, colors()->pin);
 }
 
-#define WALL 0xFFEED0
 #define LAMP_X 28
 #define GLASS_X 26 /* the glass inside a window picture */
 #define GLASS_Y 48
@@ -648,7 +721,7 @@ void desk_name_preview(const char *name, int x, int y, int w, int h, Color edge)
 {
     load();
     draw_rect(x - 4, y - 4, w + 8, h + 8, edge);
-    draw_rect(x, y, w, h, WALL);
+    draw_rect(x, y, w, h, colors()->wall);
     if (!pic[P_BAG]) return;
     draw_clip_rect(x, y, w, h);
     int bx = (x + w / 2 - NAME_CX) & ~1, by = (y + h - 186) & ~1; /* the name near the bottom */
@@ -676,7 +749,7 @@ bool desk_background(const Level *lv)
     int sky_x = -(int)(c * view_speed(lv, sky, 0.01f));
     put(sky, sky_x, 0);
     draw_plane(dark, 0);
-    if (!dark) draw_kite(sky_x + 300, 108); /* nobody flies one in the dark */
+    if (!dark && !modern()) draw_kite(sky_x + 300, 108); /* nobody flies one in the dark */
     put(near, -(int)(c * view_speed(lv, near, 0.03f)), 0);
 
     /* the wall: one window at the start of the hub and one at the end */
@@ -688,17 +761,18 @@ bool desk_background(const Level *lv)
     /* a long desk gets more in between, evenly spaced */
     int gaps = (x2 - x1) / 800;
     if (gaps < 1) gaps = 1;
+    if (!dark && modern()) draw_branch(off + x1 + GLASS_X - 4, 52); /* from the left of the first window */
     /* plain wall everywhere except behind the glass */
-    draw_rect(0, 0, SCREEN_W, glass_y, WALL);
-    draw_rect(0, glass_y + GLASS_H, SCREEN_W, SCREEN_H - glass_y - GLASS_H, WALL);
+    draw_rect(0, 0, SCREEN_W, glass_y, colors()->wall);
+    draw_rect(0, glass_y + GLASS_H, SCREEN_W, SCREEN_H - glass_y - GLASS_H, colors()->wall);
     int wall = 0; /* the wall is drawn up to here */
     for (int k = 0; k <= gaps; k++) {
         int g = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2) + GLASS_X;
         if (g > SCREEN_W + 100) break;
-        if (g > wall) draw_rect(wall, glass_y, g - wall, GLASS_H, WALL);
+        if (g > wall) draw_rect(wall, glass_y, g - wall, GLASS_H, colors()->wall);
         if (g + GLASS_W > wall) wall = g + GLASS_W;
     }
-    if (wall < SCREEN_W) draw_rect(wall, glass_y, SCREEN_W - wall, GLASS_H, WALL);
+    if (wall < SCREEN_W) draw_rect(wall, glass_y, SCREEN_W - wall, GLASS_H, colors()->wall);
     for (int k = 0; k <= gaps; k++) {
         int wx = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2), next = off + x1 + (int)((long)(x2 - x1) * (k + 1) / gaps / 2 * 2);
         put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16);
@@ -714,7 +788,8 @@ bool desk_background(const Level *lv)
     float drift = layer_speed(lv, 1130, 0.13f, 0.2f); /* a short desk still gets as far as the glove */
     int at = -(int)(c * drift) & ~1, room = layer_span(lv, drift) - 190, x = 0;
     /* the lamp fills the space left of the backpack */
-    if (pic[P_LAMP]) put(P_LAMP, at + LAMP_X, GROUND_Y - image_h(pic[P_LAMP]) + 2);
+    int lamp = dark && pic[P_LAMP_NIGHT] ? P_LAMP_NIGHT : P_LAMP;
+    if (pic[lamp]) put(lamp, at + LAMP_X, GROUND_Y - image_h(pic[lamp]) + 2);
     for (int k = 0; k < 400; k++) {
         /* a very long desk starts again after the globe, without the backpack */
         int n = P_LAMP - P_BAG, i = P_BAG + (k < n ? k : 1 + (k - n) % (n - 1));
@@ -739,11 +814,11 @@ void desk_top(const Level *lv, int x0, int x1, int slid)
     int end = lv->edge + 16 - (int)lv->player.camera;
     if (end < x1) x1 = end;
     if (x1 <= x0) return;
-    draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, 0xCE8C5A);
+    draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, colors()->front);
     int back = GROUND_Y - slid;
-    draw_rect(x0, back, x1 - x0, GROUND_Y + 20 - back, 0xF6BE7C);
+    draw_rect(x0, back, x1 - x0, GROUND_Y + 20 - back, colors()->desk);
     draw_rect(x0, back, x1 - x0, 2, OUTLINE);
-    draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, 0x965E44);
+    draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, colors()->line);
     if (x1 == end) draw_rect(end - 4, back, 4, SCREEN_H - back, OUTLINE);
 }
 
@@ -786,10 +861,33 @@ static int stat_width(const Sign *s, int i)
     return w;
 }
 
+/* The 2026 room's notes: sticky notes, darker where the glue is, with the
+ * bottom right corner lifting. w and h in half-size pixels. */
+#define STICKY_YELLOW 0xFFE87A
+#define STICKY_GREEN  0xBCE28E
+#define STICKY_PINK   0xFFACB2
+#define STICKY_RED    0xC42C3C
+static void sticky(int x0, int y0, int w, int h, Color c)
+{
+    for (int dx = 0; dx <= w; dx++) {
+        int x = x0 + dx, top = y0 - up(dx), curl = dx - (w - 6), bottom = top + h - (curl > 0 ? curl : 0);
+        R(x, top, x, bottom, dx == 0 || dx == w ? OUTLINE : c);
+        if (dx == 0 || dx == w) continue;
+        R(x, top + 1, x, top + 4, darker(c, 0.1f));
+        R(x, bottom - 1, x, bottom - 1, darker(c, 0.14f));
+        if (curl > 0) R(x, bottom - 4 + (curl / 2 < 3 ? curl / 2 : 3), x, bottom - 1, lighter(c, 0.75f));
+        R(x, top, x, top, OUTLINE);
+        R(x, bottom, x, bottom, OUTLINE);
+    }
+}
+
 static void draw_note(const Sign *s)
 {
     load();
-    int x0 = NOTE_X, y0 = NOTE_Y;
+    /* the lined sheet has a margin down its left side, the sticky note doesn't */
+    const char *crossed = modern() ? "TO DOs" : "CHORES";
+    int x0 = NOTE_X, y0 = modern() ? NOTE_Y + 3 : NOTE_Y, in = modern() ? 8 : 14;
+    Color red = modern() ? STICKY_RED : NOTE_RED;
     int y = y0 + 6 - up(30);
     char mine[24] = "";
     if (owner[0]) {
@@ -808,34 +906,36 @@ static void draw_note(const Sign *s)
         int *col = i % 2 ? &right : &left;
         if (stat_width(s, i) > *col) *col = stat_width(s, i);
     }
-    int col2 = 14 + left + 6;
-    int end = 13 + written(mine) + written("CHORES") + 6 + written("GAMES");
+    int col2 = in + left + 6;
+    int end = in - 1 + written(mine) + written(crossed) + 6 + written("GAMES");
     if (right && col2 + right > end) end = col2 + right;
-    if (14 + left > end) end = 14 + left;
-    if (name[0] && 14 + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name) > end)
-        end = 14 + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name);
+    if (in + left > end) end = in + left;
+    if (name[0] && in + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name) > end)
+        end = in + icon_width(ICON_TROPHY, 2) / 2 + 3 + written(name);
     int w = end + 4;
-    note_paper(x0, y0, w);
+    if (modern()) sticky(x0, y0, w, NOTE_H, STICKY_YELLOW);
+    else note_paper(x0, y0, w);
 
     /* "<NAME>'S CHORES": only CHORES is crossed out. GAMES follows it in red. */
-    int cx0 = write(x0 + 13, y, mine, PENCIL);
-    int ex = write(cx0, y, "CHORES", PENCIL);
-    R(cx0 - 1, y + 3, ex, y + 4, NOTE_RED);
+    int cx0 = write(x0 + in - 1, y, mine, PENCIL);
+    int ex = write(cx0, y, crossed, PENCIL);
+    R(cx0 - 1, y + 3, ex, y + 4, red);
     int gx = ex + 6, gy = y0 + 4 - up(gx - x0 + 14);
-    write(gx, gy, "GAMES", NOTE_RED);
-    R(gx, gy + 8, gx + 28, gy + 8, NOTE_RED);
+    write(gx, gy, "GAMES", red);
+    R(gx, gy + 8, gx + 28, gy + 8, red);
     for (int i = 0; s && i < s->stat_count; i++) {
-        int cx = x0 + (i % 2 ? col2 : 14);
+        int cx = x0 + (i % 2 ? col2 : in);
         int cy = y0 + 22 + (i / 2) * 12 - up(cx + 20 - x0);
         int iw = icon_draw((IconId)s->stats[i].icon, cx * 2 - cam, cy * 2, 2) / 2;
         int tx = write(cx + iw + 3, cy - 3, s->stats[i].text, PENCIL);
-        if (s->stats[i].extra[0]) write(tx + 2, cy - 3, s->stats[i].extra, 0x968CAA);
+        if (s->stats[i].extra[0]) write(tx + 2, cy - 3, s->stats[i].extra, modern() ? 0x8C7850 : 0x968CAA);
     }
     if (name[0]) {
         int cy = y0 + 47 - up(40);
-        int iw = icon_draw(ICON_TROPHY, (x0 + 14) * 2 - cam, cy * 2, 2) / 2;
-        write(x0 + 14 + iw + 3, cy - 3, name, PENCIL);
+        int iw = icon_draw(ICON_TROPHY, (x0 + in) * 2 - cam, cy * 2, 2) / 2;
+        write(x0 + in + iw + 3, cy - 3, name, PENCIL);
     }
+    if (modern()) return;
     /* taped in the middle, or left of GAMES where that would cover it */
     int mid = w / 2 < gx - x0 - 13 ? w / 2 : gx - x0 - 13;
     int tx = x0 + mid, ty = y0 - up(mid);
@@ -877,6 +977,38 @@ static void draw_one_note(void)
     R(tx - 9, ty - 5, tx + 9, ty + 2, 0xFAECAA);
     R(tx - 9, ty - 5, tx - 9, ty + 2, 0xD2C482);
     R(tx + 9, ty - 5, tx + 9, ty + 2, 0xD2C482);
+}
+
+/* The pen holder in the 2026 room, with a sticky note on its front: "The
+ * Collection", or with one console "My GB Games". A long name makes the
+ * holder wider, between the pens. */
+#define PENS_X 47 /* where its picture comes apart, between two pens */
+static void draw_pens(bool one)
+{
+    const Image *im = pic[P_NOTE];
+    int bx = DESK_NOTE_X / 2, more = one ? one_w - ONE_PAPER : 0, w = 101 + more;
+    if (!im || bx * 2 - cam > SCREEN_W || (bx + 104 + more) * 2 - cam < 0) return;
+    int x = bx * 2 - cam, y = GROUND_Y + 2 - image_h(im);
+    draw_clip_rect(x, y, PENS_X * 2, image_h(im));
+    draw_image(im, x, y);
+    draw_clip_off();
+    draw_clip_rect(x + (PENS_X + more) * 2, y, image_w(im) - PENS_X * 2, image_h(im));
+    draw_image(im, x + more * 2, y);
+    draw_clip_off();
+    if (more) { /* the plain front in between */
+        int x0 = bx + PENS_X, x1 = x0 + more - 1, top = y / 2 + 32;
+        const Color green = 0x5C8E70;
+        R(x0, top, x1, top + 45, OUTLINE);
+        R(x0, top + 1, x1, top + 39, green);
+        R(x0, top + 1, x1, top + 1, lighter(green, 0.4f));
+        R(x0, top + 4, x1, top + 4, darker(green, 0.22f));
+        R(x0, top + 41, x1, top + 44, 0xCE9868);
+    }
+    int sy = y / 2 + 40;
+    const char *title = one ? one_text : "The Collection", *hands = "Please don't touch";
+    sticky(bx + 1, sy, w, 27, STICKY_PINK);
+    write(bx + 1 + (w - font_width(title)) / 2, sy + 2, title, PENCIL);
+    write(bx + 1 + (w - font_width(hands)) / 2, sy + 12, hands, STICKY_RED);
 }
 
 /* Gold sparkles, one at a time: x and y from the middle, and when. */
@@ -936,8 +1068,52 @@ static void player_sign(int button, int cx, int cy, Color c)
     }
 }
 
+/* The 2026 room's radio. The song is written on its face, a dot lights for
+ * each step of the volume, the dial points at it, and the green light blinks
+ * while music plays. */
+static void draw_radio(void)
+{
+    const Image *im = pic[P_PLAYER];
+    int x0 = DESK_PLAYER_X / 2 - 67, y0 = GROUND_Y / 2 - 75;
+    if (!im || x0 * 2 - cam > SCREEN_W || (x0 + 134) * 2 - cam < 0) return;
+    bool on = music_current() >= 0;
+    const Color cream = 0xF6EEDC;
+    for (int b = 0; b < DESK_PLAYER_BUTTONS; b++) {
+        bool down = b == pressed_button && platform_time() - pressed_at < PRESS_TIME;
+        int x = (DESK_PLAYER_X - DESK_PLAYER_HALF) / 2 + b * 32 + 1, y = DESK_PLAYER_TOP / 2 + (down ? 4 : 0);
+        B(x, y, x + 29, y0 + 1, cream);
+        R(x + 1, y + 1, x + 28, y + 1, 0xFFFFFF);
+        player_sign(b, x + 15, y + 5, 0x3A3048);
+    }
+    draw_image(im, x0 * 2 - cam, GROUND_Y + 2 - image_h(im));
+
+    char line[48];
+    snprintf(line, sizeof line, "%s", on ? music_title(music_current()) : "No music");
+    while (line[0] && font_width(line) > 116) line[strlen(line) - 1] = 0;
+    write(x0 + 67 - font_width(line) / 2, y0 + 7, line, on ? PENCIL : 0xA8A0A0);
+
+    const float cx = x0 + 101, cy = y0 + 43;
+    int volume = music_volume();
+    for (int k = 0; k < MUSIC_VOLUME_MAX; k++) {
+        float a = (k * 30 - 135) * 0.0174533f;
+        int x = (int)lroundf(cx + 22.8f * sinf(a)) - 1, y = (int)lroundf(cy - 22.8f * cosf(a)) - 1;
+        R(x, y, x + 1, y + 1, k < volume ? 0xDE603C : 0xC4B8AA);
+    }
+    float turn = ((volume > 0 ? volume - 1 : 0) * 30 - 135) * 0.0174533f;
+    for (int d = 14; d <= 18; d++) {
+        int x = (int)lroundf(cx + d * sinf(turn) - 0.5f), y = (int)lroundf(cy - d * cosf(turn) - 0.5f);
+        R(x, y, x, y, 0x3A3048);
+    }
+    bool lit = on && fmodf((float)platform_time(), 1.0f) < 0.6f;
+    R(x0 + 65, y0 + 42, x0 + 66, y0 + 43, lit ? 0x4CBE68 : 0xA09890);
+}
+
 static void draw_player(void)
 {
+    if (modern()) {
+        draw_radio();
+        return;
+    }
     const Image *im = pic[P_PLAYER];
     int x0 = DESK_PLAYER_X / 2 - 67, y0 = GROUND_Y / 2 - 63;
     if (!im || x0 * 2 - cam > SCREEN_W || (x0 + 134) * 2 - cam < 0) return;
@@ -1052,6 +1228,109 @@ int desk_battery(void)
 #endif
 }
 
+/* ---- the kitchen timer in the 2026 room ---------------------------------- */
+
+#define TIMER_SECONDS 60
+static float timer_left = TIMER_SECONDS;
+static bool timer_on;
+
+void desk_timer_start(void)
+{
+    timer_left = TIMER_SECONDS;
+    timer_on = true;
+}
+
+/* It makes no sound when it's done: it stops at 0 until you start it again. */
+void desk_timer_tick(float dt)
+{
+    if (!timer_on) return;
+    timer_left -= dt;
+    if (timer_left > 0) return;
+    timer_left = 0;
+    timer_on = false;
+}
+
+int desk_timer_seconds(void) { return (int)ceilf(timer_left); }
+
+/* The red part of the dial is what's left, going round from the top. */
+static void draw_timer_dial(void)
+{
+    const float cx = DESK_PILE_X / 2 + 108.5f, cy = 102 + 82;
+    if ((cx + 16) * 2 - cam < 0 || (cx - 16) * 2 - cam > SCREEN_W) return;
+    float turn = timer_left / TIMER_SECONDS * 6.2832f;
+    for (int y = -11; y <= 10; y++) {
+        int from = 0;
+        bool in = false;
+        for (int x = -11; x <= 11; x++) { /* one past the edge, to end the last run */
+            float dx = x + 0.5f, dy = y + 0.5f, r = dx * dx + dy * dy, a = atan2f(dx, -dy);
+            if (a < 0) a += 6.2832f;
+            bool red = r < 11 * 11 && r > 2.6f * 2.6f && a < turn;
+            if (red && !in) from = x;
+            if (!red && in) R((int)(cx + from), (int)cy + y, (int)(cx + x) - 1, (int)cy + y, 0xDE4C40);
+            in = red;
+        }
+    }
+}
+
+/* The time and the battery on the phone in the 2026 room. */
+static void draw_phone_screen(void)
+{
+    int percent = desk_battery(), mid = DESK_PILE_X / 2 + 285, y0 = 102;
+    const Color white = 0xFFFAEC;
+    if ((mid - 20) * 2 - cam > SCREEN_W || (mid + 20) * 2 - cam < 0) return;
+    char now[8] = "10:10"; /* without a clock to trust, as on the wall */
+    float h = scenery_hour();
+    if (h >= 0) {
+        int minutes = (int)(h * 60 + 0.5f) % (24 * 60), hour = minutes / 60 % 12;
+        snprintf(now, sizeof now, "%d:%02d", hour ? hour : 12, minutes % 60);
+    }
+    write(mid - font_width(now) / 2, y0 + 23, now, white);
+    if (percent < 0) return;
+    if (percent == DESK_CHARGING) { /* the level isn't known then: a bolt */
+        static const int BOLT[11][2] = {{1, 4}, {0, 4}, {-1, 4}, {-2, 4}, {-3, 7}, {-2, 6}, {0, 3}, {-1, 3}, {-1, 2}, {-2, 2}, {-2, 1}};
+        for (int r = 0; r < 11; r++)
+            R(mid + BOLT[r][0], y0 + 40 + r * 2, mid + BOLT[r][0] + BOLT[r][1] - 1, y0 + 41 + r * 2, 0xFFD640);
+        return;
+    }
+    int cells = percent > 80 ? 5 : percent > 60 ? 4 : percent > 40 ? 3 : percent > 20 ? 2 : 1;
+    if (cells == 1) { /* nearly empty: the screen glows red, on and off */
+        draw_blend_begin();
+        draw_blend_layer(60 + (int)(60 * sinf((float)platform_time() * 4.0f)));
+        R(mid - 14, y0 + 17, mid + 13, y0 + 80, 0xFF4632);
+        draw_blend_end();
+        write(mid - font_width(now) / 2, y0 + 23, now, white);
+    }
+    for (int k = 0; k < cells; k++)
+        R(mid - 6, y0 + 59 - k * 5, mid + 5, y0 + 62 - k * 5, cells == 1 ? 0xE1463C : 0x68D262);
+}
+
+/* Today's date on the tear-off calendar. Without a clock to trust it stays
+ * at the first of January. */
+static void draw_date(void)
+{
+    static const char MONTHS[12][4] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    static const char DAYS[7][4] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+    int mid = DESK_PILE_X / 2 + 339, y0 = 102, month = 0, day = 1, week = -1;
+    if ((mid - 28) * 2 - cam > SCREEN_W || (mid + 30) * 2 - cam < 0) return;
+    if (scenery_hour() >= 0) {
+        time_t now = time(NULL);
+        struct tm *tm = localtime(&now);
+        if (tm) { month = tm->tm_mon; day = tm->tm_mday; week = tm->tm_wday; }
+    }
+    write(mid - font_width(MONTHS[month]) / 2, y0 + 51, MONTHS[month], 0xFFFAE8);
+    if (week >= 0) write(mid - font_width(DAYS[week]) / 2, y0 + 86, DAYS[week], PENCIL);
+    char number[4];
+    snprintf(number, sizeof number, "%d", day % 100);
+    int x = mid - font_width(number); /* twice the size */
+    for (const char *c = number; *c; c++) {
+        const Glyph *g = font_glyph((unsigned char)*c);
+        for (int row = 0; row < FONT_ROWS; row++)
+            for (int col = 0; col < g->w; col++)
+                if (g->rows[row] >> col & 1) R(x + col * 2, y0 + 65 + row * 2, x + col * 2 + 1, y0 + 66 + row * 2, 0xCC6242);
+        x += (g->w + 1) * 2;
+    }
+}
+
 /* Five cells, a fifth each. At the last one it turns red and the antenna glows. */
 static void draw_battery(void)
 {
@@ -1092,6 +1371,14 @@ static void draw_update(const char *version)
     int end = write(8, 112, v, 0xFFE58A);
     R(end + 1, 112, end + 4, 118, 0xFFE58A); /* the cursor */
 
+    if (modern()) {
+        sticky(64, 94, 66, 26, STICKY_GREEN);
+        write(70, 97, "New version", PENCIL);
+        write(84, 108, "in Setup", STICKY_RED);
+        R(75, 107, 75, 115, STICKY_RED);
+        for (int k = 1; k < 4; k++) R(75 - k, 115 - k, 75 + k, 115 - k, STICKY_RED);
+        return;
+    }
     int x0 = 64, y0 = 94, w = 68; /* its right edge clears a long name on the backpack */
     for (int dx = 0; dx <= w; dx++) {
         int x = x0 + dx, top = y0 - up(dx), bottom = top + 26;
@@ -1149,14 +1436,23 @@ void desk_things(const Level *lv)
     put_chest(DESK_CHEST_X, open);
     if (!open) twinkle(DESK_CHEST_X / 2, 164, CHEST_SPARKS);
     put(P_PILE, DESK_PILE_X - cam, 204);
-    draw_battery();
-    put(P_RECENTS, DESK_PILE_X + 134 - cam, 364); /* taped half way down the cube's left side, mostly on the cube, its left end over the back of the truck */
+    if (modern()) {
+        draw_timer_dial();
+        draw_phone_screen();
+        draw_date();
+        put(P_RECENTS, DESK_PILE_X + 18 - cam, 348); /* the pad, with its note */
+    } else {
+        draw_battery();
+        put(P_RECENTS, DESK_PILE_X + 134 - cam, 364); /* taped half way down the cube's left side, mostly on the cube, its left end over the back of the truck */
+    }
     draw_player();
     if (lv->lib->count == 1) { /* its games are on the desk, with no cartridges */
-        draw_one_note();
+        if (modern()) draw_pens(true);
+        else draw_one_note();
         return;
     }
-    put(P_NOTE, DESK_NOTE_X - cam, 312);
+    if (modern()) draw_pens(false);
+    else put(P_NOTE, DESK_NOTE_X - cam, 312);
 
     int lit = at && at->kind == SPOT_DOOR && at->console >= 0 ? at->console : -1;
     for (int n = 0; n < holder_count; n++)
@@ -1176,8 +1472,18 @@ int desk_extras(DeskPlatform *out, int max)
         {DESK_NOTE_X, DESK_NOTE_X + 90, GROUND_Y - 80},
         {DESK_NOTE_X + 90, DESK_NOTE_X + 208 + desk_note_extra(), GROUND_Y - 92},
     };
-    int n = 0;
-    for (size_t i = 0; i < sizeof fixed / sizeof fixed[0] && n < max; i++) out[n++] = fixed[i];
+    /* the keyboard, the router and the headphones lying on it, the
+     * calendar, and the pen holder's rim */
+    const DeskPlatform newer[] = {
+        {30, 252, GROUND_Y - 60},
+        {262, DESK_PHONE_X + 292, GROUND_Y - 48},
+        {306, 378, GROUND_Y - 134},
+        {DESK_PILE_X + 626, DESK_PILE_X + 734, GROUND_Y - 106},
+        {DESK_NOTE_X, DESK_NOTE_X + 208 + desk_note_extra(), GROUND_Y - 90},
+    };
+    const DeskPlatform *from = modern() ? newer : fixed;
+    int count = modern() ? (int)(sizeof newer / sizeof newer[0]) : (int)(sizeof fixed / sizeof fixed[0]), n = 0;
+    for (int i = 0; i < count && n < max; i++) out[n++] = from[i];
     return n;
 }
 
@@ -1205,4 +1511,41 @@ void desk_search_button(int sx, int sy)
     int x = sx & ~1, y = sy & ~1;
     if (pic[P_SEARCH]) draw_image(pic[P_SEARCH], x - image_w(pic[P_SEARCH]) / 2, y - image_h(pic[P_SEARCH]) / 2);
     twinkle(x / 2, y / 2, BUTTON_SPARKS);
+}
+
+/* ---- the sign for My Room ------------------------------------------------ */
+
+/* A low bed with a padded headboard, 24 x 17 blocks of `unit` pixels like
+ * draw_bed_icon's. */
+static void modern_bed(int cx, int bottom, int unit)
+{
+#define U(x, y, w, h, c) draw_rect(cx + ((x) - 12) * unit, bottom + ((y) - 17) * unit, (w) * unit, (h) * unit, (c))
+    const Color rust = 0xCC6242, linen = 0xFFFAEE, sage = 0x96BA9C;
+    U(0, 1, 5, 14, OUTLINE);
+    U(1, 2, 3, 12, rust);
+    U(1, 2, 3, 1, lighter(rust, 0.5f));
+    U(1, 6, 3, 1, darker(rust, 0.25f));
+    U(1, 10, 3, 1, darker(rust, 0.25f));
+    U(4, 7, 20, 8, OUTLINE);
+    U(5, 12, 18, 2, 0xD6A670); /* the frame and its feet */
+    U(6, 15, 2, 2, OUTLINE);
+    U(20, 15, 2, 2, OUTLINE);
+    U(5, 9, 18, 3, linen);
+    U(4, 4, 8, 5, OUTLINE); /* the pillow */
+    U(5, 5, 6, 4, linen);
+    U(5, 8, 6, 1, 0xDED4D6);
+    U(11, 5, 13, 7, OUTLINE); /* the blanket, with a throw across it */
+    U(12, 6, 11, 6, sage);
+    U(12, 6, 11, 1, lighter(sage, 0.5f));
+    U(12, 6, 2, 6, 0xE2EEDE);
+    U(18, 6, 3, 6, 0xE8B246);
+#undef U
+}
+
+void desk_home_picture(int x, int y, int w, int h)
+{
+    draw_rect(x, y, w, h, colors()->wall);
+    draw_rect(x, y + h - 30, w, 30, colors()->front);
+    if (modern()) modern_bed(x + w / 2, y + h - 26, 4);
+    else draw_bed_icon(x + w / 2, y + h - 26, 4);
 }

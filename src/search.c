@@ -272,7 +272,7 @@ SearchOutcome search_update(Search *s, const Input *in, int *console, int *game)
 }
 
 #define BONK_TIME 0.35
-/* Beside the backpack, which shows the name as you type it. */
+/* Beside the backpack (or tote bag), which shows the name as you type it. */
 static void draw_naming(const Search *s)
 {
     const ComputerColors *c = computer_colors();
@@ -280,7 +280,7 @@ static void draw_naming(const Search *s)
     draw_text_now("Whose room is this?", FONT_MEDIUM, c->title, 28, 82);
     draw_text_now("Customize your experience!", FONT_SMALL, c->text, 28, 114);
     draw_text_now("Your name goes on the", FONT_SMALL, c->text, 28, 146);
-    draw_text_now("backpack and the computer.", FONT_SMALL, c->text, 28, 170);
+    draw_text_now(desk_room == ROOM_MODERN ? "tote bag and the computer." : "backpack and the computer.", FONT_SMALL, c->text, 28, 170);
     draw_text_now("Up to 8 characters.", FONT_SMALL, c->quiet, 28, 202);
     draw_text_now(s->first ? "You can add it later in Setup." : "OK saves it.", FONT_SMALL, c->quiet, 28, 226);
     desk_name_preview(s->query, 344, 74, 264, 172, c->quiet);

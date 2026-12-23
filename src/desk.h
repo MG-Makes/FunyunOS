@@ -7,6 +7,12 @@
 
 #include "level.h"
 
+/* Which room the desk is in: a kid's in the 1990s, or a 30-year-old's in 2026. */
+typedef enum { ROOM_RETRO, ROOM_MODERN, ROOMS } Room;
+extern Room desk_room; /* change it with desk_set_room, then build the hub again */
+extern const char *const ROOM_NAMES[ROOMS];
+void desk_set_room(Room room);
+
 /* Where things are, in game pixels from the left end of the hub. */
 #define DESK_START       250
 #define DESK_BUTTON_X    198  /* the CRT's power button: jump into it to search */
@@ -24,16 +30,19 @@
 #define DESK_PILE_X      812  /* the left end of the recent games pile */
 #define DESK_PLAYER_X   (DESK_PILE_X + 894) /* the middle of the cassette player, 268 px wide, after the recent games */
 #define DESK_PLAYER_HALF 128  /* half the width of its row of buttons, each as wide as the character */
-#define DESK_PLAYER_TOP  (GROUND_Y - 146) /* the top of the buttons: a double jump */
+#define DESK_PLAYER_TOP  (GROUND_Y - (desk_room == ROOM_MODERN ? 170 : 146)) /* the top of the buttons: a double jump */
 #define DESK_PLAYER_BUTTONS 4
 #define DESK_NOTE_X     (DESK_PILE_X + 1056) /* and of the two blocks with the "My Consoles" note */
 #define DESK_STANDS        5  /* places to stand on the recent games pile */
 #define DESK_EXTRAS_MAX   24  /* room for the block platforms */
 
-extern const int DESK_STAND_X[DESK_STANDS], DESK_STAND_Y[DESK_STANDS], DESK_STAND_HALF[DESK_STANDS];
+/* Its middle, its height, half its width, and the colour of its top. */
+typedef struct { int x, y, half; Color top; } DeskStand;
+const DeskStand *desk_stands(void);
 
 /* The colour of the top of the pile's standing place at x, for shadows. */
 Color desk_stand_color(int x);
+Color desk_color(void); /* the desk's own top */
 
 /* Works out the cartridge holders, one cartridge per console. Returns where
  * the last holder ends. Call before the other functions. */
@@ -54,6 +63,13 @@ int desk_extras(DeskPlatform *out, int max);
  * console's cartridge in its holder, or the chest (console -1), with its
  * middle at x. lit: you're at it or going in. */
 void desk_way_back(const Level *lv, int x, int console, bool lit, bool entering);
+
+/* The kitchen timer (MODERN only): jump onto it and it counts down a minute,
+ * silently. Jumping on it again starts it over. */
+void desk_timer_start(void);
+void desk_timer_tick(float dt);
+int desk_timer_seconds(void); /* what's left, for the tests */
+#define DESK_TIMER_STAND 1 /* which of desk_stands() it is */
 
 /* A button on the cassette player was jumped on: it goes down for a moment. */
 typedef enum { PLAYER_PREV, PLAYER_NEXT, PLAYER_QUIETER, PLAYER_LOUDER } PlayerButton;
@@ -78,6 +94,9 @@ int desk_wifi(void);
 /* Browser tests: pretend this battery level (500: charging, -1: full). */
 void desk_test_battery(int percent);
 void desk_test_wifi(int level); /* -2: the real one */
+
+/* The picture that stands for My Room: a bed. */
+void desk_home_picture(int x, int y, int w, int h);
 
 /* The room behind the desk. False if the pictures aren't there. */
 bool desk_background(const Level *lv);
