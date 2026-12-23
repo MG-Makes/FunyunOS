@@ -1,4 +1,4 @@
-#define _GNU_SOURCE /* POSIX_SPAWN_USEVFORK */
+#define _GNU_SOURCE
 #include "update.h"
 
 #include <ctype.h>
@@ -10,16 +10,15 @@
 #include "library.h"
 
 #ifndef __EMSCRIPTEN__
-#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
-#include <spawn.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
-extern char **environ;
+
+#include "program.h"
 #endif
 
 #define RELEASE_URL "https://api.github.com/repos/MG-Makes/FunyunOS/releases/latest"
@@ -391,37 +390,11 @@ static bool before_build(void)
  * Returns what it returned, or -1 if it couldn't start or was stopped. */
 static int run(const char *path, char *const args[], const char *out, const char *err, const char *watch)
 {
-    /* Onion's sound helper is loaded into us; others must not get it. */
-    int n = 0;
-    while (environ[n]) n++;
-    char **env = calloc((size_t)n + 1, sizeof *env);
-    if (!env) return -1;
-    for (int i = 0, k = 0; i < n; i++)
-        if (strncmp(environ[i], "LD_PRELOAD=", 11)) env[k++] = environ[i];
-    /* nor the screen and sound we have open */
-    for (int fd = 3; fd < 64; fd++) {
-        int flags = fcntl(fd, F_GETFD);
-        if (flags >= 0) fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
-    }
-    posix_spawn_file_actions_t files;
-    posix_spawn_file_actions_init(&files);
-    posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&files, 1, out, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    posix_spawn_file_actions_addopen(&files, 2, err, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    /* its own group, so stopping it also stops what it started */
-    short flags = POSIX_SPAWN_SETPGROUP;
-#ifdef POSIX_SPAWN_USEVFORK /* don't copy our memory: that would slow a frame */
-    flags |= POSIX_SPAWN_USEVFORK;
-#endif
-    posix_spawnattr_setflags(&attr, flags);
-    posix_spawnattr_setpgroup(&attr, 0);
     int result = -1, status = 0;
-    pid_t pid = 0;
     pthread_mutex_lock(&lock);
-    bool started = !stopping && posix_spawn(&pid, path, &files, &attr, args, env) == 0;
-    running_pid = started ? pid : 0;
+    pid_t pid = stopping ? 0 : program_start(path, args, out, err);
+    bool started = pid > 0;
+    running_pid = pid;
     pthread_mutex_unlock(&lock);
     while (started) {
         struct stat st;
@@ -436,9 +409,6 @@ static int run(const char *path, char *const args[], const char *out, const char
         if (got == pid && WIFEXITED(status) && WEXITSTATUS(status) < 126) result = WEXITSTATUS(status);
         break;
     }
-    posix_spawn_file_actions_destroy(&files);
-    posix_spawnattr_destroy(&attr);
-    free(env);
     return result;
 }
 
@@ -805,7 +775,7 @@ const char *update_available(void)
 const char *update_error_text(int line)
 {
     static const char *const TEXT[UPDATE_ERRORS][2] = {
-        [UPDATE_NO_WIFI] = {"Wi-Fi isn't connected.", "Turn it on in Onion's Settings first."},
+        [UPDATE_NO_WIFI] = {"Wi-Fi isn't connected.", "Turn it on in Setup first."},
         [UPDATE_NO_RADIO] = {"This Miyoo doesn't have Wi-Fi.", "New versions are on the GitHub page."},
         [UPDATE_NO_NETWORK] = {"Can't reach GitHub.", "Check your Wi-Fi and try again."},
         [UPDATE_BAD_DATE] = {"Can't check for updates.", "Check the date."},

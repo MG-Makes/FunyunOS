@@ -105,9 +105,11 @@ I have not tried adding a file on the Miyoo yet.
 
 The top right corner shows the battery and how strong the Wi-Fi is. The battery shows a bolt while charging. The plain Miyoo Mini has no Wi-Fi, so only the battery shows. In the browser version the battery always shows full.
 
+To turn Wi-Fi on or off, open Setup, choose Wi-Fi and press A. It's the same setting as in Onion's own menu. To join a new network, use Onion's Settings.
+
 ## Updating
 
-If Wi-Fi is already connected, FunyunOS asks GitHub for the newest version once each time you turn the Miyoo on. When there's a newer one, the computer on the desk says so. FunyunOS never turns Wi-Fi on, and it sends nothing about you or your games.
+If Wi-Fi is already connected, FunyunOS asks GitHub for the newest version once each time you turn the Miyoo on. When there's a newer one, the computer on the desk says so. FunyunOS never turns Wi-Fi on by itself, and it sends nothing about you or your games.
 
 To install it, open Updates in Setup, read what's new and press A. Nothing downloads until you do, and B cancels the download. When the download is done, FunyunOS checks it, closes, installs it and opens again by itself. Your name, settings and added songs are kept.
 

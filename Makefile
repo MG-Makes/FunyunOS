@@ -12,7 +12,7 @@
 # The browser build needs Emscripten in tools/emsdk (see CLAUDE.md).
 
 SRC := src/main.c src/platform_sdl.c src/paint.c src/library.c src/level.c src/player.c src/search.c \
-	src/desk.c src/character.c src/appicon.c src/icons.c src/launch.c src/update.c src/font.c src/style.c src/computer.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
+	src/desk.c src/character.c src/appicon.c src/icons.c src/launch.c src/update.c src/wifi.c src/program.c src/font.c src/style.c src/computer.c src/scenery.c src/sound.c src/music.c src/vorbis.c src/sprites.c
 HEADERS := $(wildcard src/*.h)
 
 # The version is the one line in the file VERSION. To build one that says it's

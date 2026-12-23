@@ -26,6 +26,7 @@
 #include "style.h"
 #include "tuning.h"
 #include "update.h"
+#include "wifi.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -708,9 +709,10 @@ static void draw_search_growing(void)
 typedef enum { PROFILE_CLOSED, PROFILE_MENU, PROFILE_ASK, PROFILE_LOOK, PROFILE_ORDER, PROFILE_WELCOME, PROFILE_STYLE, PROFILE_UPDATE } ProfileScreen;
 static ProfileScreen profile;
 static int profile_row;    /* the menu: a MenuRow; the boot question: 0 yes, 1 no */
-typedef enum { ROW_NAME, ROW_LOOK, ROW_ORDER, ROW_STYLE, ROW_BOOT, ROW_UPDATE, ROW_COUNT } MenuRow;
+typedef enum { ROW_NAME, ROW_LOOK, ROW_WIFI, ROW_UPDATE, ROW_STYLE, ROW_ORDER, ROW_BOOT, ROW_COUNT } MenuRow;
 static bool asked_first;   /* the question came up by itself, not from the menu */
 static bool boot_failed;   /* the last try to turn it on didn't work */
+static bool wifi_failed;
 
 /* 1 on, 0 off, -1 not asked yet. */
 static int read_boot(void)
@@ -1261,6 +1263,12 @@ static void draw_update_screen(void)
     computer_hints(notes_count > NOTES_ROWS ? more : hints);
 }
 
+/* Rows that make no sense here: ordering one console, Wi-Fi on a Miyoo without it. */
+static bool row_hidden(int row)
+{
+    return (row == ROW_ORDER && lib.count < 2) || (row == ROW_WIFI && wifi_state() == WIFI_NONE);
+}
+
 static void profile_update(const Input *in, float dt)
 {
 
@@ -1298,7 +1306,8 @@ static void profile_update(const Input *in, float dt)
         if (in->pressed[BTN_UP] || in->pressed[BTN_DOWN]) {
             int by = in->pressed[BTN_DOWN] ? 1 : ROW_COUNT - 1;
             profile_row = (profile_row + by) % ROW_COUNT;
-            if (profile_row == ROW_ORDER && lib.count < 2) profile_row = (profile_row + by) % ROW_COUNT;
+            while (row_hidden(profile_row)) profile_row = (profile_row + by) % ROW_COUNT;
+            wifi_failed = false;
             sound_play(SND_TICK);
         }
         if (in->pressed[BTN_B]) profile = PROFILE_CLOSED;
@@ -1309,6 +1318,13 @@ static void profile_update(const Input *in, float dt)
             return;
         }
         if (!in->pressed[BTN_A]) return;
+        if (profile_row == ROW_WIFI) {
+            WifiState now = wifi_state();
+            if (now == WIFI_STARTING || now == WIFI_STOPPING || now == WIFI_HOTSPOT) return;
+            wifi_failed = !wifi_switch();
+            sound_play(wifi_failed ? SND_BONK : SND_OPEN);
+            return;
+        }
         sound_play(SND_OPEN);
         if (profile_row == ROW_ORDER) {
             order_open();
@@ -1466,29 +1482,40 @@ static void draw_profile(void)
     if (found) snprintf(newer, sizeof newer, failed && !strcmp(found, failed) ? "%s didn't open" : "%s is out", found);
     snprintf(look, sizeof look, "%s / %s", LOOK_LIST[saved_look[0]].name, LOOK_LIST[saved_look[1]].name);
     snprintf(count, sizeof count, "%d consoles", lib.count);
+    static const struct { const char *value, *help[2]; } wifi[] = {
+        [WIFI_NONE] = {"", {"", ""}},
+        [WIFI_OFF] = {"Off", {"A turns it on.", ""}},
+        [WIFI_STOPPING] = {"Turning off...", {"This takes a few seconds.", ""}},
+        [WIFI_STARTING] = {"Connecting...", {"This can take a while.", ""}},
+        [WIFI_ALONE] = {"Not connected", {"Pick your network in Onion's Settings.", "A turns Wi-Fi off."}},
+        [WIFI_CONNECTED] = {"Connected", {"A turns it off, to save battery.", ""}},
+        [WIFI_HOTSPOT] = {"Hotspot", {"Onion's hotspot is on. Turn it off in", "Onion first, under Apps, Tweaks."}},
+    };
+    const int net = wifi_state();
     const struct { const char *label, *value, *help[2]; } rows[ROW_COUNT] = {
         [ROW_NAME] = {"Your name", desk_name()[0] ? desk_name() : "Not set", {"The name on your backpack and", "on the computer's note."}},
         [ROW_LOOK] = {"Customize your MM", look, {"Pick a colour for the handheld", "and one for its cap."}},
         [ROW_ORDER] = {"Console order", count, {"Choose which console comes first", "on your desk."}},
         [ROW_STYLE] = {"Menu style", COMPUTER_NAMES[computer_style], {"How Setup and search look: MODERN,", "MSDOS or WIN95. A switches."}},
         [ROW_BOOT] = {"Start on boot", boot_on ? "On" : "Off", {"Open FunyunOS when you turn on,", "and come back to it after games."}},
+        [ROW_WIFI] = {"Wi-Fi", wifi[net].value, {wifi_failed ? "That didn't work." : wifi[net].help[0], wifi_failed ? "Try it in Onion's Settings." : wifi[net].help[1]}},
         [ROW_UPDATE] = {"Updates", found ? newer : FUNYUN_VERSION, {found ? "See what's new and install it." : update_testing() ? "Look for a newer test version." : "Look for a newer version.",
                                       "It needs Wi-Fi."}},
     };
-    computer_window(28, 58, SCREEN_W - 56, 266, NULL);
-    int y = 74;
+    computer_window(28, 56, SCREEN_W - 56, 288, NULL);
+    int y = 70;
     for (int r = 0; r < ROW_COUNT; r++) {
-        if (r == ROW_ORDER && lib.count < 2) continue;
+        if (row_hidden(r)) continue;
         profile_row_draw(rows[r].label, rows[r].value, y, profile_row == r);
-        y += 40;
+        y += 38;
     }
-    computer_info(28, 338, SCREEN_W - 56, 94, "Help");
+    computer_info(28, 354, SCREEN_W - 56, 80, "Help");
     if (boot_failed) {
-        draw_text_now("That didn't work on this device.", FONT_SMALL, ui->info, 56, 374);
+        draw_text_now("That didn't work on this device.", FONT_SMALL, ui->info, 56, 382);
     } else {
-        for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 360 + i * 24);
+        for (int i = 0; i < 2; i++) draw_text_now(rows[profile_row].help[i], FONT_SMALL, ui->info, 56, 372 + i * 24);
     }
-    const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE ? "Switch" : "Choose", "B", "Close", NULL};
+    const char *menu[] = {"UP", "Pick", "A", profile_row == ROW_STYLE || profile_row == ROW_WIFI ? "Switch" : "Choose", "B", "Close", NULL};
     computer_hints(menu);
 }
 
@@ -1506,6 +1533,7 @@ static void draw_screen(void)
 /* Returns false to quit. */
 static bool step(const Input *in, float dt)
 {
+    wifi_tick(dt, desk_wifi());
     update_tick(dt, desk_wifi());
     if (update_just_installed()) {
         song_toast = SONG_TOAST_TIME * 2;
@@ -1606,8 +1634,9 @@ static bool step(const Input *in, float dt)
         sound_play(SND_OPEN);
         profile = PROFILE_MENU;
         profile_row = 0;
-        boot_failed = false;
+        boot_failed = wifi_failed = false;
         boot_on = read_boot() == 1;
+        wifi_look();
         sound_play(SND_OPEN);
         break;
     case ACT_BACK:

@@ -30,6 +30,7 @@
 #include "../src/search.h"
 #include "../src/tuning.h"
 #include "../src/update.h"
+#include "../src/wifi.h"
 #include "platform_stub.h"
 
 #define CARD "test/sdcard"
@@ -713,6 +714,71 @@ static void test_update(void)
     free(whole);
 }
 
+/* ---- the Wi-Fi switch, with a pretend system.json and network script */
+#define WF "build/wifi-test"
+static bool wifi_finish(void)
+{
+    for (int i = 0; i < 3000 && access(WF "/ran", F_OK); i++) usleep(10000);
+    for (int i = 0; i < 3000 && wifi_state() == WIFI_STOPPING; i++) { usleep(10000); wifi_tick(0.001f, 0); }
+    return !access(WF "/ran", F_OK) && !remove(WF "/ran");
+}
+
+static void test_wifi(void)
+{
+    static const char *const DIRS[] = {"build", WF, WF "/.tmp_update", WF "/.tmp_update/script", WF "/.tmp_update/script/network", WF "/.tmp_update/config"};
+    for (size_t i = 0; i < sizeof DIRS / sizeof *DIRS; i++) mkdir(DIRS[i], 0755);
+    static const char *const OLD[] = {WF "/ran", WF "/system.json", WF "/settings_changed", WF "/dont_restart_wifi", WF "/.tmp_update/config/.hotspotState"};
+    for (size_t i = 0; i < sizeof OLD / sizeof *OLD; i++) remove(OLD[i]);
+#define NET WF "/.tmp_update/script/network/update_networking.sh"
+    put_file(NET, "echo \"$1 ${LD_PRELOAD-none}\" > " WF "/part\nmv " WF "/part " WF "/ran\n");
+    wifi_test_setup(WF, WF);
+
+    wifi_tick(0.1f, 0);
+    wifi_look();
+    CHECK(wifi_state() == WIFI_OFF && !wifi_switch(), "nothing happens without a system.json");
+    static const char *const BAD[] = {"{}", "{\"wifi\"", "{\"wifi\":", "{\"wifi\": 1", "{\"wifi\": 12}", "{\"wifi\": \"1\"}", "{\"wifi2\": 1}"};
+    for (size_t i = 0; i < sizeof BAD / sizeof *BAD; i++) {
+        put_file(WF "/system.json", BAD[i]);
+        wifi_look();
+        CHECK(wifi_state() == WIFI_OFF && !wifi_switch() && file_is(WF "/system.json", BAD[i]), "left alone: %s", BAD[i]);
+    }
+    CHECK(access(WF "/ran", F_OK) && access(WF "/settings_changed", F_OK), "and Onion's script isn't run");
+
+    put_file(WF "/system.json", "{\n\t\"vol\":\t7,\n\t\"wifi\":\t0\n}");
+    setenv("LD_PRELOAD", "", 1);
+    wifi_look();
+    CHECK(wifi_state() == WIFI_OFF && wifi_switch(), "turning on");
+    CHECK(wifi_state() == WIFI_STARTING && !wifi_switch(), "no second press while it's busy");
+    CHECK(file_is(WF "/system.json", "{\n\t\"vol\":\t7,\n\t\"wifi\":\t1\n}"), "only the one digit changes");
+    CHECK(!access(WF "/settings_changed", F_OK), "Onion's keymon is told");
+    for (int i = 0; i < 3000 && access(WF "/ran", F_OK); i++) usleep(10000);
+    CHECK(file_is(WF "/ran", "check none\n"), "Onion's script runs, without the sound helper");
+    remove(WF "/ran");
+    unsetenv("LD_PRELOAD");
+    for (int i = 0; i < 3000 && wifi_state() != WIFI_CONNECTED; i++) { usleep(10000); wifi_tick(0.001f, 2); }
+    CHECK(wifi_state() == WIFI_CONNECTED, "connected");
+    wifi_tick(0.1f, 0);
+    CHECK(wifi_state() == WIFI_STARTING, "still connecting");
+    wifi_tick(30, 0);
+    CHECK(wifi_state() == WIFI_ALONE, "no network");
+
+    put_file(WF "/dont_restart_wifi", "");
+    CHECK(wifi_switch() && wifi_state() == WIFI_STOPPING, "turning off");
+    CHECK(wifi_finish() && wifi_state() == WIFI_OFF, "off");
+    CHECK(file_is(WF "/system.json", "{\n\t\"vol\":\t7,\n\t\"wifi\":\t0\n}"), "and written down");
+    CHECK(access(WF "/dont_restart_wifi", F_OK), "WPS's leftover is gone");
+
+    put_file(WF "/.tmp_update/config/.hotspotState", "");
+    wifi_look();
+    CHECK(wifi_state() == WIFI_HOTSPOT && !wifi_switch(), "the hotspot is left alone");
+    remove(WF "/.tmp_update/config/.hotspotState");
+    wifi_look();
+    remove(NET);
+    CHECK(!wifi_switch() && file_is(WF "/system.json", "{\n\t\"vol\":\t7,\n\t\"wifi\":\t0\n}"), "without Onion's script the setting stays");
+    wifi_tick(0.1f, -1);
+    CHECK(wifi_state() == WIFI_NONE && !wifi_switch(), "a Miyoo without Wi-Fi");
+}
+
 int main(void)
 {
     Library lib;
@@ -726,6 +792,7 @@ int main(void)
     test_colours();
     test_icon();
     test_update();
+    test_wifi();
     test_search(&lib);
     test_player_buttons(&lib);
     test_order(&lib);
