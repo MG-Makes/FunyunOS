@@ -51,8 +51,6 @@ static Color cable_color(int section) { return CABLE_COLORS[section % CABLE_COLO
 #define DIE_ROLL 0.6f
 #define HEAD_TOP 64                 /* from the feet to the top of the head */
 #define MONITOR_TOP 24              /* the top of the CRT on the desk */
-#define HEADROOM 100                /* the camera looks up to keep your feet this low */
-#define LIFT_MAX 90
 #define SIGN_ICON 1.6f              /* ... and on top of a world's sign */
 
 /* ---- building ----------------------------------------------------------- */
@@ -1030,7 +1028,7 @@ Action level_update(Level *lv, const Input *in, float dt)
 static void draw_background(const Level *lv)
 {
     if (lv->kind == LEVEL_HUB && desk_background(lv)) return;
-    scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera, lv->player.lift);
+    scenery_back(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES, lv->player.camera);
 }
 
 /* The ground between screen x0 and x1. */
@@ -2069,12 +2067,12 @@ void level_draw(Level *lv)
     manage_assets(lv);
     scenery_begin(&lv->theme, lv->kind == LEVEL_CAVE || lv->kind == LEVEL_FAVORITES);
     draw_background(lv);
-    /* On the desk, high up, the camera looks up: the room stays put and
+    /* On the desk the camera looks up as you go up: the room stays put and
      * everything on the desk slides down. */
     int slid = 0;
     if (lv->kind == LEVEL_HUB) {
-        int up = HEADROOM - (int)lv->player.y;
-        slid = (up < 0 ? 0 : up > LIFT_MAX ? LIFT_MAX : up) & ~1;
+        float h = GROUND_Y - lv->player.y;
+        if (h > 0) slid = (int)fminf(h * LOOK_UP + h * h * LOOK_UP_MORE, LOOK_UP_MAX) & ~1;
         draw_lift(slid);
     }
     draw_ground_span(lv, 0, SCREEN_W, slid);

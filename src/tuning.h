@@ -35,15 +35,13 @@
 #define CAMERA_LOOKAHEAD    0.2f  /* seconds of movement to look ahead */
 #define CAMERA_LOOKAHEAD_MAX 220.0f
 
-/* As you jump you see a bit more: the background rises behind the things in
- * front, far things more than near ones, and more of the desk's top shows */
-#define LIFT_FOLLOW        12.0f  /* higher follows the jump more tightly */
-#define LIFT_LIMIT        240.0f  /* higher than this above the ground changes nothing more */
-#define LIFT_WORLD          0.09f /* in a world: per pixel jumped, for the farthest layer */
-#define LIFT_SKY            0.12f /* the overworld's four layers, per pixel jumped */
-#define LIFT_VIEW           0.10f
-#define LIFT_WALL           0.07f
-#define LIFT_PROPS          0.04f
+/* On the desk the camera looks up as you go up: everything on the desk moves
+ * down, slowly at first and then faster. h pixels above the desk it has moved
+ * h * LOOK_UP + h * h * LOOK_UP_MORE: 10 at the top of a jump, 22 at the top of
+ * a double jump, 78 standing on the monitor. */
+#define LOOK_UP             0.045f
+#define LOOK_UP_MORE        0.00043f
+#define LOOK_UP_MAX        90
 
 /* Level layout */
 #define GROUND_Y          404   /* top of the ground */

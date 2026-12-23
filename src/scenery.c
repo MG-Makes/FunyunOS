@@ -124,34 +124,14 @@ static unsigned hash(int n)
     return x;
 }
 
-/* A jump makes the background rise behind the level, so you see a bit more of
- * it: far layers most, near ones least. layer() is called with a layer's
- * scrolling speed before it is drawn, and everything drawn from here to the
- * ground code is moved by "sink" (up, so it's negative). */
-static float lifted;
-static int sink;
-static int layer_rise(float speed) { return (int)(lifted * (1 - speed) * LIFT_WORLD) & ~1; }
-static void layer(float speed) { sink = -layer_rise(speed); }
-static void layer_still(void) { sink = 0; }
-/* What stands on the ground is made longer, so it still reaches it. */
-static void back_rect(int x, int y, int w, int h, Color c)
-{
-    draw_rect(x, y + sink, w, h > 2 && y + h == GROUND_Y ? h - sink : h, c);
-}
-#define draw_rect back_rect
-#define fill_ellipse(x, y, rx, ry, c) fill_ellipse(x, (y) + sink, rx, ry, c)
-#define fill_round_rect(x, y, w, h, r, c) fill_round_rect(x, (y) + sink, w, h, r, c)
-
 static void sky_bands(Color top, Color low)
 {
-    layer_still();
     for (int i = 0; i < 24; i++) draw_rect(0, i * 17, SCREEN_W, 17, mix(top, low, i / 23.0f));
 }
 
 static void stars(float camera, float strength, Color sky)
 {
     if (strength <= 0) return;
-    layer(0.04f);
     int shift = (int)(camera * 0.04f);
     for (int i = 0; i < 46; i++) {
         unsigned h = hash(i + 7);
@@ -168,7 +148,6 @@ static void clouds(float camera, Color fill, Color edge)
 {
     fill = scenery_tint(fill);
     edge = scenery_tint(edge);
-    layer(0.12f);
     int cam_far = (int)(camera * 0.12f);
     for (int i = -1; i < 6; i++) {
         int base = (cam_far / 180) + i;
@@ -187,7 +166,6 @@ static void clouds(float camera, Color fill, Color edge)
  * > 0 adds the Game Boy's dithered shading in that colour. */
 static void stepped_hills(float camera, float factor, float base, float amp, Color c, Color edge, Color stripes)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int col = -1; col < SCREEN_W / 16 + 2; col++) {
         int wx = cam / 16 + col;
@@ -217,7 +195,6 @@ static int peak_height(int wx, int every, int lo, int spread, float slope, int *
 
 static void snowy_mountains(float camera, Color rock, Color snow)
 {
-    layer(0.15f);
     int cam = (int)(camera * 0.15f);
     for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
         int wx = cam / 8 * 8 + col * 8, side, top;
@@ -232,7 +209,6 @@ static void snowy_mountains(float camera, Color rock, Color snow)
 
 static void low_poly(float camera, float factor, int every, int lo, int spread, Color lit, Color shade)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
         int wx = cam / 8 * 8 + col * 8, side;
@@ -245,7 +221,6 @@ static void low_poly(float camera, float factor, int every, int lo, int spread, 
 static void round_bumps(float camera, float factor, int every, int rx, int ry, int base_y, Color c, Color edge,
                         bool shine)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -282,7 +257,6 @@ static void range(float camera, float factor, int every, int lo, int spread, Col
  * berries (0 for none). */
 static void bushes(float camera, float factor, int every, int base_y, int r, Color c, Color edge, Color dots)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -306,7 +280,6 @@ static void bushes(float camera, float factor, int every, int base_y, int r, Col
 static void round_trees(float camera, float factor, int every, int base_y, int trunk_h, int r, Color leaf,
                         Color trunk, Color edge)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -325,7 +298,6 @@ static void round_trees(float camera, float factor, int every, int base_y, int t
 /* Pine trees in three tiers. */
 static void pines(float camera, float factor, int every, int base_y, int h, Color c, Color edge)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -354,7 +326,6 @@ static void pines(float camera, float factor, int every, int base_y, int h, Colo
  * waterfall. */
 static void cliffs(float camera, float factor, Color earth, Color earth_dark, Color grass, Color water)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     int every = 330;
     float tm = (float)platform_time();
@@ -389,7 +360,6 @@ static void cliffs(float camera, float factor, Color earth, Color earth_dark, Co
 /* A city skyline with lit windows. */
 static void skyline(float camera, float factor, Color c, Color edge, Color lit)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     int every = 56;
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
@@ -419,7 +389,6 @@ static void skyline(float camera, float factor, Color c, Color edge, Color lit)
  * second; leaf pieces flip between a flat and an upright shape. */
 static void drifters(float camera, int count, Color a, Color b, float fall, float drift, bool leaf)
 {
-    layer(0.7f);
     float tm = (float)platform_time();
     int span_w = SCREEN_W + 80, span_h = GROUND_Y + 40;
     for (int i = 0; i < count; i++) {
@@ -449,7 +418,6 @@ static void drifters(float camera, int count, Color a, Color b, float fall, floa
 /* Wide, chunky blocks in two colours, like 1980 hardware drew them. */
 static void block_mountains(float camera, float factor, int col_w, int lo, int spread, Color c, Color top)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int col = -1; col < SCREEN_W / col_w + 2; col++) {
         int wx = cam / col_w + col;
@@ -463,7 +431,6 @@ static void block_mountains(float camera, float factor, int col_w, int lo, int s
 
 static void block_trees(float camera, float factor, int every, Color leaf, Color trunk)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -480,7 +447,6 @@ static void block_trees(float camera, float factor, int every, Color leaf, Color
 /* Horizontal bars with a bright middle, gently bobbing, from the demo era. */
 static void raster_bars(Color a, Color b)
 {
-    layer_still();
     float tm = (float)platform_time();
     for (int bar = 0; bar < 3; bar++) {
         Color c = bar == 1 ? b : a;
@@ -495,7 +461,6 @@ static void raster_bars(Color a, Color b)
 /* Mountains shaded with a 2-pixel checker dither against the sky. */
 static void dither_range(float camera, float factor, int every, int lo, int spread, Color c, Color dither)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
         int wx = cam / 8 * 8 + col * 8, side;
@@ -518,7 +483,6 @@ static void dither_range(float camera, float factor, int every, int lo, int spre
 /* A mountain range drawn only as its outline, with a faint glow. */
 static void vector_range(float camera, float factor, int every, int lo, int spread, Color c)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     Color glow = mix(c, 0x000000, 0.75f);
     int prev = -1;
@@ -538,15 +502,14 @@ static void vector_range(float camera, float factor, int every, int lo, int spre
 static void star_field(float camera)
 {
     static const float speed[] = {0.03f, 0.08f, 0.16f};
-    for (int depth = 0; depth < 3; depth++) {
-        layer(speed[depth]);
-        int shift = (int)(camera * speed[depth]);
-        Color c = depth == 0 ? 0x6A6A8A : depth == 1 ? 0xB0B0D0 : 0xFFFFFF;
+    for (int layer = 0; layer < 3; layer++) {
+        int shift = (int)(camera * speed[layer]);
+        Color c = layer == 0 ? 0x6A6A8A : layer == 1 ? 0xB0B0D0 : 0xFFFFFF;
         for (int i = 0; i < 30; i++) {
-            unsigned h = hash(i * 7 + depth * 1000 + 3);
+            unsigned h = hash(i * 7 + layer * 1000 + 3);
             int x = (int)(((h % 2000u) + 4000u - (unsigned)shift % 2000u) % 2000u) % (SCREEN_W + 40) - 20;
             int y = 8 + (int)((h >> 11) % (unsigned)(GROUND_Y - 40));
-            draw_rect(x, y, depth + 1, depth + 1, c);
+            draw_rect(x, y, layer + 1, layer + 1, c);
         }
     }
 }
@@ -579,7 +542,6 @@ static void ringed_planet(int cx, int cy, int r, Color body, Color ring)
 
 static void asteroids(float camera, float factor, Color c)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / 210 + 3; i++) {
         int k = cam / 210 + i;
@@ -596,7 +558,6 @@ static void asteroids(float camera, float factor, Color c)
 
 static void chunky_clouds(float camera, Color c)
 {
-    layer(0.1f);
     int cam = (int)(camera * 0.1f);
     for (int i = -1; i < 5; i++) {
         int k = cam / 200 + i;
@@ -609,7 +570,6 @@ static void chunky_clouds(float camera, Color c)
 
 static void chunky_hills(float camera, float factor, int base, int amp, Color c, Color top)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
         int wx = cam / 8 + col;
@@ -623,7 +583,6 @@ static void chunky_hills(float camera, float factor, int base, int amp, Color c,
 
 static void chunky_trees(float camera, float factor, int every, Color leaf, Color dark_leaf, Color trunk)
 {
-    layer(factor);
     int cam = (int)(camera * factor);
     for (int i = -1; i < SCREEN_W / every + 3; i++) {
         int k = cam / every + i;
@@ -636,10 +595,8 @@ static void chunky_trees(float camera, float factor, int every, Color leaf, Colo
     }
 }
 
-void scenery_back(const Theme *t, bool cave, float camera, float lift)
+void scenery_back(const Theme *t, bool cave, float camera)
 {
-    lifted = lift;
-    layer_still();
     Color top = sky_top(t), low = sky_low(t);
     Color hills = scenery_tint(t->hills);
     float night_stars = (dark - 0.35f) / 0.45f;
@@ -680,7 +637,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         stars(camera, night_stars, top);
         clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(top, 0xE070A0, 0.25f));
         range(camera, 0.08f, 190, 150, 60, FAR(0xC9B6F2, 0.3f));
-        layer(0.3f);
         int cam = (int)(camera * 0.3f);
         for (int i = -1; i < SCREEN_W / 170 + 3; i++) {
             int k = cam / 170 + i;
@@ -716,7 +672,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         clouds(camera, 0xFFFFFF, OUTLINE);
         round_bumps(camera, 0.18f, 220, 80, 60, GROUND_Y, FAR(0x58B868, 0.25f), OUTLINE, false);
         round_bumps(camera, 0.35f, 300, 130, 90, GROUND_Y, hills, OUTLINE, false);
-        layer(0.35f);
         int cam = (int)(camera * 0.35f);
         for (int i = -1; i < SCREEN_W / 300 + 3; i++) {
             int k = cam / 300 + i;
@@ -746,12 +701,10 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         sky_bands(top, low);
         stars(camera, night_stars, top);
         clouds(camera, mix(low, 0xFFFFFF, 0.85f), mix(low, top, 0.5f));
-        layer(0.05f);
         Color sea = scenery_tint(0x2456C8);
         int sea_y = GROUND_Y - 150;
         draw_rect(0, sea_y, SCREEN_W, GROUND_Y - sea_y, sea);
         round_bumps(camera, 0.05f, 260, 60, 14, sea_y, FAR(0x3A8A6A, 0.3f), FAR(0x2A6A52, 0.3f), false);
-        layer(0.05f);
         draw_rect(0, sea_y, SCREEN_W, 2, lighter(sea, 0.5f));
         float tm = (float)platform_time();
         for (int r = 0; r < 14; r++) {
@@ -763,7 +716,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         }
         cliffs(camera, 0.3f, scenery_tint(0xC07A3A), scenery_tint(0x9A5A26), scenery_tint(0x4CBA3A),
                scenery_tint(0x5AA8F0));
-        layer(0.5f);
         int cam = (int)(camera * 0.5f);
         for (int i = -1; i < SCREEN_W / 260 + 3; i++) {
             int k = cam / 260 + i;
@@ -776,7 +728,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         /* Dusk: a low sun behind three layers of flat-shaded polygon hills */
         sky_bands(top, low);
         stars(camera, night_stars > 0.2f ? night_stars : 0.2f, top);
-        layer(0.03f);
         int sun_x = 500 - (int)(camera * 0.03f) % 80;
         fill_ellipse(sun_x, GROUND_Y - 196, 46, 46, mix(low, 0xFFD890, 0.35f));
         fill_ellipse(sun_x, GROUND_Y - 196, 36, 36, scenery_tint(0xFFC070));
@@ -791,7 +742,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         /* Neon: a striped sun, dark mountains, a city with lit windows */
         sky_bands(t->sky_top, t->sky_bottom);
         stars(camera, 0.8f, t->sky_top);
-        layer(0.02f);
         int cx = 430 - (int)(camera * 0.02f) % 60, cy = GROUND_Y - 110, r = 86;
         for (int dy = -r; dy <= r; dy++) {
             if (dy > 0 && dy % 14 < 3 + dy / 14) continue;
@@ -799,7 +749,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
             int half = (int)(r * sqrtf(1.0f - u * u));
             draw_rect(cx - half, cy + dy, half * 2, 1, mix(GOLD_LIGHT, t->accent, (u + 1) / 2));
         }
-        layer(0.18f);
         int cam = (int)(camera * 0.18f);
         for (int col = -1; col < SCREEN_W / 8 + 2; col++) {
             int wx = cam / 8 + col;
@@ -832,7 +781,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         /* Black, with mountains and a moon drawn as glowing lines */
         draw_rect(0, 0, SCREEN_W, GROUND_Y, t->sky_top);
         star_field(camera * 0.5f);
-        layer(0.02f);
         int mx = 470 - (int)(camera * 0.02f) % 60;
         for (int a = 0; a < 90; a++) {
             float u = a * 6.2831853f / 90.0f;
@@ -846,9 +794,7 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
         /* Stars at three depths, a ringed planet, drifting rocks */
         sky_bands(t->sky_top, t->sky_bottom);
         star_field(camera);
-        layer(0.02f);
         ringed_planet(420 - (int)(camera * 0.02f) % 80, 130, 52, t->hills, t->accent);
-        layer(0.04f);
         fill_ellipse(120 - (int)(camera * 0.04f) % 60, 70, 14, 14, mix(t->accent, t->sky_top, 0.3f));
         asteroids(camera, 0.3f, mix(t->ground, t->sky_bottom, 0.2f));
         break;
@@ -878,10 +824,6 @@ void scenery_back(const Theme *t, bool cave, float camera, float lift)
 #undef FAR
 }
 
-#undef draw_rect
-#undef fill_ellipse
-#undef fill_round_rect
-
 /* ---- ground per era -------------------------------------------------------- */
 
 static int clip0, clip1;
@@ -906,21 +848,6 @@ static void grass_top(Color grass, int h)
     span(clip0, GROUND_Y + h, clip1 - clip0, 2, OUTLINE);
 }
 
-/* The colour the ground has along its top. */
-static Color ground_top(const Theme *t, Color g)
-{
-    switch (t->scene) {
-    case SCENE_GB: case SCENE_FANTASY: return t->hills;
-    case SCENE_GBC: return scenery_tint(0x8EDCB8);
-    case SCENE_GBA: return scenery_tint(0x6CD45A);
-    case SCENE_SNES: return scenery_tint(0x5CB84C);
-    case SCENE_MD: return scenery_tint(0x58C83A);
-    case SCENE_ATARI: return scenery_tint(t->accent);
-    case SCENE_NES: case SCENE_ARCADE: case SCENE_COMPUTER: case SCENE_SPACE: return g;
-    default: return lighter(g, 0.3f);
-    }
-}
-
 void scenery_ground(const Theme *t, int x0, int x1, float camera)
 {
     clip0 = x0 < 0 ? 0 : x0;
@@ -930,9 +857,6 @@ void scenery_ground(const Theme *t, int x0, int x1, float camera)
     Color g = scenery_tint(t->ground), gd = scenery_tint(t->ground_dark);
     int full = clip1 - clip0, deep = SCREEN_H - GROUND_Y;
     span(clip0, GROUND_Y, full, deep, g);
-    /* from higher up, a bit more ground shows behind you */
-    int more = layer_rise(0.6f);
-    if (more && t->scene != SCENE_VECTOR) span(clip0, GROUND_Y - more, full, more, darker(ground_top(t, g), 0.12f));
 
     switch (t->scene) {
     case SCENE_GB: {

@@ -37,7 +37,7 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - More room between the CRT, can, chest and pile, and between cartridges and holders.
 - The truck is mirrored (cab left) so its deck is as close to the cube as the other steps are.
 - The alphabet blocks and the note's two blocks can be stood on.
-- No toys between the holders (taken out Dec 16). The cartridges and the monitor can be stood on; high up, the camera looks up.
+- No toys between the holders (taken out Dec 16). The cartridges and the monitor can be stood on; the camera looks up as you go up.
 - The way back from a console world or favorites is the same cartridge or chest, with a small CRT on top.
 - Games are floating SD cards with the box art as the label, in every level.
 - A world's search button is the CRT's button with the same glow and twinkle.
@@ -112,7 +112,7 @@ Not built yet: the chest and cartridge animations squeezing him as he drops in (
 - The can has the redrawn shape, with the original star, lettering and stripes: the star sits in line with "Cola". The marbles are piled as in the original, mixed sizes and overlapping, but cut to the inside of the jar.
 - No line across the lower part of the monitor: it ran into the buttons.
 - The lamp stands left of the backpack (`LAMP_X` in `src/desk.c`), leaning right, toward it. It was redrawn shorter (216 px tall, it was 298) so the cat clock's face stays clear. It no longer comes after the globe on a long desk.
-- When you jump you see a bit more: the background rises behind the things in front, the view most, then the wall, then the props, and more of the desk's top shows. The amounts are `LIFT_*` in `src/tuning.h`. The console worlds do the same (`layer()` in `src/scenery.c`). Sinking the background was rejected.
+- When you jump, everything on the desk moves down a little, 10 px at the top of a single jump and more the higher you are, and more of the desk's top shows. The amounts are `LOOK_UP*` in `src/tuning.h`. The wall, the view and the things at the back stay still. Moving the background on a jump was rejected (Dec 23), on the desk and in the console worlds.
 - The name on the backpack must fit `NAME_ROOM` (160 px). The zip ends above it, so keep half-pixel rows 67 to 85 of the bag clear, and the mitt stands far enough right not to cover the last letter. The letters are block capitals at one size for every name (chosen Dec 22 from `name_letters_options.png`, made by `name_letters.py`). Rejected: letters that grow to fill the bag when the name is short.
 
 ## Update available (`draw_update` in `src/desk.c`)

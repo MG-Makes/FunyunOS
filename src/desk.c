@@ -671,16 +671,13 @@ bool desk_background(const Level *lv)
     load_view(dark);
     int sky = dark ? P_SKY_NIGHT : P_SKY, near = dark ? P_NEAR_NIGHT : P_NEAR;
     if (!pic[sky] || !pic[near] || !pic[P_WINDOW1] || !pic[P_WINDOW2]) return false;
-    float c = lv->player.camera, lift = lv->player.lift;
-    /* how far each layer has risen with a jump */
-    int sky_y = -((int)(lift * LIFT_SKY) & ~1), near_y = -((int)(lift * LIFT_VIEW) & ~1);
-    int wall_y = -((int)(lift * LIFT_WALL) & ~1), props_y = -((int)(lift * LIFT_PROPS) & ~1);
-    int glass_y = GLASS_Y + wall_y;
+    float c = lv->player.camera;
+    int glass_y = GLASS_Y;
     int sky_x = -(int)(c * view_speed(lv, sky, 0.01f));
-    put(sky, sky_x, sky_y);
-    draw_plane(dark, sky_y);
-    if (!dark) draw_kite(sky_x + 300, 108 + sky_y); /* nobody flies one in the dark */
-    put(near, -(int)(c * view_speed(lv, near, 0.03f)), near_y);
+    put(sky, sky_x, 0);
+    draw_plane(dark, 0);
+    if (!dark) draw_kite(sky_x + 300, 108); /* nobody flies one in the dark */
+    put(near, -(int)(c * view_speed(lv, near, 0.03f)), 0);
 
     /* the wall: one window at the start of the hub and one at the end */
     float speed = layer_speed(lv, 1100, 0.06f, 0.12f);
@@ -704,11 +701,11 @@ bool desk_background(const Level *lv)
     if (wall < SCREEN_W) draw_rect(wall, glass_y, SCREEN_W - wall, GLASS_H, WALL);
     for (int k = 0; k <= gaps; k++) {
         int wx = off + x1 + (int)((long)(x2 - x1) * k / gaps / 2 * 2), next = off + x1 + (int)((long)(x2 - x1) * (k + 1) / gaps / 2 * 2);
-        put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16 + wall_y);
-        if (k < gaps && pic[P_POSTER]) put(P_POSTER, (wx + ww + next - image_w(pic[P_POSTER])) / 2 & ~1, 88 + wall_y);
+        put(k % 2 ? P_WINDOW2 : P_WINDOW1, wx + GLASS_X - 52, 16);
+        if (k < gaps && pic[P_POSTER]) put(P_POSTER, (wx + ww + next - image_w(pic[P_POSTER])) / 2 & ~1, 88);
     }
 
-    draw_cat(off + 84, 18 + wall_y);
+    draw_cat(off + 84, 18);
 
     /* The things further back on the desk. The first three are always there; a
      * longer hub adds more to their right. Anything that would stick out past
@@ -717,7 +714,7 @@ bool desk_background(const Level *lv)
     float drift = layer_speed(lv, 1130, 0.13f, 0.2f); /* a short desk still gets as far as the glove */
     int at = -(int)(c * drift) & ~1, room = layer_span(lv, drift) - 190, x = 0;
     /* the lamp fills the space left of the backpack */
-    if (pic[P_LAMP]) put(P_LAMP, at + LAMP_X, GROUND_Y - image_h(pic[P_LAMP]) + 2 + props_y);
+    if (pic[P_LAMP]) put(P_LAMP, at + LAMP_X, GROUND_Y - image_h(pic[P_LAMP]) + 2);
     for (int k = 0; k < 400; k++) {
         /* a very long desk starts again after the globe, without the backpack */
         int n = P_LAMP - P_BAG, i = P_BAG + (k < n ? k : 1 + (k - n) % (n - 1));
@@ -727,7 +724,7 @@ bool desk_background(const Level *lv)
             if (k < 3) continue;
             break;
         }
-        int top = GROUND_Y - image_h(pic[i]) + 2 + props_y;
+        int top = GROUND_Y - image_h(pic[i]) + 2;
         put(i, at + left, top);
         if (k == 0 && owner[0]) draw_name_tag(owner, at + left + NAME_CX, top + 154);
         if (left + image_w(pic[i]) > x) x = left + image_w(pic[i]);
@@ -743,7 +740,7 @@ void desk_top(const Level *lv, int x0, int x1, int slid)
     if (end < x1) x1 = end;
     if (x1 <= x0) return;
     draw_rect(x0, GROUND_Y, x1 - x0, SCREEN_H - GROUND_Y, 0xCE8C5A);
-    int back = GROUND_Y - slid - ((int)(lv->player.lift * LIFT_PROPS) & ~1);
+    int back = GROUND_Y - slid;
     draw_rect(x0, back, x1 - x0, GROUND_Y + 20 - back, 0xF6BE7C);
     draw_rect(x0, back, x1 - x0, 2, OUTLINE);
     draw_rect(x0, GROUND_Y + 20, x1 - x0, 2, 0x965E44);
