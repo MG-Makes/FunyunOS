@@ -6,7 +6,7 @@ It is an app that runs on top of [Onion OS](https://github.com/OnionUI/Onion) an
 
 You can [try it in your browser](https://mg-makes.github.io/FunyunOS/) with made-up games. On a computer, use the arrow keys to move and X or Space to jump. On a phone, use the on-screen buttons.
 
-![The desk you start on](screenshots/1-desk.png)
+![The desk you start on, in the RETRO room on the left and the MODERN room on the right](screenshots/1-desk.png)
 
 ![A game and its details](screenshots/4-game.png)
 
