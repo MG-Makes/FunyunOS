@@ -28,11 +28,15 @@ This is an early version. It runs on stock Onion 4.3.1 and RedOnion 4.6.0. I hav
 - You can [put your name on the desk](#putting-your-name-on-the-desk).
 - Each console has a chest with just that console's favourites.
 - You can [change the colours of your character](#changing-your-characters-colours).
-- You can [choose between two rooms](#choosing-your-room): a kid's in the 1990s or a 30-year-old's in 2026.
+- You can [choose between two rooms](#choosing-your-room): a kid's in the 1990s or a 30-year-old's in 2026. Both have a clock on the wall that tells the time.
+- Setup and search come in [three styles](#choosing-how-the-computer-looks): MODERN, MSDOS and WIN95.
+- The top right corner shows [the battery and Wi-Fi](#battery-and-wi-fi), and you can turn Wi-Fi on and off in Setup.
+- FunyunOS can [update itself over Wi-Fi](#updating).
 - Start on boot is optional. If you turn it on, the Miyoo starts in FunyunOS and returns to it after games.
 - Ten songs play in the background. Y changes the song or turns music off, and you can [add your own](#adding-your-own-music).
 - A cassette player on the desk has previous, next, quieter and louder buttons. Jump onto one to press it.
 - You can change the order of the consoles on your desk. Choose Console order in Setup, pick up a console with A, move it with the D-pad and put it down with A. Y saves and B cancels.
+- If you only have one console, its games are on the desk itself, so there's no separate world to go into.
 
 The character and scenery are original. The repo includes no sprites or logos from other games or consoles.
 
@@ -49,7 +53,9 @@ If you say yes, FunyunOS adds two small files to `.tmp_update` on your card: a s
 
 To remove FunyunOS, turn Start on boot off, delete the folder and restart.
 
-To update, open the new `FunyunOS` folder, select everything in it and drag it into `App/FunyunOS` on your card, replacing what's there. Don't replace the whole folder, or you'll lose your name and settings. If you're updating from 0.1.0 and had set Tweaks > System > Startup > Application to AdvanceMENU for FunyunOS, set it back to MainUI. Keep a copy of any songs you added, because the `music` folder is replaced.
+To update, connect Wi-Fi and choose Updates in Setup. See [Updating](#updating).
+
+Versions 0.3.1 and older can't update themselves, so update those by hand. Download the new zip and unzip it, open the new `FunyunOS` folder, select everything in it and drag it into `App/FunyunOS` on your card, replacing what's there. Don't replace the whole folder, or you'll lose your name and settings. If you're updating from 0.1.0 and had set Tweaks > System > Startup > Application to AdvanceMENU for FunyunOS, set it back to MainUI. Keep a copy of any songs you added, because the `music` folder is replaced.
 
 ## Building
 
@@ -118,7 +124,7 @@ Each release is signed. FunyunOS checks the signature and every file before it c
 
 FunyunOS also helps keep the Miyoo's clock right. If "Set automatically via internet" is on in Tweaks, it asks Onion to try again when the time couldn't be set at startup, and saves the synced time to the Miyoo's clock.
 
-If it says "Check the date", the Miyoo's clock is wrong. Set it in Onion, under Apps, Tweaks, System, Date and time. Versions 0.3.1 and older can't update themselves, so install the next version by hand.
+If it says "Check the date", the Miyoo's clock is wrong. Set it in Onion, under Apps, Tweaks, System, Date and time. Versions 0.3.1 and older can't update themselves, so [install the latest version by hand](#installing) once.
 
 To try versions before they're released, put an empty file called `testing.txt` in `App/FunyunOS` on your card. FunyunOS then looks in the [test repo](https://github.com/MG-Makes/FunyunOS-update-test/releases) instead, and Setup says "test versions" next to the version. They may not work. Delete the file to go back to the released ones. You'll be offered the next one with a higher number than the version you have.
 
@@ -145,7 +151,7 @@ Your name shows in two places in My Room:
 - on the backpack (a tote bag in the MODERN room), in capital letters
 - on the note on the monitor, as "YOUR NAME'S CHORES GAMES", with "CHORES" crossed out ("TO DOs" in the MODERN room)
 
-The name is saved in `App/FunyunOS/name.txt`. You can also edit that file on a computer. Anything longer than 15 characters is cut off, and a long name can run off the backpack and the note.
+The name is saved in `App/FunyunOS/name.txt`. You can also edit that file on a computer. Anything longer than 15 characters is cut off. On the backpack, a long name is drawn smaller, and the end is cut off if it still doesn't fit. The note gets wider to fit it.
 
 If the file still says `YOURNAME`, is empty or is missing, the backpack stays plain and the note says "CHORES GAMES".
 
