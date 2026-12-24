@@ -10,7 +10,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: #121218; color: #ddd; font: 15px/1.5 -apple-system, "Helvetica Neue", sans-serif;
          display: flex; flex-direction: column; align-items: center; overflow-x: clip;
-         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+         touch-action: manipulation; /* two quick taps don't zoom */ }
   h1 { font-size: 20px; margin: 14px 0 8px; color: #f07a2a; letter-spacing: 0.02em; }
   .device { background: #2b2b36; border-radius: 22px 22px 48px 22px; padding: 18px 18px 22px;
             width: min(1000px, 100vw); box-shadow: 0 10px 40px #0008; }
@@ -47,10 +48,46 @@
   td { padding: 2px 12px; vertical-align: top; }
   td:first-child { color: #f2c230; text-align: right; font-weight: 600; white-space: nowrap; }
   @media (pointer: coarse) { table { display: none; } }
-  @media (max-width: 520px) {
-    .device { border-radius: 0; padding: 10px 10px 16px; }
-    .dpad, .face { grid-template: repeat(3, 46px) / repeat(3, 46px); }
-    .mid small { display: none; }
+  /* Phones. --cell is the size of one button on the D-pad, --vh the height
+   * that's left between the browser's own bars. */
+  :root { --vh: 100vh; }
+  @supports (height: 100dvh) { :root { --vh: 100dvh; } }
+
+  /* Upright: the game on top, the buttons share the rest. */
+  @media (orientation: portrait) and (max-width: 700px) {
+    :root { --cell: clamp(40px, min((100vw - 44px) / 6, (var(--vh) - 75vw - 150px) / 3), 76px); }
+    h1, table, .mid small { display: none; }
+    .device { width: 100%; min-height: var(--vh); border-radius: 0; box-shadow: none; padding: 6px 10px 14px;
+              display: flex; flex-direction: column; }
+    #screen { flex: none; width: calc(100% + 20px); margin: 0 -10px; border-width: 0 0 4px; border-radius: 0; aspect-ratio: auto; }
+    canvas { height: auto; aspect-ratio: 4 / 3; }
+    .shoulders { margin: auto 0; padding-top: 8px; }
+    .pad { grid-template-columns: 1fr 1fr; margin: auto 0; gap: 10px; }
+    .dpad, .face { grid-template: repeat(3, var(--cell)) / repeat(3, var(--cell)); }
+    .mid { grid-column: 1 / -1; order: 3; }
+    .ss { gap: 24px; }
+    .pill { padding: 12px 20px; }
+  }
+
+  /* Sideways: the game in the middle, buttons under each thumb. */
+  @media (orientation: landscape) and (max-height: 520px), (orientation: landscape) and (pointer: coarse) {
+    :root { --cell: clamp(42px, min((100vw - var(--vh) * 1.334) / 6 - 6px, (var(--vh) - 124px) / 3), 64px); }
+    h1, table, .mid small { display: none; }
+    .device { width: 100%; height: var(--vh); min-height: 250px; border-radius: 0; box-shadow: none; padding: 0 8px;
+              display: grid; justify-content: space-between; align-content: center; align-items: center; column-gap: 8px;
+              grid-template: "l2 screen r2" auto "dpad screen face" auto "select screen start" auto / auto auto auto; row-gap: 12px; }
+    #screen { grid-area: screen; width: min(var(--vh) * 1.3333, 100vw - var(--cell) * 6 - 32px);
+              border: 0; border-radius: 0; }
+    .shoulders, .pad, .mid, .ss { display: contents; }
+    .shoulders div:first-child { grid-area: l2; justify-self: start; }
+    .shoulders div:last-child { grid-area: r2; justify-self: end; }
+    .sh { min-width: calc(var(--cell) * 1.5 - 4px); min-height: 40px; padding: 8px; }
+    .dpad, .face { grid-template: repeat(3, var(--cell)) / repeat(3, var(--cell)); }
+    .dpad { grid-area: dpad; }
+    .face { grid-area: face; }
+    .pill { padding: 12px 14px; justify-self: center; }
+    .pill:first-child { grid-area: select; }
+    .pill:last-child { grid-area: start; }
   }
 </style>
 </head>
