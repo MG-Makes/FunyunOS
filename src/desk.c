@@ -508,9 +508,41 @@ static void load_name(void)
     fclose(f);
 }
 
-static void load_picture(int i)
+static void read_name(void)
 {
-    pic[i] = FILES[desk_room][i] ? image_load(FILES[desk_room][i]) : NULL;
+    static bool named;
+    if (named) return;
+    named = true;
+    load_name();
+}
+
+/* A room is some 25 pictures, too many to load in one frame on the Miyoo.
+ * While Setup covers the desk, desk_load_tick gets them in the background.
+ * Whatever is still missing when the desk is drawn is loaded right then. */
+#define WHOLE 4096      /* no picture is bigger: they aren't shrunk */
+#define SETTLE 0.25f    /* seconds after a switch, in case you switch again */
+static bool have[P_COUNT]; /* it's in pic[], or this room has none */
+static ImageJob *jobs[P_COUNT];
+static float settle;
+
+static void drop_picture(int i)
+{
+    image_job_cancel(jobs[i]);
+    jobs[i] = NULL;
+    image_free(pic[i]);
+    pic[i] = NULL;
+    have[i] = false;
+}
+
+static void need_picture(int i)
+{
+    if (have[i]) return;
+    if (!jobs[i] || !image_job_done(jobs[i], &pic[i])) {
+        image_job_cancel(jobs[i]);
+        pic[i] = FILES[desk_room][i] ? image_load(FILES[desk_room][i]) : NULL;
+    }
+    jobs[i] = NULL;
+    have[i] = true;
 }
 
 static bool loaded;
@@ -518,13 +550,10 @@ static int view_loaded = -1; /* the view outside: 0 day, 1 night, see load_view 
 
 static void load(void)
 {
-    static bool named = false;
     if (loaded) return;
     loaded = true;
-    if (!named) load_name();
-    named = true;
-    for (int i = 0; i < P_COUNT; i++)
-        if (i > P_NEAR_NIGHT) load_picture(i); /* the view outside: load_view */
+    read_name();
+    for (int i = P_NEAR_NIGHT + 1; i < P_COUNT; i++) need_picture(i); /* the view outside: load_view */
 }
 
 /* Only one room's pictures are kept in memory. */
@@ -532,21 +561,17 @@ void desk_set_room(Room room)
 {
     if (room == desk_room) return;
     desk_room = room;
-    if (!loaded) return;
-    for (int i = 0; i < P_COUNT; i++) {
-        image_free(pic[i]);
-        pic[i] = NULL;
-    }
+    for (int i = 0; i < P_COUNT; i++) drop_picture(i);
     loaded = false;
     view_loaded = -1;
-    load();
+    settle = SETTLE;
 }
 
-const char *desk_name(void) { load(); return owner; }
+const char *desk_name(void) { read_name(); return owner; }
 
 void desk_set_name(const char *name)
 {
-    load();
+    read_name();
     snprintf(owner, sizeof owner, "%s", name);
     tidy_name();
 #ifdef __EMSCRIPTEN__
@@ -597,16 +622,37 @@ static bool night(void)
 }
 
 /* The view is two big pictures: only the ones for now are kept in memory. */
+static bool in_view(int i, bool dark)
+{
+    return dark ? i == P_SKY_NIGHT || i == P_NEAR_NIGHT : i == P_SKY || i == P_NEAR;
+}
+
 static void load_view(bool dark)
 {
     if (view_loaded == dark) return;
     view_loaded = dark;
-    for (int i = P_SKY; i <= P_NEAR_NIGHT; i++) {
-        image_free(pic[i]);
-        pic[i] = NULL;
+    for (int i = P_SKY; i <= P_NEAR_NIGHT; i++)
+        if (!in_view(i, dark)) drop_picture(i);
+    for (int i = P_SKY; i <= P_NEAR_NIGHT; i++)
+        if (in_view(i, dark)) need_picture(i);
+}
+
+void desk_load_tick(float dt)
+{
+    if (settle > 0) {
+        settle -= dt;
+        return;
     }
-    load_picture(dark ? P_SKY_NIGHT : P_SKY);
-    load_picture(dark ? P_NEAR_NIGHT : P_NEAR);
+    bool dark = night();
+    for (int i = 0; i < P_COUNT; i++) {
+        if (have[i] || (i <= P_NEAR_NIGHT && !in_view(i, dark))) continue;
+        if (!FILES[desk_room][i]) have[i] = true;
+        else if (jobs[i]) {
+            if (!image_job_done(jobs[i], &pic[i])) continue;
+            jobs[i] = NULL;
+            have[i] = true;
+        } else if (!(jobs[i] = image_job_start(FILES[desk_room][i], WHOLE, WHOLE, false))) return; /* enough waiting */
+    }
 }
 
 /* A step of a line in the sky: one 2x2 dot. */

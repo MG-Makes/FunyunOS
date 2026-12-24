@@ -10,7 +10,10 @@
 
 void player_place(Player *p, float x, float y, int level_width)
 {
+    float edge = p->edge, home_x = p->home_x; /* these belong to the level */
     memset(p, 0, sizeof *p);
+    p->edge = edge;
+    p->home_x = home_x;
     p->x = x;
     p->y = y;
     p->on_ground = true;

@@ -341,6 +341,30 @@ static void test_player_buttons(const Library *lib)
     level_free(&lv);
 }
 
+/* Switching rooms in Setup loads nothing by itself: the pictures come in the
+ * background, and switching again halfway leaves no job behind. */
+static void test_room_loading(void)
+{
+    int before = stub_jobs;
+    for (int n = 0; n < 6; n++) {
+        desk_set_room(desk_room == ROOM_RETRO ? ROOM_MODERN : ROOM_RETRO);
+        CHECK(stub_jobs == before, "a switch left %d jobs", stub_jobs - before);
+        desk_name();
+        desk_load_tick(0.1f);
+        CHECK(stub_jobs == before, "it started loading straight after a switch");
+        for (int i = 0; i < 12; i++) desk_load_tick(0.1f);
+        CHECK(stub_jobs > before, "nothing loads in the background");
+    }
+    for (int i = 0; i < 200; i++) desk_load_tick(0.1f);
+    CHECK(stub_jobs == before, "%d jobs never ended", stub_jobs - before);
+    desk_set_room(ROOM_MODERN);
+    for (int i = 0; i < 6; i++) desk_load_tick(0.1f);
+    desk_search_button(100, 100); /* the desk is drawn before they're all there */
+    CHECK(stub_jobs <= before + 2, "too many jobs waiting");
+    desk_set_room(ROOM_RETRO);
+    CHECK(stub_jobs == before, "%d jobs left over", stub_jobs - before);
+}
+
 /* Both rooms: every ledge on the desk holds you, and each recent game's
  * place can be jumped to from the ground or the one before it. */
 static void test_rooms(const Library *lib)
@@ -387,8 +411,8 @@ static void test_rooms(const Library *lib)
         /* The end of the desk: running stops him there, holding on or jumping takes
          * him over, and he drops back in at the start. */
         for (int jump = 0; jump < 2; jump++) {
-            p->x = p->edge - 200;
-            p->y = GROUND_Y;
+            /* as after switching rooms in Setup: put back where he stood */
+            player_place(p, (float)lv.edge - 200, GROUND_Y, lv.width);
             p->vx = p->vy = 0;
             p->on_ground = true;
             p->fell = false;
@@ -936,6 +960,7 @@ int main(void)
     test_wifi();
     test_search(&lib);
     test_rooms(&lib);
+    test_room_loading();
     test_order(&lib);
     test_one_console(&lib, "GB");
     test_one_console(&lib, "ARCADE");

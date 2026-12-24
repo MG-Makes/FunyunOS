@@ -63,7 +63,8 @@ typedef struct {
     float warp_to_x, warp_to_y;
 } Player;
 
-/* Stands the player at x on the floor at height y. */
+/* Stands the player at x on the floor at height y. Everything about him starts
+ * over, except where the level's floor ends (edge) and home_x. */
 void player_place(Player *p, float x, float y, int level_width);
 
 /* Moves the player. When the player lets go, they glide to the nearest

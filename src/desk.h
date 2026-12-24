@@ -12,6 +12,8 @@ typedef enum { ROOM_RETRO, ROOM_MODERN, ROOMS } Room;
 extern Room desk_room; /* change it with desk_set_room, then build the hub again */
 extern const char *const ROOM_NAMES[ROOMS];
 void desk_set_room(Room room);
+/* Each frame that a screen covers the desk: loads its pictures in the background. */
+void desk_load_tick(float dt);
 
 /* Where things are, in game pixels from the left end of the hub. */
 #define DESK_START       250

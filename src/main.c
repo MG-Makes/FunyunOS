@@ -1663,6 +1663,7 @@ static bool step(const Input *in, float dt)
         if (search_t < 1) search_t += dt / SEARCH_GROW_TIME;
         if (profile == PROFILE_UPDATE) return update_screen(in, dt);
         profile_update(in, dt);
+        desk_load_tick(dt);
         return true;
     }
 
